@@ -114,7 +114,7 @@ private enum class ProfilePage(val title: String, val subtitle: String? = null) 
     SCHEDULE("课表与学期", "开学日期、总周数与显示偏好"),
     REMINDERS("上课提醒", "使用系统闹钟调度，不常驻后台"),
     DATA("备份与数据", "仅导出课表与笔记，凭据不离开本机"),
-    ABOUT("关于与隐私", "闽江校园通 · v${BuildConfig.VERSION_NAME}")
+    ABOUT("关于、开源与隐私", "闽江校园通 · v${BuildConfig.VERSION_NAME}")
 }
 
 private const val GITHUB_URL = "https://github.com/Yun1uo-07/Mju-tool"
@@ -503,8 +503,8 @@ fun ProfileScreen(
                                 onClick = { currentPage = ProfilePage.DATA }
                             )
                             SettingsNavRow(
-                                title = "关于与隐私",
-                                subtitle = "本地加密存储说明 · v${BuildConfig.VERSION_NAME}",
+                                title = "关于、开源与隐私",
+                                subtitle = "开源仓库 · 反馈邮箱 · 本地加密说明 · v${BuildConfig.VERSION_NAME}",
                                 icon = Icons.Outlined.Info,
                                 iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 divider = false,
