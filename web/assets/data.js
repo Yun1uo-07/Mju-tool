@@ -7,7 +7,7 @@ const cache = new Map();
 
 async function getJSON(p) {
   if (cache.has(p)) return cache.get(p);
-  const pr = fetch(BASE + p).then((r) => {
+  const pr = fetch(BASE + p + '?v=22').then((r) => {
     if (!r.ok) throw new Error(p + ' HTTP ' + r.status);
     return r.json();
   });
@@ -122,7 +122,7 @@ export function searchAll(query, ctx) {
 
   // POI
   for (const p of poi) {
-    const s = score(p.name, 20);
+    const s = Math.max(score(p.name, 20), p.address ? Math.min(350, score(p.address, 0)) : -1);
     if (s > 0) out.push({ kind: 'poi', name: p.name, sub: 'POI · ' + (p.address || ''), score: s - 30, poi: p });
   }
 

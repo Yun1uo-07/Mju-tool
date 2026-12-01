@@ -13,21 +13,40 @@
 
 ---
 
-## 截图
+## APP 界面
 
-| 3D 校园沙盘 | 室内楼层与房间 |
-| --- | --- |
-| ![3D 校园沙盘](docs/shots/campus-3d.png) | ![室内楼层](docs/shots/indoor-3f.png) |
+<table>
+  <tr>
+    <td align="center"><img src="docs/shots/app/schedule.png" width="240"><br><sub>课表</sub></td>
+    <td align="center"><img src="docs/shots/app/notices.png" width="240"><br><sub>通知中心</sub></td>
+    <td align="center"><img src="docs/shots/app/notes.png" width="240"><br><sub>笔记</sub></td>
+    <td align="center"><img src="docs/shots/app/profile.png" width="240"><br><sub>我的</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/shots/app/grades.png" width="240"><br><sub>成绩与绩点</sub></td>
+    <td align="center"><img src="docs/shots/app/comprehensive.png" width="240"><br><sub>综测计算</sub></td>
+    <td align="center"><img src="docs/shots/app/electricity.png" width="240"><br><sub>宿舍电费</sub></td>
+    <td align="center"><img src="docs/shots/app/about.png" width="240"><br><sub>关于、开源与隐私</sub></td>
+  </tr>
+</table>
 
-| 步行导航 | 课表联动 |
-| --- | --- |
-| ![步行导航](docs/shots/route.png) | ![课表联动](docs/shots/schedule.png) |
+## 校园地图
 
-| 网球场绘制（绿色场地 + 紫红围网） |
-| --- |
-| ![网球场](docs/shots/courts.png) |
+<table>
+  <tr>
+    <td align="center"><img src="docs/shots/campus-3d.png" width="420"><br><sub>3D 校园沙盘</sub></td>
+    <td align="center"><img src="docs/shots/indoor-3f.png" width="420"><br><sub>室内楼层与房间</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/shots/route.png" width="420"><br><sub>步行导航</sub></td>
+    <td align="center"><img src="docs/shots/schedule.png" width="420"><br><sub>课表联动</sub></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><img src="docs/shots/courts.png" width="860"><br><sub>实验实训大楼球场（6 片篮球场 · 8 片排球场 · 12 片羽毛球场 · 5 片网球场）</sub></td>
+  </tr>
+</table>
 
-更多界面可查看 [验收联系表](docs/shots/verify-contact-sheet.png)。
+更多验收截图可查看 [验收联系表](docs/shots/verify-contact-sheet.png)。
 
 ## 功能
 

@@ -440,7 +440,7 @@ function updateMarkerVisibility() {
   const vh = map.getCanvas().clientHeight || 900;
   for (const { mk, b, ll } of sortedLabels) {
     const catHit = S.cat === 'all' || b.cat === S.cat;
-    const zoomOk = showAll || (showDorm && (MAJOR.has(b.cat) || b.cat === 'dorm')) || (showMajor && MAJOR.has(b.cat)) || (S.cat !== 'all' && catHit);
+    const zoomOk = showAll || (showDorm && (MAJOR.has(b.cat) || b.cat === 'dorm' || b.cat === 'lab')) || (showMajor && MAJOR.has(b.cat)) || (S.cat !== 'all' && catHit);
     if (!labelsOn || !zoomOk || (S.cat !== 'all' && !catHit)) {
       mk.getElement().style.display = 'none';
       continue;
