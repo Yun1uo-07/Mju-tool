@@ -114,6 +114,7 @@ docs/                构建 / 部署 / 隐私 / 地图文档与截图
 
 本项目以 [MIT License](LICENSE) 开源，欢迎 Issue、PR 与 Star。
 
+- App 内入口：**我的 → 关于与隐私 → GitHub 开源仓库 / 反馈邮箱**
 - GitHub：<https://github.com/Yun1uo-07/Mju-tool>
 - 邮箱：<z772395@gmail.com>
 - 发布页：<https://github.com/Yun1uo-07/Mju-tool/releases>
