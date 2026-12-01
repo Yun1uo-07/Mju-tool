@@ -22,7 +22,7 @@ json.dump(rows, open(os.path.join(OUT, "room-search.json"), "w", encoding="utf-8
           ensure_ascii=False, separators=(",", ":"))
 
 # ---------------- 课表 ----------------
-KB = os.path.join(ROOT, "app", "src", "test", "resources", "kb_real.json")
+KB = os.path.join(ROOT, "map-data", "kb_demo.json")
 kb = json.load(open(KB, encoding="utf-8"))
 ROOM_NO = {r[0] for r in rows}
 courses = []
