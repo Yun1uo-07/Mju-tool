@@ -42,7 +42,7 @@
     <td align="center"><img src="docs/shots/schedule.png" width="420"><br><sub>课表联动</sub></td>
   </tr>
   <tr>
-    <td align="center" colspan="2"><img src="docs/shots/courts.png" width="860"><br><sub>实验实训大楼球场（6 片篮球场 · 8 片排球场 · 12 片羽毛球场 · 5 片网球场）</sub></td>
+    <td align="center" colspan="2"><img src="docs/shots/courts.p" width="860"><br><sub>实验实训大楼球场（6 片篮球场 · 8 片排球场 · 12 片羽毛球场 · 5 片网球场）</sub></td>
   </tr>
 </table>
 
