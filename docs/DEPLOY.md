@@ -63,7 +63,7 @@ git push origin v0.16.0
 
 ```bash
 gh release create v0.16.0 \
-  app/build/outputs/apk/debug/app-debug.apk \
+  app/build/outputs/apk/release/app-release.apk \
   --title "MjuCampus v0.16.0" \
   --notes "更新说明"
 ```
