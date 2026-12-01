@@ -1,8 +1,8 @@
 {
   "url": "http://127.0.0.1:8788/index.html",
-  "at": "2026-12-01T07:03:10.972Z",
-  "pass": 33,
-  "total": 33,
+  "at": "2026-12-01T08:21:19.504Z",
+  "pass": 34,
+  "total": 34,
   "results": [
     {
       "name": "应用启动就绪 (MJU.ready)",
@@ -28,6 +28,11 @@
       "name": "步行网节点 > 30000",
       "ok": true,
       "detail": "nodes=34358"
+    },
+    {
+      "name": "网球场 5 片已标注",
+      "ok": true,
+      "detail": "tennis=5"
     },
     {
       "name": "全部图层已创建",

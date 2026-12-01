@@ -105,6 +105,10 @@ check('房间数 = 12659', counts.rooms === 12659, 'rooms=' + counts.rooms);
 check('楼层数 = 472', counts.floors === 472, 'floors=' + counts.floors);
 check('步行网节点 > 30000', counts.walkNodes > 30000, 'nodes=' + counts.walkNodes);
 
+const gnm = await (await fetch(new URL('data/gnm.geojson', URL_))).json();
+const tennisCourts = gnm.features.filter((f) => f.properties.kind === 'tennis').length;
+check('网球场 5 片已标注', tennisCourts === 5, 'tennis=' + tennisCourts);
+
 /* ---------- 2. 首屏渲染 ---------- */
 const lyr = await cdp.eval(`(function(){
   var m=window.MJU.state().map;

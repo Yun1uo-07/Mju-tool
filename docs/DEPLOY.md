@@ -53,8 +53,8 @@ npx serve web
 发布新版本：
 
 ```bash
-git tag v0.16.0
-git push origin v0.16.0
+git tag v0.16.1
+git push origin v0.16.1
 ```
 
 如果配置了签名 Secrets（`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`），工作流会构建签名的 Release APK；否则回退到 Debug APK。
@@ -62,9 +62,9 @@ git push origin v0.16.0
 ### 手动发布
 
 ```bash
-gh release create v0.16.0 \
+gh release create v0.16.1 \
   app/build/outputs/apk/release/app-release.apk \
-  --title "MjuCampus v0.16.0" \
+  --title "MjuCampus v0.16.1" \
   --notes "更新说明"
 ```
 
@@ -77,7 +77,7 @@ python tools/pack_web_data.py
 python tools/build_indexes.py
 python tools/reclassify.py
 
-# 端到端验收：33 项断言 + 10 张截图
+# 端到端验收：34 项断言 + 10 张截图
 node tools/verify.mjs
 python tools/contact_sheet.py
 ```
@@ -101,7 +101,7 @@ node tools/verify.mjs
 
 - [ ] 更新 `app/build.gradle.kts` 的 `versionCode` / `versionName`
 - [ ] 运行 `./gradlew :app:testDebugUnitTest`
-- [ ] 运行 `node tools/verify.mjs`（33/33 通过）
+- [ ] 运行 `node tools/verify.mjs`（34/34 通过）
 - [ ] 确认 `whq.useShared` 未启用
 - [ ] 检查仓库无账号、Cookie、学号、手机号
 - [ ] 打标签并创建 GitHub Release

@@ -21,6 +21,10 @@
 
 ![步行导航](shots/route.png)
 
+![网球场](shots/courts.png)
+
+网球场使用绿色场地 + 紫红围网，和学校平面图一致；`gnm` 数据中标记为 `kind=tennis`，由 `l-gnm` 单独着色。
+
 ## 数据来源
 
 全部来自学校对外公开的地图接口，不需要账号或后台权限：
@@ -59,7 +63,7 @@ node tools/verify.mjs
 python tools/contact_sheet.py
 ```
 
-`tools/verify.mjs` 覆盖启动、数据、渲染、搜索、楼栋、室内、导航、课表、交互和移动端共 33 项断言，并输出 10 张截图到 `_build/verify/`。
+`tools/verify.mjs` 覆盖启动、数据、渲染、搜索、楼栋、室内、导航、课表、交互和移动端共 34 项断言，并输出 10 张截图到 `_build/verify/`。
 
 ## 数据生成
 

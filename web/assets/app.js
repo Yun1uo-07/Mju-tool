@@ -46,6 +46,7 @@ const THEMES = {
     water: '#0d3659', envWater: '#0c2e4d', yzdm: '#1b283f', roadArea: '#1d2c44',
     parking: '#19253a', track: 'rgba(255,255,255,0.86)', road: '#364d6d', envRoad: '#253650',
     tree: '#208050', treeShadow: 'rgba(3,8,18,0.45)', gnm: '#183044', gnmLine: 'rgba(255,255,255,0.28)',
+    court: '#2f7a50', courtBg: '#1b4a33', courtLine: '#c48aa8',
     envBldg: '#1b2840', shadow: 'rgba(2,6,16,0.46)', dimBldg: '#475569',
     route: '#4da3ff', routeCase: '#0b1a30',
   },
@@ -54,10 +55,27 @@ const THEMES = {
     water: '#a5d1ee', envWater: '#b5dbf2', yzdm: '#e2e9f2', roadArea: '#dbe4ef',
     parking: '#d3deeb', track: 'rgba(255,255,255,0.95)', road: '#becce0', envRoad: '#cdd8e6',
     tree: '#65b880', treeShadow: 'rgba(15,23,42,0.14)', gnm: '#dce8f4', gnmLine: 'rgba(255,255,255,0.75)',
+    court: '#4aa86a', courtBg: '#c6e7cf', courtLine: '#a86588',
     envBldg: '#d5dfec', shadow: 'rgba(15,23,42,0.16)', dimBldg: '#cbd5e1',
     route: '#1d6fe0', routeCase: '#ffffff',
   },
 };
+
+/* 网球场：绿色场地面 + 紫红色围网边线，和学校平面图一致 */
+function gnmFillColor(t) {
+  return ['case',
+    ['==', ['get', 'kind'], 'tennis'], t.court,
+    ['==', ['get', 'kind'], 'court_bg'], 'rgba(0,0,0,0)',
+    ['coalesce', ['get', 'fill'], t.gnm],
+  ];
+}
+function gnmLineColor(t) {
+  return ['case',
+    ['==', ['get', 'kind'], 'tennis'], t.courtLine,
+    ['==', ['get', 'kind'], 'court_bg'], 'rgba(0,0,0,0)',
+    t.gnmLine,
+  ];
+}
 
 /* ============================================================ 启动 */
 window.__stage = 'boot';
@@ -157,9 +175,17 @@ async function initMap() {
   map.addLayer({ id: 'l-parking', type: 'fill', source: 'parking',
     paint: { 'fill-color': t.parking, 'fill-opacity': 0.85 } });
   map.addLayer({ id: 'l-gnm', type: 'fill', source: 'gnm',
-    paint: { 'fill-color': ['coalesce', ['get', 'fill'], t.gnm], 'fill-opacity': 0.78 } });
+    paint: {
+      'fill-color': gnmFillColor(t),
+      'fill-opacity': 0.78,
+      'fill-outline-color': ['case', ['==', ['get', 'kind'], 'tennis'], t.courtLine, 'rgba(0,0,0,0)'],
+    } });
   map.addLayer({ id: 'l-gnm-line', type: 'line', source: 'gnm',
-    paint: { 'line-color': t.gnmLine, 'line-width': 0.9, 'line-opacity': 0.85 } });
+    paint: {
+      'line-color': gnmLineColor(t),
+      'line-width': ['case', ['==', ['get', 'kind'], 'tennis'], 3.2, 0.9],
+      'line-opacity': 0.85,
+    } });
   map.addLayer({ id: 'l-env-roads', type: 'line', source: 'envRoads',
     paint: { 'line-color': t.envRoad, 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 1.0, 16, 2.4, 18, 5.2], 'line-opacity': 0.85 },
     layout: { 'line-cap': 'round', 'line-join': 'round' } });
@@ -1814,8 +1840,10 @@ function setTheme(name) {
   map.setPaintProperty('l-yzdm', 'fill-color', t.yzdm);
   map.setPaintProperty('l-roadArea', 'fill-color', t.roadArea);
   map.setPaintProperty('l-parking', 'fill-color', t.parking);
-  map.setPaintProperty('l-gnm', 'fill-color', ['coalesce', ['get', 'fill'], t.gnm]);
-  map.setPaintProperty('l-gnm-line', 'line-color', t.gnmLine);
+  map.setPaintProperty('l-gnm', 'fill-color', gnmFillColor(t));
+  map.setPaintProperty('l-gnm', 'fill-outline-color',
+    ['case', ['==', ['get', 'kind'], 'tennis'], t.courtLine, 'rgba(0,0,0,0)']);
+  map.setPaintProperty('l-gnm-line', 'line-color', gnmLineColor(t));
   map.setPaintProperty('l-env-roads', 'line-color', t.envRoad);
   map.setPaintProperty('l-roads', 'line-color', t.road);
   map.setPaintProperty('l-track', 'line-color', t.track);

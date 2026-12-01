@@ -23,6 +23,10 @@
 | --- | --- |
 | ![步行导航](docs/shots/route.png) | ![课表联动](docs/shots/schedule.png) |
 
+| 网球场绘制（绿色场地 + 紫红围网） |
+| --- |
+| ![网球场](docs/shots/courts.png) |
+
 更多界面可查看 [验收联系表](docs/shots/verify-contact-sheet.png)。
 
 ## 功能
@@ -87,7 +91,7 @@ python -m http.server 8788 --directory web
 部署到 GitHub Pages 见 [docs/DEPLOY.md](docs/DEPLOY.md)。地图数据、数据生成脚本与验收脚本都在仓库中：
 
 ```bash
-node tools/verify.mjs                 # 33 项断言 + 10 张截图
+node tools/verify.mjs                 # 34 项断言 + 10 张截图
 python tools/contact_sheet.py         # 拼接验收联系表
 ```
 
