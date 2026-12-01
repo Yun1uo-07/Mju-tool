@@ -1,0 +1,173 @@
+{
+  "url": "http://127.0.0.1:8788/index.html",
+  "at": "2026-12-01T07:03:10.972Z",
+  "pass": 33,
+  "total": 33,
+  "results": [
+    {
+      "name": "应用启动就绪 (MJU.ready)",
+      "ok": true,
+      "detail": "stage=ui-ready"
+    },
+    {
+      "name": "建筑数 = 112",
+      "ok": true,
+      "detail": "{\"buildings\":112,\"withFloors\":112,\"withRooms\":112,\"floors\":472,\"rooms\":12659,\"namedRooms\":4254,\"poi\":64,\"dept\":40,\"walkNodes\":34358,\"walkEdges\":34421,\"trees\":279}"
+    },
+    {
+      "name": "房间数 = 12659",
+      "ok": true,
+      "detail": "rooms=12659"
+    },
+    {
+      "name": "楼层数 = 472",
+      "ok": true,
+      "detail": "floors=472"
+    },
+    {
+      "name": "步行网节点 > 30000",
+      "ok": true,
+      "detail": "nodes=34358"
+    },
+    {
+      "name": "全部图层已创建",
+      "ok": true,
+      "detail": "缺失="
+    },
+    {
+      "name": "首屏渲染到建筑",
+      "ok": true,
+      "detail": "rendered=121 zoom=15.19"
+    },
+    {
+      "name": "搜索 3A302 命中房间",
+      "ok": true,
+      "detail": "{\"n\":1,\"room\":\"3A302\",\"bmap\":\"04003\",\"level\":3}"
+    },
+    {
+      "name": "搜索\"图书馆\"有结果",
+      "ok": true,
+      "detail": "[\"图书馆\",\"图书馆\",\"新图书馆\"]"
+    },
+    {
+      "name": "搜索\"计算机\"有结果",
+      "ok": true,
+      "detail": "hits=40"
+    },
+    {
+      "name": "楼栋面板打开且信息正确",
+      "ok": true,
+      "detail": "{\"open\":true,\"name\":\"教学楼3#\",\"floors\":6,\"rooms\":200}"
+    },
+    {
+      "name": "楼层按钮存在",
+      "ok": true,
+      "detail": "floors=6"
+    },
+    {
+      "name": "房间列表非空",
+      "ok": true,
+      "detail": "rooms=200"
+    },
+    {
+      "name": "进入 3F 成功",
+      "ok": true,
+      "detail": "open=true level=3"
+    },
+    {
+      "name": "室内房间已渲染",
+      "ok": true,
+      "detail": "rooms=64"
+    },
+    {
+      "name": "楼层轮廓已渲染",
+      "ok": true,
+      "detail": "floors=1"
+    },
+    {
+      "name": "主地图保持 3D 未压平",
+      "ok": true,
+      "detail": "pitch=44"
+    },
+    {
+      "name": "楼层条按钮存在",
+      "ok": true,
+      "detail": "buttons=6"
+    },
+    {
+      "name": "导航成功返回",
+      "ok": true,
+      "detail": "{\"ok\":true,\"building\":\"教学楼3#\",\"room\":\"3A302\",\"level\":3}"
+    },
+    {
+      "name": "路线距离合理 (300m~3km)",
+      "ok": true,
+      "detail": "dist=701m"
+    },
+    {
+      "name": "路线已绘制到地图",
+      "ok": true,
+      "detail": "coords=1300"
+    },
+    {
+      "name": "转向步骤 3~12 条",
+      "ok": true,
+      "detail": "steps=8"
+    },
+    {
+      "name": "导航时已退出室内",
+      "ok": true,
+      "detail": "indoor=null"
+    },
+    {
+      "name": "课表已载入 24 门",
+      "ok": true,
+      "detail": "courses=24"
+    },
+    {
+      "name": "教室匹配率 ≥ 20/24",
+      "ok": true,
+      "detail": "matched=22"
+    },
+    {
+      "name": "课表格子已渲染",
+      "ok": true,
+      "detail": "cells=23"
+    },
+    {
+      "name": "分类过滤生效",
+      "ok": true,
+      "detail": "rendered=4"
+    },
+    {
+      "name": "2D 模式生效",
+      "ok": true,
+      "detail": "{\"pitch\":0,\"v3\":\"none\",\"v2\":\"visible\"}"
+    },
+    {
+      "name": "亮色主题生效",
+      "ok": true,
+      "detail": "{\"bg\":\"#e7eef7\",\"cls\":\"light\"}"
+    },
+    {
+      "name": "深链 #b=04012 打开图书馆",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "移动端无横向溢出",
+      "ok": true,
+      "detail": "scrollWidth>400=false"
+    },
+    {
+      "name": "移动端底栏存在",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "无未捕获异常",
+      "ok": true,
+      "detail": "stage=ui-ready"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  组件「刚添加、还没跑第一帧」时显示的占位布局。
+
+  为什么单独做一个极简的：`initialLayout` 是启动器在我们的代码跑起来之前
+  自己 inflate 的。它越简单，添加组件这一步就越不可能失败。
+  真正的界面由 NextClassWidget 在几十毫秒后替换掉。
+-->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F2FFFFFF"
+    android:gravity="center"
+    android:includeFontPadding="false"
+    android:text="@string/widget_label_next"
+    android:textColor="#60646C"
+    android:textSize="12sp" />

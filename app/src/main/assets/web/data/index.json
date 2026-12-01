@@ -1,0 +1,3916 @@
+{
+ "schema": "mju-campus/3",
+ "campus": "校本部",
+ "generatedAt": "2026-11-30T23:56:42+08:00",
+ "sources": {
+  "tiles": "https://ksh.mju.edu.cn/gisplatform/mvt/groupMvt/base_layers/{z}/{x}/{y}.pbf",
+  "geojson": "https://ksh.mju.edu.cn/gisplatform/search/getGeojson?tab=building|floor|room|school",
+  "poi": "https://ksh.mju.edu.cn/campusMapManage/mapIndex/getMapPoiListWithIcon",
+  "dept": "https://ksh.mju.edu.cn/campusMapManage/mapIndex/getMapDepartmentListWithMapIcon"
+ },
+ "center": {
+  "lat": 26.069234,
+  "lng": 119.162312
+ },
+ "catLabels": {
+  "gate": "校门",
+  "library": "图书馆",
+  "canteen": "食堂",
+  "dorm": "宿舍",
+  "sport": "体育",
+  "teach": "教学",
+  "college": "学院",
+  "admin": "行政",
+  "lab": "科研实验",
+  "service": "后勤",
+  "other": "其他"
+ },
+ "catColors": {
+  "gate": "#f59e0b",
+  "library": "#8b5cf6",
+  "canteen": "#ef5350",
+  "dorm": "#e5d3af",
+  "sport": "#22c58e",
+  "teach": "#4e95f8",
+  "college": "#e2b8be",
+  "admin": "#ec8fb0",
+  "lab": "#38bdf8",
+  "service": "#7b8ea8",
+  "other": "#94a3b8"
+ },
+ "counts": {
+  "buildings": 112,
+  "withFloors": 112,
+  "withRooms": 112,
+  "floors": 472,
+  "rooms": 12659,
+  "namedRooms": 4254,
+  "poi": 64,
+  "dept": 40,
+  "walkNodes": 34358,
+  "walkEdges": 34421,
+  "trees": 279
+ },
+ "buildings": [
+  {
+   "id": "B04062",
+   "mapid": "04062",
+   "name": "会议中心",
+   "nameEn": "",
+   "alias": "",
+   "floors": 5,
+   "height": 15.0,
+   "renderHeight": 15.11,
+   "podiumHeight": 15.11,
+   "baseHeight": 0.0,
+   "color": "#ec8fb0",
+   "srcColor": "#97cbed",
+   "cat": "admin",
+   "catLabel": "行政",
+   "gid": 96,
+   "colorLight": "#e2e0e9"
+  },
+  {
+   "id": "B04067",
+   "mapid": "04067",
+   "name": "综治大楼",
+   "nameEn": "",
+   "alias": "",
+   "floors": 5,
+   "height": 15.0,
+   "renderHeight": 15.08,
+   "podiumHeight": 12.06,
+   "baseHeight": 0.0,
+   "color": "#ec8fb0",
+   "srcColor": "#f1dfde",
+   "cat": "admin",
+   "catLabel": "行政",
+   "gid": 130,
+   "colorLight": "#e2e0e9"
+  },
+  {
+   "id": "B04010",
+   "mapid": "04010",
+   "name": "行政楼（马江苑）",
+   "nameEn": "",
+   "alias": "",
+   "floors": 5,
+   "height": 15.0,
+   "renderHeight": 15.29,
+   "podiumHeight": 0.6,
+   "baseHeight": 0.0,
+   "color": "#ec8fb0",
+   "srcColor": "#f0b3c6",
+   "cat": "admin",
+   "catLabel": "行政",
+   "gid": 1,
+   "colorLight": "#e2e0e9"
+  },
+  {
+   "id": "B04013",
+   "mapid": "04013",
+   "name": "闽院酒店",
+   "nameEn": "",
+   "alias": "",
+   "floors": 6,
+   "height": 18.0,
+   "renderHeight": 17.89,
+   "podiumHeight": 11.93,
+   "baseHeight": 0.0,
+   "color": "#ec8fb0",
+   "srcColor": "#f1dfde",
+   "cat": "admin",
+   "catLabel": "行政",
+   "gid": 121,
+   "colorLight": "#e2e0e9"
+  },
+  {
+   "id": "B04044",
+   "mapid": "04044",
+   "name": "第一食堂",
+   "nameEn": "",
+   "alias": "",
+   "floors": 3,
+   "height": 9.0,
+   "renderHeight": 9.1,
+   "podiumHeight": 9.1,
+   "baseHeight": 0.0,
+   "color": "#ef5350",
+   "srcColor": "#F7EBD6",
+   "cat": "canteen",
+   "catLabel": "食堂",
+   "gid": 111,
+   "colorLight": "#e2dfe6"
+  },
+  {
+   "id": "B04046",
+   "mapid": "04046",
+   "name": "第三食堂",
+   "nameEn": "",
+   "alias": "",
+   "floors": 3,
+   "height": 9.0,
+   "renderHeight": 9.08,
+   "podiumHeight": 9.08,
+   "baseHeight": 0.0,
+   "color": "#ef5350",
+   "srcColor": "#f1dfde",
+   "cat": "canteen",
+   "catLabel": "食堂",
+   "gid": 14,
+   "colorLight": "#e2dfe6"
+  },
+  {
+   "id": "B04045",
+   "mapid": "04045",
+   "name": "第二食堂",
+   "nameEn": "",
+   "alias": "",
+   "floors": 3,
+   "height": 9.0,
+   "renderHeight": 9.22,
+   "podiumHeight": 9.22,
+   "baseHeight": 0.0,
+   "color": "#ef5350",
+   "srcColor": "#F7EBD6",
+   "cat": "canteen",
+   "catLabel": "食堂",
+   "gid": 112,
+   "colorLight": "#e2dfe6"
+  },
+  {
+   "id": "B04047",
+   "mapid": "04047",
+   "name": "第四食堂",
+   "nameEn": "",
+   "alias": "",
+   "floors": 4,
+   "height": 12.0,
+   "renderHeight": 11.87,
+   "podiumHeight": 11.87,
+   "baseHeight": 0.0,
+   "color": "#ef5350",
+   "srcColor": "#f1dfde",
+   "cat": "canteen",
+   "catLabel": "食堂",
+   "gid": 15,
+   "colorLight": "#e2dfe6"
+  },
+  {
+   "id": "B04055",
+   "mapid": "04055",
+   "name": "三创学院",
+   "nameEn": "",
+   "alias": "",
+   "floors": 4,
+   "height": 12.0,
+   "renderHeight": 12.26,
+   "podiumHeight": 0.6,
+   "baseHeight": 0.0,
+   "color": "#e2b8be",
+   "srcColor": "#f0b3c6",
+   "cat": "college",
+   "catLabel": "学院",
+   "gid": 10,
+   "colorLight": "#e1e1e8"
+  },
+  {
+   "id": "B04050",
+   "mapid": "04050",
+   "name": "商学院办公楼",
+   "nameEn": "",
+   "alias": "",
+   "floors": 4,
+   "height": 12.0,
+   "renderHeight": 11.87,
+   "podiumHeight": 11.87,
+   "baseHeight": 0.0,
+   "color": "#e2b8be",
+   "srcColor": "#f0b3c6",
+   "cat": "college",
+   "catLabel": "学院",
+   "gid": 3,
+   "colorLight": "#e1e1e8"
+  },
+  {
+   "id": "B04051",
+   "mapid": "04051",
+   "name": "商学院综合楼（闽江大学办学成果展厅）",
+   "nameEn": "",
+   "alias": "",
+   "floors": 6,
+   "height": 18.0,
+   "renderHeight": 17.93,
+   "podiumHeight": 17.93,
+   "baseHeight": 0.0,
+   "color": "#e2b8be",
+   "srcColor": "#f1dfde",
+   "cat": "college",
+   "catLabel": "学院",
+   "gid": 6,
+   "colorLight": "#e1e1e8"
+  },
+  {
+   "id": "B04005",
+   "mapid": "04005",
+   "name": "地海学院（广成楼）",
+   "nameEn": "",
+   "alias": "",
+   "floors": 5,
+   "height": 15.0,
+   "renderHeight": 14.76,
+   "podiumHeight": 14.76,
+   "baseHeight": 0.0,
+   "color": "#e2b8be",
+   "srcColor": "#f1dfde",
+   "cat": "college",
+   "catLabel": "学院",
+   "gid": 29,
+   "colorLight": "#e1e1e8"
+  },
+  {
+   "id": "B04040",
+   "mapid": "04040",
+   "name": "新传学院（工科楼B）",
+   "nameEn": "",
+   "alias": "",
+   "floors": 5,
+   "height": 15.0,
+   "renderHeight": 15.28,
+   "podiumHeight": 15.28,
+   "baseHeight": 0.0,
+   "color": "#e2b8be",
+   "srcColor": "#b8eaef",
+   "cat": "college",
+   "catLabel": "学院",
+   "gid": 2,
+   "colorLight": "#e1e1e8"
+  },
+  {
+   "id": "B04041",
+   "mapid": "04041",
+   "name": "服装学院（工科楼C）",
+   "nameEn": "",
+   "alias": "",
+   "floors": 5,
+   "height": 15.0,
+   "renderHeight": 15.16,
+   "podiumHeight": 15.16,
+   "baseHeight": 0.0,
+   "color": "#e2b8be",
+   "srcColor": "#b8eaef",
+   "cat": "college",
+   "catLabel": "学院",
+   "gid": 11,
+   "colorLight": "#e1e1e8"
+  },
+  {
+   "id": "B04008",
+   "mapid": "04008",
+   "name": "材化学院（经成楼）",
+   "nameEn": "",
+   "alias": "",
+   "floors": 5,
+   "height": 15.0,
+   "renderHeight": 15.0,
+   "podiumHeight": 15.0,
+   "baseHeight": 0.0,
+   "color": "#e2b8be",
+   "srcColor": "#b8eaef",
+   "cat": "college",
+   "catLabel": "学院",
+   "gid": 110,
+   "colorLight": "#e1e1e8"
+  },
+  {
+   "id": "B04004",
+   "mapid": "04004",
+   "name": "物电学院（大成楼）",
+   "nameEn": "",
+   "alias": "",
+   "floors": 5,
+   "height": 15.0,
+   "renderHeight": 15.22,
+   "podiumHeight": 0.6,
+   "baseHeight": 0.0,
+   "color": "#e2b8be",
+   "srcColor": "#b8eaef",
+   "cat": "college",
+   "catLabel": "学院",
+   "gid": 17,
+   "colorLight": "#e1e1e8"
+  },
+  {
+   "id": "B04099",
+   "mapid": "04099",
+   "name": "网安学院（产教融合大楼2#）",
+   "nameEn": "",
+   "alias": "",
+   "floors": 9,
+   "height": 27.0,
+   "renderHeight": 27.34,
+   "podiumHeight": 27.34,
+   "baseHeight": 0.0,
+   "color": "#e2b8be",
+   "srcColor": "#f1dfde",
+   "cat": "college",
+   "catLabel": "学院",
+   "gid": 160,
+   "colorLight": "#e1e1e8"
+  },
+  {
+   "id": "B04066",
+   "mapid": "04066",
+   "name": "美术学院（艺术楼二期）",
+   "nameEn": "",
+   "alias": "",
+   "floors": 4,
+   "height": 18.0,
+   "renderHeight": 17.95,
+   "podiumHeight": 17.95,
+   "baseHeight": 0.0,
+   "color": "#e2b8be",
+   "srcColor": "#f1dfde",
+   "cat": "college",
+   "catLabel": "学院",
+   "gid": 97,
+   "colorLight": "#e1e1e8"
+  },
+  {
+   "id": "B04007",
+   "mapid": "04007",
+   "name": "计算机学院（务成楼）",
+   "nameEn": "",
+   "alias": "",
+   "floors": 5,
+   "height": 15.0,
+   "renderHeight": 15.24,
+   "podiumHeight": 15.24,
+   "baseHeight": 0.0,
+   "color": "#e2b8be",
+   "srcColor": "#e6847d",
+   "cat": "college",
+   "catLabel": "学院",
+   "gid": 13,
+   "colorLight": "#e1e1e8"
+  },
+  {
+   "id": "B04042",
+   "mapid": "04042",
+   "name": "计算机学院（工科楼A）",
+   "nameEn": "",
+   "alias": "",
+   "floors": 5,
+   "height": 15.0,
+   "renderHeight": 14.73,
+   "podiumHeight": 14.73,
+   "baseHeight": 0.0,
+   "color": "#e2b8be",
+   "srcColor": "#b8eaef",
+   "cat": "college",
+   "catLabel": "学院",
+   "gid": 4,
+   "colorLight": "#e1e1e8"
+  },
+  {
+   "id": "B04009",
+   "mapid": "04009",
+   "name": "音乐学院（艺术楼）",
+   "nameEn": "",
+   "alias": "",
+   "floors": 5,
+   "height": 15.0,
+   "renderHeight": 14.71,
+   "podiumHeight": 14.71,
+   "baseHeight": 0.0,
+   "color": "#e2b8be",
+   "srcColor": "#f1dfde",
+   "cat": "college",
+   "catLabel": "学院",
+   "gid": 28,
+   "colorLight": "#e1e1e8"
+  },
+  {
+   "id": "B04057",
+   "mapid": "04057",
+   "name": "人才公寓1#（新学生公寓5#）",
+   "nameEn": "",
+   "alias": "",
+   "floors": 6,
+   "height": 18.0,
+   "renderHeight": 18.37,
+   "podiumHeight": 18.37,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 88,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04058",
+   "mapid": "04058",
+   "name": "人才公寓2#（新学生公寓6#）",
+   "nameEn": "",
+   "alias": "",
+   "floors": 6,
+   "height": 18.0,
+   "renderHeight": 18.33,
+   "podiumHeight": 18.33,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 89,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04028",
+   "mapid": "04028",
+   "name": "博览1#(3区7)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 21.05,
+   "podiumHeight": 0.6,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 23,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04029",
+   "mapid": "04029",
+   "name": "博览2#(3区8)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 21.01,
+   "podiumHeight": 0.6,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 24,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04030",
+   "mapid": "04030",
+   "name": "博览3#(4区1)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 20.72,
+   "podiumHeight": 20.72,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 114,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04031",
+   "mapid": "04031",
+   "name": "博览4#(4区2)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 21.32,
+   "podiumHeight": 6.09,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f1dfde",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 120,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04035",
+   "mapid": "04035",
+   "name": "明达1#(4区6)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 20.88,
+   "podiumHeight": 8.95,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 104,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04037",
+   "mapid": "04037",
+   "name": "明达2#(4区8)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 21.36,
+   "podiumHeight": 9.15,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 106,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04038",
+   "mapid": "04038",
+   "name": "明达3#(4区10)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 21.35,
+   "podiumHeight": 21.35,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 125,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04039",
+   "mapid": "04039",
+   "name": "明达4#(4区11)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 21.09,
+   "podiumHeight": 21.09,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 126,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04056",
+   "mapid": "04056",
+   "name": "明达5#(新学生公寓1-4)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 6,
+   "height": 21.0,
+   "renderHeight": 20.93,
+   "podiumHeight": 20.93,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 87,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04019",
+   "mapid": "04019",
+   "name": "毓英1#(2区1)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 20.65,
+   "podiumHeight": 0.6,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 99,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04020",
+   "mapid": "04020",
+   "name": "毓英2#(2区2)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 21.28,
+   "podiumHeight": 9.12,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 19,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04021",
+   "mapid": "04021",
+   "name": "毓英3#(2区3)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 20.84,
+   "podiumHeight": 20.84,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 20,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04032",
+   "mapid": "04032",
+   "name": "求实1#(4区3)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 21.41,
+   "podiumHeight": 0.6,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 101,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04033",
+   "mapid": "04033",
+   "name": "求实2#(4区4)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 21.16,
+   "podiumHeight": 21.16,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 102,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04034",
+   "mapid": "04034",
+   "name": "求实3#(4区5)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 20.61,
+   "podiumHeight": 8.83,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 103,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04036",
+   "mapid": "04036",
+   "name": "求实4#(4区7)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 20.91,
+   "podiumHeight": 8.96,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 105,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04014",
+   "mapid": "04014",
+   "name": "立德1#(1区1)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 21.21,
+   "podiumHeight": 21.21,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 22,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04015",
+   "mapid": "04015",
+   "name": "立德2#(1区2)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 21.47,
+   "podiumHeight": 21.47,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 93,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04016",
+   "mapid": "04016",
+   "name": "立德3#(1区3)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 20.86,
+   "podiumHeight": 0.6,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 100,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04017",
+   "mapid": "04017",
+   "name": "立德4#(1区4)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 21.14,
+   "podiumHeight": 21.14,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 116,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04018",
+   "mapid": "04018",
+   "name": "立德5#(1区5)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 20.87,
+   "podiumHeight": 20.87,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 113,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04022",
+   "mapid": "04022",
+   "name": "行合1#(3区1)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 20.58,
+   "podiumHeight": 20.58,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 118,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04023",
+   "mapid": "04023",
+   "name": "行合2#(3区2)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 21.02,
+   "podiumHeight": 21.02,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 119,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04024",
+   "mapid": "04024",
+   "name": "行合3#(3区3)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 21.43,
+   "podiumHeight": 0.6,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 27,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04025",
+   "mapid": "04025",
+   "name": "行合4#(3区4)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 21.02,
+   "podiumHeight": 21.02,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 26,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04026",
+   "mapid": "04026",
+   "name": "行合5#(3区5)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 20.98,
+   "podiumHeight": 20.98,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 25,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04027",
+   "mapid": "04027",
+   "name": "行合6#(3区6)",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 20.88,
+   "podiumHeight": 0.6,
+   "baseHeight": 0.0,
+   "color": "#e5d3af",
+   "srcColor": "#f4f3d1",
+   "cat": "dorm",
+   "catLabel": "宿舍",
+   "gid": 21,
+   "colorLight": "#e1e4e7"
+  },
+  {
+   "id": "B04087",
+   "mapid": "04087",
+   "name": "东门门卫室",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 3.02,
+   "podiumHeight": 3.02,
+   "baseHeight": 0.0,
+   "color": "#f59e0b",
+   "srcColor": "#f1dfde",
+   "cat": "gate",
+   "catLabel": "校门",
+   "gid": 133,
+   "colorLight": "#e2e4e6"
+  },
+  {
+   "id": "B04085",
+   "mapid": "04085",
+   "name": "北门门卫室",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 2.99,
+   "podiumHeight": 2.99,
+   "baseHeight": 0.0,
+   "color": "#f59e0b",
+   "srcColor": "#f1dfde",
+   "cat": "gate",
+   "catLabel": "校门",
+   "gid": 131,
+   "colorLight": "#e2e4e6"
+  },
+  {
+   "id": "B04086",
+   "mapid": "04086",
+   "name": "南门门卫室",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 3.05,
+   "podiumHeight": 3.05,
+   "baseHeight": 0.0,
+   "color": "#f59e0b",
+   "srcColor": "#f1dfde",
+   "cat": "gate",
+   "catLabel": "校门",
+   "gid": 132,
+   "colorLight": "#e2e4e6"
+  },
+  {
+   "id": "B04090",
+   "mapid": "04090",
+   "name": "老门卫室",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 2.95,
+   "podiumHeight": 2.95,
+   "baseHeight": 0.0,
+   "color": "#f59e0b",
+   "srcColor": "#f1dfde",
+   "cat": "gate",
+   "catLabel": "校门",
+   "gid": 136,
+   "colorLight": "#e2e4e6"
+  },
+  {
+   "id": "B04089",
+   "mapid": "04089",
+   "name": "西北门门卫室",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 2.98,
+   "podiumHeight": 2.98,
+   "baseHeight": 0.0,
+   "color": "#f59e0b",
+   "srcColor": "#f1dfde",
+   "cat": "gate",
+   "catLabel": "校门",
+   "gid": 135,
+   "colorLight": "#e2e4e6"
+  },
+  {
+   "id": "B04088",
+   "mapid": "04088",
+   "name": "西门门卫室",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 3.0,
+   "podiumHeight": 3.0,
+   "baseHeight": 0.0,
+   "color": "#f59e0b",
+   "srcColor": "#f1dfde",
+   "cat": "gate",
+   "catLabel": "校门",
+   "gid": 134,
+   "colorLight": "#e2e4e6"
+  },
+  {
+   "id": "B04060",
+   "mapid": "04060",
+   "name": "信息大楼",
+   "nameEn": "",
+   "alias": "",
+   "floors": 3,
+   "height": 18.0,
+   "renderHeight": 17.99,
+   "podiumHeight": 17.99,
+   "baseHeight": 0.0,
+   "color": "#38bdf8",
+   "srcColor": "#97cbed",
+   "cat": "lab",
+   "catLabel": "科研实验",
+   "gid": 94,
+   "colorLight": "#dbe5ed"
+  },
+  {
+   "id": "B04068",
+   "mapid": "04068",
+   "name": "实验实训大楼",
+   "nameEn": "",
+   "alias": "",
+   "floors": 9,
+   "height": 27.0,
+   "renderHeight": 26.83,
+   "podiumHeight": 26.83,
+   "baseHeight": 0.0,
+   "color": "#38bdf8",
+   "srcColor": "#f1dfde",
+   "cat": "lab",
+   "catLabel": "科研实验",
+   "gid": 165,
+   "colorLight": "#dbe5ed"
+  },
+  {
+   "id": "B04054",
+   "mapid": "04054",
+   "name": "工训中心（科创3#）",
+   "nameEn": "",
+   "alias": "",
+   "floors": 5,
+   "height": 15.0,
+   "renderHeight": 14.67,
+   "podiumHeight": 2.93,
+   "baseHeight": 0.0,
+   "color": "#38bdf8",
+   "srcColor": "#f1dfde",
+   "cat": "lab",
+   "catLabel": "科研实验",
+   "gid": 123,
+   "colorLight": "#dbe5ed"
+  },
+  {
+   "id": "B04119",
+   "mapid": "04119",
+   "name": "海上福州研究院、乡村振兴研究院大楼地下室",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 2.93,
+   "podiumHeight": 2.93,
+   "baseHeight": 0.0,
+   "color": "#38bdf8",
+   "srcColor": "#d9e2f0",
+   "cat": "lab",
+   "catLabel": "科研实验",
+   "gid": 166,
+   "colorLight": "#dbe5ed"
+  },
+  {
+   "id": "B04052",
+   "mapid": "04052",
+   "name": "海洋研究院（科创1#）",
+   "nameEn": "",
+   "alias": "",
+   "floors": 5,
+   "height": 15.0,
+   "renderHeight": 14.82,
+   "podiumHeight": 14.82,
+   "baseHeight": 0.0,
+   "color": "#38bdf8",
+   "srcColor": "#f1dfde",
+   "cat": "lab",
+   "catLabel": "科研实验",
+   "gid": 124,
+   "colorLight": "#dbe5ed"
+  },
+  {
+   "id": "B04053",
+   "mapid": "04053",
+   "name": "海洋研究院（科创2#）",
+   "nameEn": "",
+   "alias": "",
+   "floors": 5,
+   "height": 15.0,
+   "renderHeight": 14.99,
+   "podiumHeight": 0.6,
+   "baseHeight": 0.0,
+   "color": "#38bdf8",
+   "srcColor": "#f1dfde",
+   "cat": "lab",
+   "catLabel": "科研实验",
+   "gid": 122,
+   "colorLight": "#dbe5ed"
+  },
+  {
+   "id": "B04071",
+   "mapid": "04071",
+   "name": "福墨实验楼",
+   "nameEn": "",
+   "alias": "",
+   "floors": 6,
+   "height": 18.0,
+   "renderHeight": 18.43,
+   "podiumHeight": 18.43,
+   "baseHeight": 0.0,
+   "color": "#38bdf8",
+   "srcColor": "#b8eaef",
+   "cat": "lab",
+   "catLabel": "科研实验",
+   "gid": 91,
+   "colorLight": "#dbe5ed"
+  },
+  {
+   "id": "B04012",
+   "mapid": "04012",
+   "name": "图书馆",
+   "nameEn": "",
+   "alias": "",
+   "floors": 3,
+   "height": 9.0,
+   "renderHeight": 9.0,
+   "podiumHeight": 9.0,
+   "baseHeight": 0.0,
+   "color": "#8b5cf6",
+   "srcColor": "#97cbed",
+   "cat": "library",
+   "catLabel": "图书馆",
+   "gid": 18,
+   "colorLight": "#dddfed"
+  },
+  {
+   "id": "B04063",
+   "mapid": "04063",
+   "name": "新图书馆",
+   "nameEn": "",
+   "alias": "",
+   "floors": 4,
+   "height": 18.0,
+   "renderHeight": 17.96,
+   "podiumHeight": 17.96,
+   "baseHeight": 0.0,
+   "color": "#8b5cf6",
+   "srcColor": "#97cbed",
+   "cat": "library",
+   "catLabel": "图书馆",
+   "gid": 98,
+   "colorLight": "#dddfed"
+  },
+  {
+   "id": "B04098",
+   "mapid": "04098",
+   "name": "产教融合大楼1#",
+   "nameEn": "",
+   "alias": "",
+   "floors": 7,
+   "height": 21.0,
+   "renderHeight": 21.5,
+   "podiumHeight": 9.21,
+   "baseHeight": 0.0,
+   "color": "#94a3b8",
+   "srcColor": "#f1dfde",
+   "cat": "other",
+   "catLabel": "其他",
+   "gid": 159,
+   "colorLight": "#dee3ea"
+  },
+  {
+   "id": "B04100",
+   "mapid": "04100",
+   "name": "产教融合大楼3#",
+   "nameEn": "",
+   "alias": "",
+   "floors": 9,
+   "height": 27.0,
+   "renderHeight": 26.95,
+   "podiumHeight": 26.95,
+   "baseHeight": 0.0,
+   "color": "#94a3b8",
+   "srcColor": "#f1dfde",
+   "cat": "other",
+   "catLabel": "其他",
+   "gid": 161,
+   "colorLight": "#dee3ea"
+  },
+  {
+   "id": "B04101",
+   "mapid": "04101",
+   "name": "产教融合大楼4#",
+   "nameEn": "",
+   "alias": "",
+   "floors": 8,
+   "height": 24.0,
+   "renderHeight": 23.97,
+   "podiumHeight": 5.99,
+   "baseHeight": 0.0,
+   "color": "#94a3b8",
+   "srcColor": "#f1dfde",
+   "cat": "other",
+   "catLabel": "其他",
+   "gid": 162,
+   "colorLight": "#dee3ea"
+  },
+  {
+   "id": "B04102",
+   "mapid": "04102",
+   "name": "产教融合大楼5#",
+   "nameEn": "",
+   "alias": "",
+   "floors": 4,
+   "height": 12.0,
+   "renderHeight": 11.99,
+   "podiumHeight": 11.99,
+   "baseHeight": 0.0,
+   "color": "#94a3b8",
+   "srcColor": "#f1dfde",
+   "cat": "other",
+   "catLabel": "其他",
+   "gid": 158,
+   "colorLight": "#dee3ea"
+  },
+  {
+   "id": "B04080",
+   "mapid": "04080",
+   "name": "医务所",
+   "nameEn": "",
+   "alias": "",
+   "floors": 2,
+   "height": 6.0,
+   "renderHeight": 6.11,
+   "podiumHeight": 3.06,
+   "baseHeight": 0.0,
+   "color": "#94a3b8",
+   "srcColor": "#f1dfde",
+   "cat": "other",
+   "catLabel": "其他",
+   "gid": 129,
+   "colorLight": "#dee3ea"
+  },
+  {
+   "id": "B04006",
+   "mapid": "04006",
+   "name": "福万楼",
+   "nameEn": "",
+   "alias": "",
+   "floors": 9,
+   "height": 27.0,
+   "renderHeight": 26.43,
+   "podiumHeight": 2.94,
+   "baseHeight": 0.0,
+   "color": "#94a3b8",
+   "srcColor": "#f1dfde",
+   "cat": "other",
+   "catLabel": "其他",
+   "gid": 31,
+   "colorLight": "#dee3ea"
+  },
+  {
+   "id": "B04109",
+   "mapid": "04109",
+   "name": "第二水泵间",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 3.07,
+   "podiumHeight": 3.07,
+   "baseHeight": 0.0,
+   "color": "#94a3b8",
+   "srcColor": "#f1dfde",
+   "cat": "other",
+   "catLabel": "其他",
+   "gid": 149,
+   "colorLight": "#dee3ea"
+  },
+  {
+   "id": "B04074",
+   "mapid": "04074",
+   "name": "菜鸟驿站",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 6.0,
+   "renderHeight": 5.96,
+   "podiumHeight": 5.96,
+   "baseHeight": 0.0,
+   "color": "#94a3b8",
+   "srcColor": "#dff1d0",
+   "cat": "other",
+   "catLabel": "其他",
+   "gid": 82,
+   "colorLight": "#dee3ea"
+  },
+  {
+   "id": "B04061",
+   "mapid": "04061",
+   "name": "音乐厅",
+   "nameEn": "",
+   "alias": "",
+   "floors": 4,
+   "height": 18.0,
+   "renderHeight": 18.07,
+   "podiumHeight": 18.07,
+   "baseHeight": 0.0,
+   "color": "#94a3b8",
+   "srcColor": "#97cbed",
+   "cat": "other",
+   "catLabel": "其他",
+   "gid": 95,
+   "colorLight": "#dee3ea"
+  },
+  {
+   "id": "B04104",
+   "mapid": "04104",
+   "name": "危化品仓库",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 3.07,
+   "podiumHeight": 3.07,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#f1dfde",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 167,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04112",
+   "mapid": "04112",
+   "name": "小白车库",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 2.99,
+   "podiumHeight": 2.99,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#f1dfde",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 152,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04097",
+   "mapid": "04097",
+   "name": "排涝站",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 2.98,
+   "podiumHeight": 2.98,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#f1dfde",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 143,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04105",
+   "mapid": "04105",
+   "name": "攀岩运动馆西板房",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 2.96,
+   "podiumHeight": 2.96,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#f1dfde",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 145,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04116",
+   "mapid": "04116",
+   "name": "文化交流中心东北侧板房",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 3.05,
+   "podiumHeight": 3.05,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#f1dfde",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 156,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04117",
+   "mapid": "04117",
+   "name": "文化交流中心南侧板房",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 3.0,
+   "podiumHeight": 3.0,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#f1dfde",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 157,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04065",
+   "mapid": "04065",
+   "name": "新图书馆连廊",
+   "nameEn": "",
+   "alias": "",
+   "floors": 2,
+   "height": 6.0,
+   "renderHeight": 5.86,
+   "podiumHeight": 5.86,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#97cbed",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 80,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04064",
+   "mapid": "04064",
+   "name": "新图书馆附楼",
+   "nameEn": "",
+   "alias": "",
+   "floors": 2,
+   "height": 6.0,
+   "renderHeight": 5.94,
+   "podiumHeight": 5.94,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#97cbed",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 84,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04059",
+   "mapid": "04059",
+   "name": "新学生公寓预留设备房",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 3.02,
+   "podiumHeight": 3.02,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#f4f3d1",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 79,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04103",
+   "mapid": "04103",
+   "name": "海上福州研究院、乡村振兴研究院大楼连廊",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 4.0,
+   "renderHeight": 3.94,
+   "podiumHeight": 3.94,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#f1dfde",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 163,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04078",
+   "mapid": "04078",
+   "name": "海洋研究院实验生物养殖区",
+   "nameEn": "",
+   "alias": "",
+   "floors": 2,
+   "height": 6.0,
+   "renderHeight": 6.12,
+   "podiumHeight": 3.06,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#f1dfde",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 128,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04111",
+   "mapid": "04111",
+   "name": "消防泵房",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 2.94,
+   "podiumHeight": 2.94,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#f1dfde",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 151,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04115",
+   "mapid": "04115",
+   "name": "爱恩运动场看台南侧板房",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 2.97,
+   "podiumHeight": 2.97,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#f1dfde",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 155,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04108",
+   "mapid": "04108",
+   "name": "第一供水泵房",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 3.01,
+   "podiumHeight": 3.01,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#f1dfde",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 148,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04113",
+   "mapid": "04113",
+   "name": "第一供水泵房前停车库",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 2.95,
+   "podiumHeight": 2.95,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#f1dfde",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 153,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04118",
+   "mapid": "04118",
+   "name": "第一供水泵房北侧库房",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 3.06,
+   "podiumHeight": 3.06,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#f1dfde",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 164,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04094",
+   "mapid": "04094",
+   "name": "第一开闭所",
+   "nameEn": "",
+   "alias": "",
+   "floors": 2,
+   "height": 6.0,
+   "renderHeight": 6.05,
+   "podiumHeight": 6.05,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#f1dfde",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 140,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04110",
+   "mapid": "04110",
+   "name": "第一开闭所东侧板房",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 2.94,
+   "podiumHeight": 2.94,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#f1dfde",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 150,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04095",
+   "mapid": "04095",
+   "name": "第一配电房",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 3.06,
+   "podiumHeight": 3.06,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#f1dfde",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 141,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04091",
+   "mapid": "04091",
+   "name": "第三开闭所",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 2.94,
+   "podiumHeight": 2.94,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#f1dfde",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 137,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04092",
+   "mapid": "04092",
+   "name": "第三配电房",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 3.0,
+   "podiumHeight": 3.0,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#f1dfde",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 138,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04093",
+   "mapid": "04093",
+   "name": "第六配电房",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 2.94,
+   "podiumHeight": 2.94,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#f1dfde",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 139,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04096",
+   "mapid": "04096",
+   "name": "综治实训大楼东设备房",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 3.03,
+   "podiumHeight": 3.03,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#f1dfde",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 142,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04107",
+   "mapid": "04107",
+   "name": "资产处仓库旁棚房",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 5.0,
+   "renderHeight": 5.09,
+   "podiumHeight": 5.09,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#f1dfde",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 147,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04077",
+   "mapid": "04077",
+   "name": "资产管理处新建仓库",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 3.03,
+   "podiumHeight": 3.03,
+   "baseHeight": 0.0,
+   "color": "#7b8ea8",
+   "srcColor": "#f1dfde",
+   "cat": "service",
+   "catLabel": "后勤",
+   "gid": 127,
+   "colorLight": "#dee3eb"
+  },
+  {
+   "id": "B04043",
+   "mapid": "04043",
+   "name": "多功能体育馆",
+   "nameEn": "",
+   "alias": "",
+   "floors": 4,
+   "height": 12.0,
+   "renderHeight": 12.28,
+   "podiumHeight": 12.28,
+   "baseHeight": 0.0,
+   "color": "#22c58e",
+   "srcColor": "#d9e2f0",
+   "cat": "sport",
+   "catLabel": "体育",
+   "gid": 8,
+   "colorLight": "#dbe6eb"
+  },
+  {
+   "id": "B04106",
+   "mapid": "04106",
+   "name": "攀岩运动馆",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 3.07,
+   "podiumHeight": 3.07,
+   "baseHeight": 0.0,
+   "color": "#22c58e",
+   "srcColor": "#f1dfde",
+   "cat": "sport",
+   "catLabel": "体育",
+   "gid": 146,
+   "colorLight": "#dbe6eb"
+  },
+  {
+   "id": "B04114",
+   "mapid": "04114",
+   "name": "爱恩运动场看台",
+   "nameEn": "",
+   "alias": "",
+   "floors": 2,
+   "height": 6.0,
+   "renderHeight": 6.01,
+   "podiumHeight": 6.01,
+   "baseHeight": 0.0,
+   "color": "#22c58e",
+   "srcColor": "#f1dfde",
+   "cat": "sport",
+   "catLabel": "体育",
+   "gid": 154,
+   "colorLight": "#dbe6eb"
+  },
+  {
+   "id": "B04048",
+   "mapid": "04048",
+   "name": "琅歧游泳池",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 2.93,
+   "podiumHeight": 2.93,
+   "baseHeight": 0.0,
+   "color": "#22c58e",
+   "srcColor": "#e6847d",
+   "cat": "sport",
+   "catLabel": "体育",
+   "gid": 16,
+   "colorLight": "#dbe6eb"
+  },
+  {
+   "id": "B04073",
+   "mapid": "04073",
+   "name": "致强田径场体测室",
+   "nameEn": "",
+   "alias": "",
+   "floors": 1,
+   "height": 3.0,
+   "renderHeight": 3.03,
+   "podiumHeight": 3.03,
+   "baseHeight": 0.0,
+   "color": "#22c58e",
+   "srcColor": "#d9e2f0",
+   "cat": "sport",
+   "catLabel": "体育",
+   "gid": 81,
+   "colorLight": "#dbe6eb"
+  },
+  {
+   "id": "B04075",
+   "mapid": "04075",
+   "name": "致远田径场主席台",
+   "nameEn": "",
+   "alias": "",
+   "floors": 2,
+   "height": 6.0,
+   "renderHeight": 6.1,
+   "podiumHeight": 0.6,
+   "baseHeight": 0.0,
+   "color": "#22c58e",
+   "srcColor": "#d9e2f0",
+   "cat": "sport",
+   "catLabel": "体育",
+   "gid": 83,
+   "colorLight": "#dbe6eb"
+  },
+  {
+   "id": "B04011",
+   "mapid": "04011",
+   "name": "融侨文体中心",
+   "nameEn": "",
+   "alias": "",
+   "floors": 3,
+   "height": 9.0,
+   "renderHeight": 8.95,
+   "podiumHeight": 8.95,
+   "baseHeight": 0.0,
+   "color": "#22c58e",
+   "srcColor": "#97cbed",
+   "cat": "sport",
+   "catLabel": "体育",
+   "gid": 115,
+   "colorLight": "#dbe6eb"
+  },
+  {
+   "id": "B04049",
+   "mapid": "04049",
+   "name": "商学院教学楼",
+   "nameEn": "",
+   "alias": "",
+   "floors": 3,
+   "height": 9.0,
+   "renderHeight": 8.79,
+   "podiumHeight": 8.79,
+   "baseHeight": 0.0,
+   "color": "#4e95f8",
+   "srcColor": "#f1dfde",
+   "cat": "teach",
+   "catLabel": "教学",
+   "gid": 5,
+   "colorLight": "#dbe3ed"
+  },
+  {
+   "id": "B04001",
+   "mapid": "04001",
+   "name": "教学楼1#",
+   "nameEn": "",
+   "alias": "",
+   "floors": 9,
+   "height": 27.0,
+   "renderHeight": 26.83,
+   "podiumHeight": 26.83,
+   "baseHeight": 0.0,
+   "color": "#4e95f8",
+   "srcColor": "#f1dfde",
+   "cat": "teach",
+   "catLabel": "教学",
+   "gid": 7,
+   "colorLight": "#dbe3ed"
+  },
+  {
+   "id": "B04002",
+   "mapid": "04002",
+   "name": "教学楼2#",
+   "nameEn": "",
+   "alias": "",
+   "floors": 6,
+   "height": 18.0,
+   "renderHeight": 18.14,
+   "podiumHeight": 18.14,
+   "baseHeight": 0.0,
+   "color": "#4e95f8",
+   "srcColor": "#f1dfde",
+   "cat": "teach",
+   "catLabel": "教学",
+   "gid": 12,
+   "colorLight": "#dbe3ed"
+  },
+  {
+   "id": "B04003",
+   "mapid": "04003",
+   "name": "教学楼3#",
+   "nameEn": "",
+   "alias": "",
+   "floors": 6,
+   "height": 18.0,
+   "renderHeight": 17.73,
+   "podiumHeight": 17.73,
+   "baseHeight": 0.0,
+   "color": "#4e95f8",
+   "srcColor": "#f1dfde",
+   "cat": "teach",
+   "catLabel": "教学",
+   "gid": 9,
+   "colorLight": "#dbe3ed"
+  },
+  {
+   "id": "B04072",
+   "mapid": "04072",
+   "name": "海峡教学楼",
+   "nameEn": "",
+   "alias": "",
+   "floors": 5,
+   "height": 18.0,
+   "renderHeight": 17.66,
+   "podiumHeight": 7.06,
+   "baseHeight": 0.0,
+   "color": "#4e95f8",
+   "srcColor": "#f1dfde",
+   "cat": "teach",
+   "catLabel": "教学",
+   "gid": 92,
+   "colorLight": "#dbe3ed"
+  },
+  {
+   "id": "B04070",
+   "mapid": "04070",
+   "name": "福墨教学楼",
+   "nameEn": "",
+   "alias": "",
+   "floors": 5,
+   "height": 18.0,
+   "renderHeight": 17.62,
+   "podiumHeight": 7.05,
+   "baseHeight": 0.0,
+   "color": "#4e95f8",
+   "srcColor": "#f1dfde",
+   "cat": "teach",
+   "catLabel": "教学",
+   "gid": 90,
+   "colorLight": "#dbe3ed"
+  }
+ ],
+ "floors": {
+  "04037": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04062": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "04071": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6
+  ],
+  "04075": [
+   1,
+   2
+  ],
+  "04110": [
+   1
+  ],
+  "04085": [
+   1
+  ],
+  "04086": [
+   1
+  ],
+  "04087": [
+   1
+  ],
+  "04028": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04058": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6
+  ],
+  "04034": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04070": [
+   -1,
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "04057": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6
+  ],
+  "04026": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04072": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "04029": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04038": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04088": [
+   1
+  ],
+  "04089": [
+   1
+  ],
+  "04056": [
+   -1,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6
+  ],
+  "04022": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04023": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04035": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04024": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04027": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04016": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04036": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04015": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04018": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04032": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04021": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04014": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04025": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04044": [
+   1,
+   2,
+   3
+  ],
+  "04064": [
+   1,
+   2
+  ],
+  "04046": [
+   1,
+   2,
+   3
+  ],
+  "04111": [
+   1
+  ],
+  "04017": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04031": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04048": [
+   1
+  ],
+  "04043": [
+   1,
+   2,
+   3,
+   4
+  ],
+  "04090": [
+   1
+  ],
+  "04020": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04065": [
+   1,
+   2
+  ],
+  "04112": [
+   1
+  ],
+  "04091": [
+   1
+  ],
+  "04092": [
+   1
+  ],
+  "04049": [
+   1,
+   2,
+   3
+  ],
+  "04047": [
+   1,
+   2,
+   3,
+   4
+  ],
+  "04093": [
+   1
+  ],
+  "04094": [
+   1,
+   2
+  ],
+  "04095": [
+   1
+  ],
+  "04096": [
+   1
+  ],
+  "04039": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04055": [
+   1,
+   2,
+   3,
+   4
+  ],
+  "04113": [
+   1
+  ],
+  "04114": [
+   1
+  ],
+  "04074": [
+   1
+  ],
+  "04073": [
+   1
+  ],
+  "04115": [
+   1
+  ],
+  "04116": [
+   1
+  ],
+  "04117": [
+   1
+  ],
+  "04061": [
+   -1,
+   1,
+   2,
+   3,
+   4
+  ],
+  "04063": [
+   -1,
+   1,
+   2,
+   3,
+   4
+  ],
+  "04102": [
+   1,
+   2,
+   3,
+   4
+  ],
+  "04045": [
+   1,
+   2,
+   3
+  ],
+  "04103": [
+   1
+  ],
+  "04042": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "04001": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9
+  ],
+  "04011": [
+   1,
+   2,
+   3
+  ],
+  "04012": [
+   1,
+   2,
+   3
+  ],
+  "04033": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04097": [
+   1
+  ],
+  "04106": [
+   1
+  ],
+  "04105": [
+   1
+  ],
+  "04100": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8
+  ],
+  "04119": [
+   -1
+  ],
+  "04107": [
+   1
+  ],
+  "04050": [
+   1,
+   2,
+   3,
+   4
+  ],
+  "04108": [
+   1
+  ],
+  "04060": [
+   1,
+   2,
+   3
+  ],
+  "04109": [
+   1
+  ],
+  "04006": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9
+  ],
+  "04002": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6
+  ],
+  "04066": [
+   1,
+   2,
+   3,
+   4
+  ],
+  "04101": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04098": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04118": [
+   1
+  ],
+  "04099": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9
+  ],
+  "04104": [
+   1
+  ],
+  "04010": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "04013": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6
+  ],
+  "04054": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "04052": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "04078": [
+   1,
+   2
+  ],
+  "04030": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04004": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "04053": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "04007": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "04008": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "04040": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "04077": [
+   1
+  ],
+  "04059": [
+   1
+  ],
+  "04068": [
+   -1,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9
+  ],
+  "04019": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "04003": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6
+  ],
+  "04051": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6
+  ],
+  "04005": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "04067": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "04080": [
+   1,
+   2
+  ],
+  "04041": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "04009": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ]
+ },
+ "rooms": {
+  "04002": {
+   "count": 263,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "named": 74
+  },
+  "04018": {
+   "count": 215,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 0
+  },
+  "04065": {
+   "count": 2,
+   "levels": [
+    1,
+    2
+   ],
+   "named": 0
+  },
+  "04073": {
+   "count": 3,
+   "levels": [
+    1
+   ],
+   "named": 3
+  },
+  "04060": {
+   "count": 51,
+   "levels": [
+    1,
+    2,
+    3
+   ],
+   "named": 44
+  },
+  "04038": {
+   "count": 333,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 0
+  },
+  "04041": {
+   "count": 180,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "named": 0
+  },
+  "04058": {
+   "count": 85,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "named": 67
+  },
+  "04064": {
+   "count": 12,
+   "levels": [
+    1,
+    2
+   ],
+   "named": 10
+  },
+  "04011": {
+   "count": 71,
+   "levels": [
+    1,
+    2,
+    3
+   ],
+   "named": 0
+  },
+  "04061": {
+   "count": 96,
+   "levels": [
+    -1,
+    1,
+    2,
+    3,
+    4
+   ],
+   "named": 65
+  },
+  "04049": {
+   "count": 65,
+   "levels": [
+    1,
+    2,
+    3
+   ],
+   "named": 0
+  },
+  "04119": {
+   "count": 34,
+   "levels": [
+    -1
+   ],
+   "named": 26
+  },
+  "04043": {
+   "count": 65,
+   "levels": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "named": 64
+  },
+  "04078": {
+   "count": 22,
+   "levels": [
+    1,
+    2
+   ],
+   "named": 21
+  },
+  "04024": {
+   "count": 209,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 0
+  },
+  "04034": {
+   "count": 176,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 0
+  },
+  "04032": {
+   "count": 173,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 0
+  },
+  "04026": {
+   "count": 153,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 0
+  },
+  "04023": {
+   "count": 208,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 202
+  },
+  "04015": {
+   "count": 211,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 0
+  },
+  "04062": {
+   "count": 60,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "named": 46
+  },
+  "04057": {
+   "count": 85,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "named": 67
+  },
+  "04070": {
+   "count": 110,
+   "levels": [
+    -1,
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "named": 100
+  },
+  "04017": {
+   "count": 215,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 0
+  },
+  "04029": {
+   "count": 210,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 0
+  },
+  "04047": {
+   "count": 99,
+   "levels": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "named": 99
+  },
+  "04027": {
+   "count": 210,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 0
+  },
+  "04037": {
+   "count": 182,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 0
+  },
+  "04039": {
+   "count": 335,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 0
+  },
+  "04063": {
+   "count": 265,
+   "levels": [
+    -1,
+    1,
+    2,
+    3,
+    4
+   ],
+   "named": 202
+  },
+  "04016": {
+   "count": 139,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 0
+  },
+  "04045": {
+   "count": 89,
+   "levels": [
+    1,
+    2,
+    3
+   ],
+   "named": 0
+  },
+  "04072": {
+   "count": 113,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "named": 105
+  },
+  "04006": {
+   "count": 425,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "named": 64
+  },
+  "04044": {
+   "count": 102,
+   "levels": [
+    1,
+    2,
+    3
+   ],
+   "named": 14
+  },
+  "04014": {
+   "count": 128,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 0
+  },
+  "04104": {
+   "count": 6,
+   "levels": [
+    1
+   ],
+   "named": 5
+  },
+  "04056": {
+   "count": 459,
+   "levels": [
+    -1,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "named": 426
+  },
+  "04022": {
+   "count": 199,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 198
+  },
+  "04031": {
+   "count": 191,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 190
+  },
+  "04013": {
+   "count": 211,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "named": 2
+  },
+  "04028": {
+   "count": 218,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 0
+  },
+  "04075": {
+   "count": 28,
+   "levels": [
+    1,
+    2
+   ],
+   "named": 27
+  },
+  "04054": {
+   "count": 69,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "named": 0
+  },
+  "04035": {
+   "count": 177,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 0
+  },
+  "04066": {
+   "count": 108,
+   "levels": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "named": 84
+  },
+  "04067": {
+   "count": 139,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "named": 117
+  },
+  "04080": {
+   "count": 37,
+   "levels": [
+    1,
+    2
+   ],
+   "named": 34
+  },
+  "04101": {
+   "count": 152,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 122
+  },
+  "04030": {
+   "count": 330,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 298
+  },
+  "04020": {
+   "count": 288,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 0
+  },
+  "04021": {
+   "count": 202,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 0
+  },
+  "04012": {
+   "count": 84,
+   "levels": [
+    1,
+    2,
+    3
+   ],
+   "named": 0
+  },
+  "04033": {
+   "count": 84,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 0
+  },
+  "04025": {
+   "count": 184,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 0
+  },
+  "04048": {
+   "count": 13,
+   "levels": [
+    1
+   ],
+   "named": 13
+  },
+  "04071": {
+   "count": 114,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "named": 107
+  },
+  "04085": {
+   "count": 3,
+   "levels": [
+    1
+   ],
+   "named": 3
+  },
+  "04086": {
+   "count": 2,
+   "levels": [
+    1
+   ],
+   "named": 2
+  },
+  "04091": {
+   "count": 2,
+   "levels": [
+    1
+   ],
+   "named": 2
+  },
+  "04090": {
+   "count": 2,
+   "levels": [
+    1
+   ],
+   "named": 2
+  },
+  "04089": {
+   "count": 1,
+   "levels": [
+    1
+   ],
+   "named": 1
+  },
+  "04092": {
+   "count": 2,
+   "levels": [
+    1
+   ],
+   "named": 2
+  },
+  "04094": {
+   "count": 7,
+   "levels": [
+    1,
+    2
+   ],
+   "named": 5
+  },
+  "04096": {
+   "count": 1,
+   "levels": [
+    1
+   ],
+   "named": 1
+  },
+  "04046": {
+   "count": 94,
+   "levels": [
+    1,
+    2,
+    3
+   ],
+   "named": 94
+  },
+  "04099": {
+   "count": 193,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "named": 154
+  },
+  "04010": {
+   "count": 220,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "named": 0
+  },
+  "04007": {
+   "count": 193,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "named": 191
+  },
+  "04051": {
+   "count": 83,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "named": 0
+  },
+  "04052": {
+   "count": 82,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "named": 0
+  },
+  "04005": {
+   "count": 165,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "named": 40
+  },
+  "04050": {
+   "count": 144,
+   "levels": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "named": 0
+  },
+  "04009": {
+   "count": 172,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "named": 72
+  },
+  "04036": {
+   "count": 177,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 0
+  },
+  "04053": {
+   "count": 59,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "named": 0
+  },
+  "04102": {
+   "count": 78,
+   "levels": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "named": 64
+  },
+  "04019": {
+   "count": 296,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 0
+  },
+  "04008": {
+   "count": 203,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "named": 1
+  },
+  "04098": {
+   "count": 168,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "named": 127
+  },
+  "04055": {
+   "count": 54,
+   "levels": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "named": 0
+  },
+  "04003": {
+   "count": 308,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "named": 75
+  },
+  "04040": {
+   "count": 156,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "named": 0
+  },
+  "04042": {
+   "count": 109,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "named": 0
+  },
+  "04077": {
+   "count": 2,
+   "levels": [
+    1
+   ],
+   "named": 2
+  },
+  "04004": {
+   "count": 163,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "named": 0
+  },
+  "04001": {
+   "count": 243,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "named": 75
+  },
+  "04100": {
+   "count": 189,
+   "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+   ],
+   "named": 140
+  },
+  "04097": {
+   "count": 2,
+   "levels": [
+    1
+   ],
+   "named": 2
+  },
+  "04106": {
+   "count": 3,
+   "levels": [
+    1
+   ],
+   "named": 3
+  },
+  "04105": {
+   "count": 3,
+   "levels": [
+    1
+   ],
+   "named": 3
+  },
+  "04107": {
+   "count": 2,
+   "levels": [
+    1
+   ],
+   "named": 2
+  },
+  "04108": {
+   "count": 3,
+   "levels": [
+    1
+   ],
+   "named": 3
+  },
+  "04109": {
+   "count": 1,
+   "levels": [
+    1
+   ],
+   "named": 1
+  },
+  "04068": {
+   "count": 349,
+   "levels": [
+    -1,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "named": 254
+  },
+  "04110": {
+   "count": 1,
+   "levels": [
+    1
+   ],
+   "named": 1
+  },
+  "04112": {
+   "count": 7,
+   "levels": [
+    1
+   ],
+   "named": 7
+  },
+  "04114": {
+   "count": 13,
+   "levels": [
+    1
+   ],
+   "named": 12
+  },
+  "04117": {
+   "count": 2,
+   "levels": [
+    1
+   ],
+   "named": 2
+  },
+  "04074": {
+   "count": 1,
+   "levels": [
+    1
+   ],
+   "named": 1
+  },
+  "04087": {
+   "count": 1,
+   "levels": [
+    1
+   ],
+   "named": 1
+  },
+  "04088": {
+   "count": 1,
+   "levels": [
+    1
+   ],
+   "named": 1
+  },
+  "04093": {
+   "count": 2,
+   "levels": [
+    1
+   ],
+   "named": 2
+  },
+  "04095": {
+   "count": 2,
+   "levels": [
+    1
+   ],
+   "named": 2
+  },
+  "04118": {
+   "count": 1,
+   "levels": [
+    1
+   ],
+   "named": 1
+  },
+  "04059": {
+   "count": 1,
+   "levels": [
+    1
+   ],
+   "named": 1
+  },
+  "04103": {
+   "count": 1,
+   "levels": [
+    1
+   ],
+   "named": 1
+  },
+  "04111": {
+   "count": 1,
+   "levels": [
+    1
+   ],
+   "named": 1
+  },
+  "04113": {
+   "count": 1,
+   "levels": [
+    1
+   ],
+   "named": 1
+  },
+  "04115": {
+   "count": 2,
+   "levels": [
+    1
+   ],
+   "named": 2
+  },
+  "04116": {
+   "count": 1,
+   "levels": [
+    1
+   ],
+   "named": 1
+  }
+ }
+}

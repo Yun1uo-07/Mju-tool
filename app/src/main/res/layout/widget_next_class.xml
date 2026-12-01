@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  「下一节课」2×2 小组件。
+
+  ## RemoteViews 的硬限制（这是「载入小组件时出现问题」的根因）
+
+  组件布局**不是普通布局**：它由启动器在**它自己的进程**里 inflate，
+  只允许带 @RemoteView 注解的控件。放一个不认识的控件进去，启动器直接抛
+
+      InflateException: Class not allowed to be inflated android.view.Xxx
+
+  表现就是桌面弹「载入小组件时出现问题」，或者转圈加不出来。
+
+  ✅ 允许：LinearLayout / FrameLayout / RelativeLayout / TextView / ImageView /
+          Button / ImageButton / ProgressBar / Chronometer / Space（API 14+）
+  ❌ 禁止：View、ConstraintLayout、任何 androidx.* / material.* 控件
+
+  所以这里只用 LinearLayout + TextView + Chronometer，**一个 `<View>` 都不用**。
+
+  ## 倒计时为什么用 Chronometer
+
+  上一版是用 Text 显示"37 分钟后"这种算好的字符串，但系统对组件的定时刷新
+  下限是 30 分钟 —— 数字一挂上去就是错的。Chronometer 是系统自己每秒重绘的，
+  给一次 base 就自己倒数，不需要我们刷新。
+
+  ⚠️ base 用的是 SystemClock.elapsedRealtime() 时基，不是墙上时间。
+  ⚠️ format 里必须带 %s，否则数字会被 String.format 吞掉。
+
+  ## 圆角
+
+  背景走 drawable（widget_bg.xml 的 26dp 圆角）。Android 12+ 系统会按自己的
+  半径再裁一刀，但 MIUI / ColorOS 大量仍按组件自身背景绘制 —— 两边都给才一致。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:orientation="vertical"
+    android:paddingStart="15dp"
+    android:paddingEnd="15dp"
+    android:paddingTop="12dp"
+    android:paddingBottom="12dp">
+
+    <!-- 顶部：胶囊标签 + 倒计时 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/widget_pill"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/widget_pill"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:includeFontPadding="false"
+            android:text="@string/widget_label_next"
+            android:textColor="#0A84FF"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <!-- 弹性空白：用空 LinearLayout，不用 <View>（View 不带 @RemoteView） -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1"
+            android:orientation="horizontal" />
+
+        <Chronometer
+            android:id="@+id/widget_countdown"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:textColor="#5E5CE6"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- 有课：课名 -->
+    <TextView
+        android:id="@+id/widget_course"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="2"
+        android:textColor="#16181D"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <!-- 有课：时间 · 节次 -->
+    <TextView
+        android:id="@+id/widget_when"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="#60646C"
+        android:textSize="11sp" />
+
+    <!-- 有课：地点 -->
+    <TextView
+        android:id="@+id/widget_place"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="#0A84FF"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+
+    <!-- 无课：一句状态（与有课那组互斥） -->
+    <TextView
+        android:id="@+id/widget_empty_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="#16181D"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/widget_empty_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="#60646C"
+        android:textSize="11sp"
+        android:visibility="gone" />
+
+</LinearLayout>

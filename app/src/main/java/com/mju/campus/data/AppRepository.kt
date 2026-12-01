@@ -1,0 +1,664 @@
+package com.mju.campus.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.mju.campus.data.local.CachedSchedule
+import com.mju.campus.data.local.ScheduleCache
+import com.mju.campus.data.whq.WhqConfig
+import com.mju.campus.data.whq.WhqRoom
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "mju_prefs")
+
+class AppRepository private constructor(private val context: Context) {
+
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    /**
+     * 凭据单独存一个 DataStore 文件（`mju_secure`），**不进云备份**。
+     *
+     * 理由见 [SecurePrefsStore] 的类注释：密文由 Android Keystore 的密钥加密，
+     * 而 Keystore 密钥不随备份走，备份过去也解不开；同时它确实离开了设备。
+     * 拆开之后课表/成绩/笔记可以正常云备份，凭据不会。
+     */
+    private val secure = SecurePrefsStore.get(context)
+    private val scheduleCache = ScheduleCache(context.filesDir)
+    private val cacheRevision = MutableStateFlow(0L)
+
+    private object Keys {
+        val COURSES = stringPreferencesKey("courses_json")
+        val NOTES = stringPreferencesKey("notes_json")
+        val STUDENT_NAME = stringPreferencesKey("student_name")
+        val WEEK_START = longPreferencesKey("week_start")
+        val TOTAL_WEEKS = intPreferencesKey("total_weeks")
+        val SHOW_WEEKEND = booleanPreferencesKey("show_weekend")
+        val FILTER_BY_WEEK = booleanPreferencesKey("filter_by_week")
+        val GPA_FORMULA_ID = stringPreferencesKey("gpa_formula_id")
+        val GPA_OFFSET = stringPreferencesKey("gpa_offset")
+        val GPA_DIVISOR = stringPreferencesKey("gpa_divisor")
+        val GPA_MAX_POINT = stringPreferencesKey("gpa_max_point")
+        val JW_USER = stringPreferencesKey("jw_user")
+        val JW_XNM = stringPreferencesKey("jw_xnm")
+        val JW_XQM = stringPreferencesKey("jw_xqm")
+        val JW_LASTSYNC = longPreferencesKey("jw_lastsync")
+        val CX_NOTICES = stringPreferencesKey("cx_notices_json")
+        val CX_SIGN_TASKS = stringPreferencesKey("cx_sign_tasks_json")
+        val GRADES = stringPreferencesKey("grades_json")
+        val GRADES_LAST_SYNC = longPreferencesKey("grades_last_sync")
+        val GRADE_STUDENT_ID = stringPreferencesKey("grade_student_id")
+        val COMPREHENSIVE = stringPreferencesKey("comprehensive_json")
+        val REMEMBER_JW_PWD = booleanPreferencesKey("remember_jw_pwd")
+        val AUTO_CHECK_SCHEDULE = booleanPreferencesKey("auto_check_schedule")
+        val REMIND_BEFORE_CLASS = booleanPreferencesKey("remind_before_class")
+        val REMIND_AT_CLASS_START = booleanPreferencesKey("remind_at_class_start")
+        val REMIND_EARLY_MORNING = booleanPreferencesKey("remind_early_morning")
+
+        // 微后勤固定宿舍电费
+        val WHQ_AREA_ID = stringPreferencesKey("whq_area_id")
+        val WHQ_AREA_NAME = stringPreferencesKey("whq_area_name")
+        val WHQ_BUILDING_ID = stringPreferencesKey("whq_building_id")
+        val WHQ_BUILDING_NAME = stringPreferencesKey("whq_building_name")
+        val WHQ_ROOM_ID = stringPreferencesKey("whq_room_id")
+        val WHQ_ROOM_NAME = stringPreferencesKey("whq_room_name")
+        val WHQ_THRESHOLD = stringPreferencesKey("whq_threshold")
+        val WHQ_DAILY_CHECK = booleanPreferencesKey("whq_daily_check")
+        val WHQ_LAST_BALANCE = stringPreferencesKey("whq_last_balance")
+        val WHQ_LAST_CHECK = longPreferencesKey("whq_last_check")
+        val WHQ_LAST_NOTIFIED = longPreferencesKey("whq_last_notified")
+
+        /** 旧版本把凭据存在主 DataStore 里，迁移时要用这几个 key */
+        val LEGACY_JW_PWD = stringPreferencesKey("jw_pwd_enc")
+        val LEGACY_JW_COOKIE = stringPreferencesKey("jw_cookie_enc")
+        val LEGACY_CX_COOKIE = stringPreferencesKey("cx_cookie_enc")
+    }
+
+    val selectedTerm: Flow<TermSpec> = combine(context.dataStore.data, cacheRevision) { p, _ ->
+        resolveSelectedTerm(p)
+    }
+
+    val availableTerms: Flow<List<TermSpec>> = combine(context.dataStore.data, cacheRevision) { p, _ ->
+        val cur = resolveSelectedTerm(p)
+        val cached = scheduleCache.availableTerms()
+        (listOf(cur) + cached).distinctBy { it.key }.sortedByDescending { it.rank }
+    }
+
+    val courses: Flow<List<Course>> = combine(context.dataStore.data, cacheRevision) { p, _ ->
+        val term = resolveSelectedTerm(p)
+        val cached = scheduleCache.load(term)
+        if (cached != null) {
+            cached.courses
+        } else {
+            val legacy = decodeCourses(p)
+            if (legacy.isNotEmpty() && scheduleCache.allSchedules().isEmpty()) legacy else emptyList()
+        }
+    }
+
+    val practiceCourses: Flow<List<PracticeCourse>> = combine(context.dataStore.data, cacheRevision) { p, _ ->
+        val term = resolveSelectedTerm(p)
+        scheduleCache.load(term)?.practiceCourses.orEmpty()
+    }
+
+    val notes: Flow<List<Note>> = context.dataStore.data.map { p ->
+        p[Keys.NOTES]?.let {
+            runCatching { json.decodeFromString<List<Note>>(it) }.getOrDefault(emptyList())
+        } ?: emptyList()
+    }
+
+    val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
+        val term = resolveSelectedTerm(p)
+        AppSettings(
+            studentName = p[Keys.STUDENT_NAME] ?: "",
+            weekStartMillis = p[Keys.WEEK_START] ?: Semester.defaultWeekStart(term),
+            totalWeeks = p[Keys.TOTAL_WEEKS] ?: Semester.DEFAULT_TOTAL_WEEKS,
+            showWeekend = p[Keys.SHOW_WEEKEND] ?: false,
+            filterByWeek = p[Keys.FILTER_BY_WEEK] ?: true,
+            gpaFormulaId = p[Keys.GPA_FORMULA_ID] ?: GpaFormula.PRESET_FIVE_LINEAR,
+            gpaOffset = p[Keys.GPA_OFFSET]?.toDoubleOrNull() ?: 50.0,
+            gpaDivisor = p[Keys.GPA_DIVISOR]?.toDoubleOrNull() ?: 10.0,
+            gpaMaxPoint = p[Keys.GPA_MAX_POINT]?.toDoubleOrNull() ?: 5.0,
+            rememberJwglPassword = p[Keys.REMEMBER_JW_PWD] ?: false,
+            autoCheckSchedule = p[Keys.AUTO_CHECK_SCHEDULE] ?: false,
+            remindBeforeClass = p[Keys.REMIND_BEFORE_CLASS] ?: false,
+            remindAtClassStart = p[Keys.REMIND_AT_CLASS_START] ?: false,
+            remindEarlyMorning = p[Keys.REMIND_EARLY_MORNING] ?: false
+        )
+    }
+
+    val jwglConfig: Flow<JwglConfig> = combine(
+        context.dataStore.data,
+        secure.jwPasswordEnc,
+        secure.jwCookieEnc
+    ) { p, pwdEnc, cookieEnc ->
+        val auto = TermCalculator.autoTerm()
+        JwglConfig(
+            username = p[Keys.JW_USER] ?: "",
+            passwordEnc = pwdEnc,
+            cookieEnc = cookieEnc,
+            xnm = p[Keys.JW_XNM] ?: auto.xnm.toString(),
+            xqm = p[Keys.JW_XQM] ?: auto.jwglXqm,
+            lastSync = p[Keys.JW_LASTSYNC] ?: 0L,
+            rememberPassword = p[Keys.REMEMBER_JW_PWD] ?: false
+        )
+    }
+
+    val cxNotices: Flow<List<ChaoxingNotice>> = context.dataStore.data.map { p ->
+        p[Keys.CX_NOTICES]?.let { runCatching { json.decodeFromString<List<ChaoxingNotice>>(it) }.getOrDefault(emptyList()) }
+            ?: emptyList()
+    }
+
+    /** 微后勤固定宿舍电费配置。Cookie 在独立的 secure store 里。 */
+    val whqConfig: Flow<WhqConfig> = combine(
+        context.dataStore.data,
+        secure.whqCookieEnc
+    ) { p, cookieEnc ->
+        WhqConfig(
+            areaId = p[Keys.WHQ_AREA_ID] ?: "",
+            areaName = p[Keys.WHQ_AREA_NAME] ?: "",
+            buildingId = p[Keys.WHQ_BUILDING_ID] ?: "",
+            buildingName = p[Keys.WHQ_BUILDING_NAME] ?: "",
+            roomId = p[Keys.WHQ_ROOM_ID] ?: "",
+            roomName = p[Keys.WHQ_ROOM_NAME] ?: "",
+            threshold = p[Keys.WHQ_THRESHOLD]?.toDoubleOrNull() ?: 20.0,
+            dailyCheck = p[Keys.WHQ_DAILY_CHECK] ?: false,
+            lastBalance = p[Keys.WHQ_LAST_BALANCE]?.toDoubleOrNull(),
+            lastCheck = p[Keys.WHQ_LAST_CHECK] ?: 0L,
+            lastNotifiedAt = p[Keys.WHQ_LAST_NOTIFIED] ?: 0L,
+            cookieEnc = cookieEnc
+        )
+    }
+
+    /** 学习通会话 Cookie（加密），用于打开通知详情页时保持登录态。 */
+    val cxCookie: Flow<String> = secure.cxCookieEnc
+
+    /** 学习通签到任务列表。 */
+    val signTasks: Flow<List<SignTask>> = context.dataStore.data.map { p ->
+        p[Keys.CX_SIGN_TASKS]?.let {
+            runCatching { json.decodeFromString<List<SignTask>>(it) }.getOrDefault(emptyList())
+        } ?: emptyList()
+    }
+
+    val grades: Flow<List<Grade>> = context.dataStore.data.map { p ->
+        p[Keys.GRADES]?.let { runCatching { json.decodeFromString<List<Grade>>(it) }.getOrDefault(emptyList()) }
+            ?: emptyList()
+    }
+
+    val gradesLastSync: Flow<Long> = context.dataStore.data.map { p -> p[Keys.GRADES_LAST_SYNC] ?: 0L }
+
+    val gradeStudentId: Flow<String> = context.dataStore.data.map { p -> p[Keys.GRADE_STUDENT_ID] ?: "" }
+
+    val comprehensive: Flow<ComprehensiveRecord> = context.dataStore.data.map { p ->
+        p[Keys.COMPREHENSIVE]?.let {
+            runCatching { json.decodeFromString<ComprehensiveRecord>(it) }.getOrDefault(ComprehensiveRecord())
+        } ?: ComprehensiveRecord()
+    }
+
+    suspend fun upsertCourse(course: Course) {
+        context.dataStore.edit { p ->
+            val term = resolveSelectedTerm(p)
+            migrateLegacyLocked(p, term)
+            val existing = scheduleCache.load(term)
+            val list = (existing?.courses ?: decodeCourses(p)).toMutableList()
+            val idx = list.indexOfFirst { it.id == course.id }
+            if (idx >= 0) list[idx] = course else list.add(course)
+            val updated = (existing ?: CachedSchedule(xnm = term.xnm, term = term.term)).copy(
+                courses = list,
+                firstWeekMonday = existing?.firstWeekMonday ?: p[Keys.WEEK_START]
+            )
+            scheduleCache.save(updated)
+            p[Keys.COURSES] = json.encodeToString<List<Course>>(list)
+        }
+        bumpCache()
+    }
+
+    suspend fun deleteCourse(id: String) {
+        context.dataStore.edit { p ->
+            val term = resolveSelectedTerm(p)
+            migrateLegacyLocked(p, term)
+            val existing = scheduleCache.load(term)
+            val list = (existing?.courses ?: decodeCourses(p)).filterNot { it.id == id }
+            val updated = (existing ?: CachedSchedule(xnm = term.xnm, term = term.term)).copy(
+                courses = list,
+                firstWeekMonday = existing?.firstWeekMonday ?: p[Keys.WEEK_START]
+            )
+            scheduleCache.save(updated)
+            p[Keys.COURSES] = json.encodeToString<List<Course>>(list)
+        }
+        bumpCache()
+    }
+
+    suspend fun addNote(note: Note) {
+        context.dataStore.edit { p ->
+            val list = decodeNotes(p).toMutableList()
+            val idx = list.indexOfFirst { it.id == note.id }
+            if (idx >= 0) list[idx] = note else list.add(note)
+            p[Keys.NOTES] = json.encodeToString<List<Note>>(list)
+        }
+    }
+
+    suspend fun deleteNote(id: String) {
+        context.dataStore.edit { p ->
+            val list = decodeNotes(p).filterNot { it.id == id }
+            p[Keys.NOTES] = json.encodeToString<List<Note>>(list)
+        }
+    }
+
+    suspend fun replaceNotes(notesList: List<Note>) {
+        context.dataStore.edit { p ->
+            p[Keys.NOTES] = json.encodeToString<List<Note>>(notesList)
+        }
+    }
+
+    suspend fun saveSettings(s: AppSettings) {
+        context.dataStore.edit { p ->
+            p[Keys.STUDENT_NAME] = s.studentName
+            p[Keys.WEEK_START] = s.weekStartMillis
+            p[Keys.TOTAL_WEEKS] = s.totalWeeks
+            p[Keys.SHOW_WEEKEND] = s.showWeekend
+            p[Keys.FILTER_BY_WEEK] = s.filterByWeek
+            p[Keys.GPA_FORMULA_ID] = s.gpaFormulaId
+            p[Keys.GPA_OFFSET] = s.gpaOffset.toString()
+            p[Keys.GPA_DIVISOR] = s.gpaDivisor.toString()
+            p[Keys.GPA_MAX_POINT] = s.gpaMaxPoint.toString()
+            p[Keys.AUTO_CHECK_SCHEDULE] = s.autoCheckSchedule
+            p[Keys.REMIND_BEFORE_CLASS] = s.remindBeforeClass
+            p[Keys.REMIND_AT_CLASS_START] = s.remindAtClassStart
+            p[Keys.REMIND_EARLY_MORNING] = s.remindEarlyMorning
+            val term = resolveSelectedTerm(p)
+            scheduleCache.load(term)?.let { cached ->
+                if (cached.firstWeekMonday != s.weekStartMillis) {
+                    scheduleCache.save(cached.copy(firstWeekMonday = s.weekStartMillis))
+                }
+            }
+        }
+        bumpCache()
+    }
+
+    suspend fun clearAll() {
+        scheduleCache.clear()
+        context.dataStore.edit { it.clear() }
+        secure.clearAll()
+        bumpCache()
+    }
+
+    /**
+     * 把老版本存在主 DataStore 里的凭据搬到 `mju_secure`。
+     *
+     * 为什么需要：v0.10 之前 `jw_pwd_enc` / `jw_cookie_enc` / `cx_cookie_enc`
+     * 和课表混在同一个文件里。升级后如果不管，用户会"看起来还登录着，但一同步就说过期"。
+     * 迁移完成后把旧 key 从主文件删掉——否则它们仍会跟着云备份走，拆分的意义就没了。
+     *
+     * 幂等：secure 里已有值时不覆盖。
+     */
+    suspend fun migrateLegacyCredentials() {
+        val legacy = context.dataStore.data.first()
+        val oldPwd = legacy[Keys.LEGACY_JW_PWD].orEmpty()
+        val oldJwCookie = legacy[Keys.LEGACY_JW_COOKIE].orEmpty()
+        val oldCxCookie = legacy[Keys.LEGACY_CX_COOKIE].orEmpty()
+        if (oldPwd.isBlank() && oldJwCookie.isBlank() && oldCxCookie.isBlank()) return
+
+        if (oldPwd.isNotBlank() && secure.jwPasswordEnc.first().isBlank()) secure.saveJwPassword(oldPwd)
+        if (oldJwCookie.isNotBlank() && secure.jwCookieEnc.first().isBlank()) secure.saveJwCookie(oldJwCookie)
+        if (oldCxCookie.isNotBlank() && secure.cxCookieEnc.first().isBlank()) secure.saveCxCookie(oldCxCookie)
+
+        context.dataStore.edit { p ->
+            p.remove(Keys.LEGACY_JW_PWD)
+            p.remove(Keys.LEGACY_JW_COOKIE)
+            p.remove(Keys.LEGACY_CX_COOKIE)
+        }
+    }
+
+    suspend fun replaceCourses(list: List<Course>) {
+        context.dataStore.edit { p ->
+            val term = resolveSelectedTerm(p)
+            val existing = scheduleCache.load(term)
+            scheduleCache.save(
+                (existing ?: CachedSchedule(xnm = term.xnm, term = term.term)).copy(
+                    courses = list,
+                    firstWeekMonday = existing?.firstWeekMonday ?: p[Keys.WEEK_START]
+                )
+            )
+            p[Keys.COURSES] = json.encodeToString<List<Course>>(list)
+        }
+        bumpCache()
+    }
+
+    /**
+     * 教务同步专用：只替换 [CourseSource.JWGL] 那批，手动加的课原样保留。
+     *
+     * 以前这里直接调 [replaceCourses]（整表覆盖），用户手点的课会在下次同步时静默消失。
+     * 另外：同一门课如果在教务里被删了，它也会随之消失——这是期望行为；
+     * 但用户对它的**笔记不受影响**（笔记按 courseName 关联，不按 id）。
+     */
+    suspend fun replaceSyncedCourses(list: List<Course>) {
+        val prefs = context.dataStore.data.first()
+        val term = resolveSelectedTerm(prefs)
+        replaceSyncedSchedule(
+            list = list,
+            practiceCourses = scheduleCache.load(term)?.practiceCourses.orEmpty(),
+            xnm = term.xnm.toString(),
+            xqm = term.jwglXqm
+        )
+    }
+
+    /** 多学期教务同步：写入指定学期的 [ScheduleCache]，并切换当前激活学期。 */
+    suspend fun replaceSyncedSchedule(
+        list: List<Course>,
+        practiceCourses: List<PracticeCourse> = emptyList(),
+        xnm: String = "",
+        xqm: String = ""
+    ) {
+        context.dataStore.edit { p ->
+            val cur = resolveSelectedTerm(p)
+            val targetTerm = if (xnm.isNotBlank() || xqm.isNotBlank()) {
+                TermSpec.fromJwgl(xnm.ifBlank { cur.xnm.toString() }, xqm.ifBlank { cur.jwglXqm }, cur)
+            } else {
+                cur
+            }
+            migrateLegacyLocked(p, cur)
+            val weekStart = scheduleCache.load(targetTerm)?.firstWeekMonday
+                ?: if (targetTerm == cur) p[Keys.WEEK_START] else null
+            val saved = scheduleCache.replaceSynced(
+                term = targetTerm,
+                jwglCourses = list,
+                practiceCourses = practiceCourses,
+                firstWeekMonday = weekStart
+            )
+            p[Keys.JW_XNM] = targetTerm.xnm.toString()
+            p[Keys.JW_XQM] = targetTerm.jwglXqm
+            p[Keys.COURSES] = json.encodeToString<List<Course>>(saved.courses)
+            if (weekStart != null) {
+                p[Keys.WEEK_START] = weekStart
+            } else if (targetTerm != cur) {
+                p[Keys.WEEK_START] = Semester.defaultWeekStart(targetTerm)
+            }
+        }
+        bumpCache()
+    }
+
+    /** 切换当前展示的学期。 */
+    suspend fun switchTerm(term: TermSpec) {
+        context.dataStore.edit { p ->
+            val cur = resolveSelectedTerm(p)
+            migrateLegacyLocked(p, cur)
+            p[Keys.JW_XNM] = term.xnm.toString()
+            p[Keys.JW_XQM] = term.jwglXqm
+            val target = scheduleCache.load(term)
+            p[Keys.COURSES] = json.encodeToString<List<Course>>(target?.courses.orEmpty())
+            val start = target?.firstWeekMonday ?: Semester.defaultWeekStart(term)
+            p[Keys.WEEK_START] = start
+        }
+        bumpCache()
+    }
+
+    fun allCachedSchedules(): List<CachedSchedule> = scheduleCache.allSchedules()
+
+    suspend fun importSharedSchedule(coursesList: List<Course>, firstWeekMondayMillis: Long, term: TermSpec) {
+        context.dataStore.edit { p ->
+            val cur = resolveSelectedTerm(p)
+            migrateLegacyLocked(p, cur)
+            val existing = scheduleCache.load(term)
+            val updated = (existing ?: CachedSchedule(xnm = term.xnm, term = term.term)).copy(
+                fetchedAt = System.currentTimeMillis(),
+                courses = coursesList,
+                firstWeekMonday = firstWeekMondayMillis
+            )
+            scheduleCache.save(updated)
+            p[Keys.JW_XNM] = term.xnm.toString()
+            p[Keys.JW_XQM] = term.jwglXqm
+            p[Keys.WEEK_START] = firstWeekMondayMillis
+            p[Keys.COURSES] = json.encodeToString<List<Course>>(coursesList)
+        }
+        bumpCache()
+    }
+
+    suspend fun restoreBackupSchedules(
+        semesters: List<CachedSchedule>,
+        manualCourses: List<Course>,
+        notesList: List<Note>?,
+        overwriteExisting: Boolean = false
+    ): Int {
+        val count = if (overwriteExisting) {
+            semesters.forEach { scheduleCache.save(it) }
+            semesters.size
+        } else {
+            scheduleCache.importMissing(semesters)
+        }
+        context.dataStore.edit { p ->
+            val cur = resolveSelectedTerm(p)
+            val target = scheduleCache.load(cur) ?: scheduleCache.load()
+            if (target != null) {
+                val mergedCourses = if (manualCourses.isNotEmpty() && target.courses.none { it.source == CourseSource.MANUAL }) {
+                    target.courses + manualCourses
+                } else {
+                    target.courses
+                }
+                if (mergedCourses != target.courses) {
+                    scheduleCache.save(target.copy(courses = mergedCourses))
+                }
+                p[Keys.JW_XNM] = target.xnm.toString()
+                p[Keys.JW_XQM] = target.termSpec.jwglXqm
+                p[Keys.COURSES] = json.encodeToString<List<Course>>(mergedCourses)
+                target.firstWeekMonday?.let { p[Keys.WEEK_START] = it }
+            } else if (manualCourses.isNotEmpty()) {
+                val created = CachedSchedule(
+                    xnm = cur.xnm,
+                    term = cur.term,
+                    fetchedAt = System.currentTimeMillis(),
+                    courses = manualCourses,
+                    firstWeekMonday = p[Keys.WEEK_START] ?: Semester.defaultWeekStart(cur)
+                )
+                scheduleCache.save(created)
+                p[Keys.COURSES] = json.encodeToString<List<Course>>(manualCourses)
+            }
+            if (!notesList.isNullOrEmpty()) {
+                val existingNotes = decodeNotes(p)
+                val byId = LinkedHashMap<String, Note>()
+                for (n in existingNotes) byId[n.id] = n
+                for (n in notesList) byId.putIfAbsent(n.id, n)
+                p[Keys.NOTES] = json.encodeToString<List<Note>>(byId.values.toList())
+            }
+        }
+        bumpCache()
+        return count
+    }
+
+    /**
+     * 保存教务账户配置。
+     *
+     * @param passwordEnc 密码密文；传空串表示**不记住密码**（会清掉之前存的）。
+     *   默认策略就是只存会话票据不存密码 —— 见 [AppSettings.rememberJwglPassword]。
+     * @param rememberPassword 用户是否显式同意记住密码
+     */
+    suspend fun saveJwglAccount(
+        user: String,
+        passwordEnc: String,
+        xnm: String,
+        xqm: String,
+        rememberPassword: Boolean = false
+    ) {
+        // 密码密文进 secure 文件，其余进主文件
+        secure.saveJwPassword(if (rememberPassword) passwordEnc else "")
+        context.dataStore.edit { p ->
+            p[Keys.JW_USER] = user
+            p[Keys.JW_XNM] = xnm
+            p[Keys.JW_XQM] = xqm
+            p[Keys.REMEMBER_JW_PWD] = rememberPassword
+            p[Keys.JW_LASTSYNC] = System.currentTimeMillis()
+        }
+    }
+
+    suspend fun saveJwglCookie(cookieEnc: String, xnm: String, xqm: String) {
+        secure.saveJwCookie(cookieEnc)
+        context.dataStore.edit { p ->
+            p[Keys.JW_XNM] = xnm
+            p[Keys.JW_XQM] = xqm
+            p[Keys.JW_LASTSYNC] = System.currentTimeMillis()
+        }
+    }
+
+    /**
+     * 只更新「上次同步时间」，不动凭据。
+     *
+     * 给后台静默同步用：那次同步用的是已保存的 Cookie，成功后只需把时间戳推进，
+     * 不该顺手改写用户的学年/学期设置。
+     */
+    suspend fun markJwglSynced(at: Long = System.currentTimeMillis()) {
+        context.dataStore.edit { p -> p[Keys.JW_LASTSYNC] = at }
+    }
+
+    suspend fun replaceCxNotices(list: List<ChaoxingNotice>) {
+        context.dataStore.edit { p ->
+            // 同步时保留已有的已读 / 已完成状态
+            val old = decodeNotices(p).associateBy { it.id }
+            val merged = list.map { n ->
+                val prev = old[n.id]
+                if (prev == null) n else n.copy(read = prev.read, done = prev.done)
+            }
+            p[Keys.CX_NOTICES] = json.encodeToString<List<ChaoxingNotice>>(merged)
+        }
+    }
+
+    /** 标记单条通知已读。 */
+    suspend fun markNoticeRead(id: String, read: Boolean = true) {
+        context.dataStore.edit { p ->
+            val list = decodeNotices(p).map { if (it.id == id) it.copy(read = read) else it }
+            p[Keys.CX_NOTICES] = json.encodeToString<List<ChaoxingNotice>>(list)
+        }
+    }
+
+    /** 标记单条通知已完成（作业/考试做完）。 */
+    suspend fun markNoticeDone(id: String, done: Boolean = true) {
+        context.dataStore.edit { p ->
+            val list = decodeNotices(p).map {
+                if (it.id == id) it.copy(done = done, read = if (done) true else it.read) else it
+            }
+            p[Keys.CX_NOTICES] = json.encodeToString<List<ChaoxingNotice>>(list)
+        }
+    }
+
+    /** 全部标为已读。 */
+    suspend fun markAllNoticesRead() {
+        context.dataStore.edit { p ->
+            val list = decodeNotices(p).map { it.copy(read = true) }
+            p[Keys.CX_NOTICES] = json.encodeToString<List<ChaoxingNotice>>(list)
+        }
+    }
+
+    suspend fun saveCxCookie(cookieEnc: String) {
+        secure.saveCxCookie(cookieEnc)
+    }
+
+    suspend fun saveWhqRoom(room: WhqRoom) {
+        context.dataStore.edit { p ->
+            p[Keys.WHQ_AREA_ID] = room.areaId
+            p[Keys.WHQ_AREA_NAME] = room.areaName
+            p[Keys.WHQ_BUILDING_ID] = room.buildingId
+            p[Keys.WHQ_BUILDING_NAME] = room.buildingName
+            p[Keys.WHQ_ROOM_ID] = room.roomId
+            p[Keys.WHQ_ROOM_NAME] = room.roomName
+        }
+    }
+
+    suspend fun saveWhqSettings(threshold: Double, dailyCheck: Boolean) {
+        context.dataStore.edit { p ->
+            p[Keys.WHQ_THRESHOLD] = threshold.toString()
+            p[Keys.WHQ_DAILY_CHECK] = dailyCheck
+        }
+    }
+
+    suspend fun saveWhqCookie(cookieEnc: String) {
+        secure.saveWhqCookie(cookieEnc)
+    }
+
+    suspend fun saveWhqReading(balance: Double, checkedAt: Long, notifiedAt: Long? = null) {
+        context.dataStore.edit { p ->
+            p[Keys.WHQ_LAST_BALANCE] = balance.toString()
+            p[Keys.WHQ_LAST_CHECK] = checkedAt
+            if (notifiedAt != null) p[Keys.WHQ_LAST_NOTIFIED] = notifiedAt
+        }
+    }
+
+    suspend fun clearWhqCookie() {
+        secure.saveWhqCookie("")
+    }
+
+    suspend fun replaceSignTasks(list: List<SignTask>) {
+        context.dataStore.edit { p ->
+            p[Keys.CX_SIGN_TASKS] = json.encodeToString<List<SignTask>>(list)
+        }
+    }
+
+    suspend fun replaceGrades(list: List<Grade>) {
+        context.dataStore.edit { p ->
+            p[Keys.GRADES] = json.encodeToString<List<Grade>>(list)
+            p[Keys.GRADES_LAST_SYNC] = System.currentTimeMillis()
+        }
+    }
+
+    suspend fun saveGradeStudentId(id: String) {
+        context.dataStore.edit { p -> p[Keys.GRADE_STUDENT_ID] = id }
+    }
+
+    suspend fun saveComprehensive(record: ComprehensiveRecord) {
+        context.dataStore.edit { p ->
+            p[Keys.COMPREHENSIVE] = json.encodeToString(record.copy(updatedAt = System.currentTimeMillis()))
+        }
+    }
+
+    private fun resolveSelectedTerm(p: Preferences): TermSpec {
+        val xnm = p[Keys.JW_XNM].orEmpty()
+        val xqm = p[Keys.JW_XQM].orEmpty()
+        if (xnm.isNotBlank() && xqm.isNotBlank()) {
+            return TermSpec.fromJwgl(xnm, xqm)
+        }
+        return scheduleCache.load()?.termSpec ?: TermCalculator.autoTerm()
+    }
+
+    private fun migrateLegacyLocked(p: Preferences, term: TermSpec) {
+        val legacy = decodeCourses(p)
+        if (legacy.isNotEmpty()) {
+            scheduleCache.migrateLegacyIfEmpty(term, legacy, p[Keys.WEEK_START])
+        }
+    }
+
+    private fun bumpCache() {
+        cacheRevision.value = System.nanoTime()
+    }
+
+    private fun decodeCourses(p: Preferences): List<Course> =
+        p[Keys.COURSES]?.let { runCatching { json.decodeFromString<List<Course>>(it) }.getOrDefault(emptyList()) }
+            ?: emptyList()
+
+    private fun decodeNotes(p: Preferences): List<Note> =
+        p[Keys.NOTES]?.let { runCatching { json.decodeFromString<List<Note>>(it) }.getOrDefault(emptyList()) }
+            ?: emptyList()
+
+    private fun decodeNotices(p: Preferences): List<ChaoxingNotice> =
+        p[Keys.CX_NOTICES]?.let {
+            runCatching { json.decodeFromString<List<ChaoxingNotice>>(it) }.getOrDefault(emptyList())
+        } ?: emptyList()
+
+    companion object {
+        @Volatile
+        private var INSTANCE: AppRepository? = null
+
+        fun get(context: Context): AppRepository =
+            INSTANCE ?: synchronized(this) {
+                INSTANCE ?: AppRepository(context.applicationContext).also { INSTANCE = it }
+            }
+    }
+}

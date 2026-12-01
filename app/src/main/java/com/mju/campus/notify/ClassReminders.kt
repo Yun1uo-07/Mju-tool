@@ -1,0 +1,288 @@
+package com.mju.campus.notify
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.mju.campus.MainActivity
+import com.mju.campus.R
+import com.mju.campus.data.AppRepository
+import com.mju.campus.data.AppSettings
+import com.mju.campus.data.Course
+import com.mju.campus.data.Semester
+import com.mju.campus.data.Weeks
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import kotlin.math.abs
+
+enum class ClassReminderKind {
+    BEFORE,
+    START,
+    EARLY
+}
+
+data class PlannedClassReminder(
+    val kind: ClassReminderKind,
+    val triggerAtMillis: Long,
+    val course: Course,
+    val startTimeText: String
+)
+
+/**
+ * 纯函数上课提醒规划器（无 Android 依赖，便于单元测试）。
+ */
+object ClassReminderPlanner {
+
+    fun nextReminders(
+        courses: List<Course>,
+        settings: AppSettings,
+        nowMillis: Long = System.currentTimeMillis(),
+        periodTimes: List<Pair<String, String>> = Semester.periodTimes,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): List<PlannedClassReminder> {
+        if (courses.isEmpty()) return emptyList()
+        if (!settings.remindBeforeClass && !settings.remindAtClassStart && !settings.remindEarlyMorning) {
+            return emptyList()
+        }
+
+        val nowDt = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDateTime()
+        val startDate = nowDt.toLocalDate().minusDays(1)
+        for (dayOffset in 0..14) {
+            val day = startDate.plusDays(dayOffset.toLong())
+            val candidates = ArrayList<PlannedClassReminder>()
+
+            // 当天课程的「15 分钟前」和「准点」提醒
+            if (settings.remindBeforeClass || settings.remindAtClassStart) {
+                for (course in coursesOnDay(courses, settings, day, zone)) {
+                    val startText = periodTimes.getOrNull(course.startPeriod - 1)?.first.orEmpty()
+                    val startTime = parseTime(startText) ?: continue
+                    val classStartDt = LocalDateTime.of(day, startTime)
+                    if (settings.remindBeforeClass) {
+                        val beforeMillis = classStartDt.minusMinutes(15).atZone(zone).toInstant().toEpochMilli()
+                        if (beforeMillis > nowMillis) {
+                            candidates.add(PlannedClassReminder(ClassReminderKind.BEFORE, beforeMillis, course, startText))
+                        }
+                    }
+                    if (settings.remindAtClassStart) {
+                        val startMillis = classStartDt.atZone(zone).toInstant().toEpochMilli()
+                        if (startMillis > nowMillis) {
+                            candidates.add(PlannedClassReminder(ClassReminderKind.START, startMillis, course, startText))
+                        }
+                    }
+                }
+            }
+
+            // 前一天 22:00 提醒明天早八（startPeriod <= 2）
+            if (settings.remindEarlyMorning) {
+                val earlyCourse = coursesOnDay(courses, settings, day.plusDays(1), zone)
+                    .filter { it.startPeriod <= 2 }
+                    .minByOrNull { it.startPeriod }
+                if (earlyCourse != null) {
+                    val earlyMillis = LocalDateTime.of(day, LocalTime.of(22, 0))
+                        .atZone(zone).toInstant().toEpochMilli()
+                    if (earlyMillis > nowMillis) {
+                        val startText = periodTimes.getOrNull(earlyCourse.startPeriod - 1)?.first.orEmpty()
+                        candidates.add(PlannedClassReminder(ClassReminderKind.EARLY, earlyMillis, earlyCourse, startText))
+                    }
+                }
+            }
+
+            val soonest = candidates.minOfOrNull { it.triggerAtMillis }
+            if (soonest != null) {
+                return candidates.filter { it.triggerAtMillis == soonest }
+            }
+        }
+        return emptyList()
+    }
+
+    private fun coursesOnDay(
+        courses: List<Course>,
+        settings: AppSettings,
+        day: LocalDate,
+        zone: ZoneId
+    ): List<Course> {
+        val dayMillis = day.atStartOfDay(zone).plusHours(12).toInstant().toEpochMilli()
+        val week = if (settings.weekStartMillis > 0L) {
+            val w = Weeks.currentWeek(settings.weekStartMillis, settings.totalWeeks, dayMillis)
+            if (w <= 0) return emptyList()
+            w
+        } else {
+            0
+        }
+        val dow = day.dayOfWeek.value // 1=Mon .. 7=Sun
+        return courses.filter { c ->
+            c.dayOfWeek == dow && (week == 0 || Weeks.isActive(c, week))
+        }
+    }
+
+    private fun parseTime(hhmm: String): LocalTime? {
+        val parts = hhmm.trim().split(":")
+        if (parts.size != 2) return null
+        val h = parts[0].toIntOrNull() ?: return null
+        val m = parts[1].toIntOrNull() ?: return null
+        return runCatching { LocalTime.of(h, m) }.getOrNull()
+    }
+}
+
+/**
+ * 上课提醒调度器：
+ * - 只排最近一条未来提醒，到点后发通知并排下一条；
+ * - 优先使用 `setExactAndAllowWhileIdle`，无精确闹钟权限时优雅退化为 `setAndAllowWhileIdle`。
+ */
+object ClassReminders {
+    private const val ACTION_TICK = "com.mju.campus.CLASS_REMINDER"
+    private const val EXTRA_WHEN = "epoch_millis"
+    private const val CHANNEL_ID = "class_reminders"
+    private const val RC_ALARM = 8111
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val lock = Mutex()
+
+    fun exactAllowed(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            (context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true)
+
+    fun reschedule(context: Context) {
+        val app = context.applicationContext
+        scope.launch { lock.withLock { update(app, null) } }
+    }
+
+    internal fun handle(context: Context, intent: Intent, finished: () -> Unit) {
+        val app = context.applicationContext
+        scope.launch {
+            try {
+                val scheduled = intent.getLongExtra(EXTRA_WHEN, 0L)
+                    .takeIf { intent.action == ACTION_TICK && it > 0L }
+                lock.withLock { update(app, scheduled) }
+            } finally {
+                finished()
+            }
+        }
+    }
+
+    private suspend fun update(context: Context, scheduledMillis: Long?) {
+        val repo = AppRepository.get(context)
+        val settings = repo.settings.first()
+        val courses = repo.courses.first()
+        val am = context.getSystemService(AlarmManager::class.java) ?: return
+
+        val existing = PendingIntent.getBroadcast(
+            context,
+            RC_ALARM,
+            Intent(context, ClassReminderReceiver::class.java).setAction(ACTION_TICK),
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val now = System.currentTimeMillis()
+        if (scheduledMillis != null && abs(now - scheduledMillis) <= 2 * 3600_000L) {
+            val due = ClassReminderPlanner.nextReminders(courses, settings, scheduledMillis - 1L)
+                .filter { it.triggerAtMillis == scheduledMillis }
+            due.forEachIndexed { idx, item -> notify(context, item, idx) }
+        }
+
+        val next = ClassReminderPlanner.nextReminders(courses, settings, now)
+        val target = next.firstOrNull()?.triggerAtMillis
+        if (target == null) {
+            existing?.let {
+                runCatching { am.cancel(it) }
+                it.cancel()
+            }
+            return
+        }
+
+        val pi = PendingIntent.getBroadcast(
+            context,
+            RC_ALARM,
+            Intent(context, ClassReminderReceiver::class.java)
+                .setAction(ACTION_TICK)
+                .putExtra(EXTRA_WHEN, target),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        try {
+            if (exactAllowed(context)) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, target, pi)
+            } else {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, target, pi)
+            }
+        } catch (_: SecurityException) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, target, pi)
+        }
+    }
+
+    private fun notify(context: Context, item: PlannedClassReminder, index: Int) {
+        if (!canNotify(context)) return
+        ensureChannel(context)
+
+        val where = item.course.location.ifBlank { "教室待定" }
+        val heading = when (item.kind) {
+            ClassReminderKind.BEFORE -> "15 分钟后上课"
+            ClassReminderKind.START -> "现在上课"
+            ClassReminderKind.EARLY -> "明天有早八"
+        }
+        val pi = PendingIntent.getActivity(
+            context,
+            8140 + index,
+            Intent(context, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_OPEN, "schedule")
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val n = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("$where · $heading")
+            .setContentText("${item.course.name} · ${item.startTimeText}")
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(8200 + index, n) }
+    }
+
+    private fun ensureChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        if (nm.getNotificationChannel(CHANNEL_ID) != null) return
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "上课提醒", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "课前 15 分钟、准点上课及前晚早八提醒"
+            }
+        )
+    }
+
+    fun canNotify(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+        return NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+}
+
+class ClassReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val pending = goAsync()
+        ClassReminders.handle(context, intent) { runCatching { pending.finish() } }
+    }
+}

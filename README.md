@@ -1,0 +1,127 @@
+# MjuCampus · 闽江校园通
+
+> 面向闽江学院学生的校园生活 App：课表、成绩、综测、学习通通知、宿舍电费与 3D 校园地图，全部数据只留在本机。
+
+[![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![Jetpack Compose](https://img.shields.io/badge/Jetpack-Compose-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+**开源仓库**：<https://github.com/Yun1uo-07/Mju-tool>  
+**问题反馈**：<z772395@gmail.com>  
+**最新版本**：<https://github.com/Yun1uo-07/Mju-tool/releases/latest>
+
+---
+
+## 截图
+
+| 3D 校园沙盘 | 室内楼层与房间 |
+| --- | --- |
+| ![3D 校园沙盘](docs/shots/campus-3d.png) | ![室内楼层](docs/shots/indoor-3f.png) |
+
+| 步行导航 | 课表联动 |
+| --- | --- |
+| ![步行导航](docs/shots/route.png) | ![课表联动](docs/shots/schedule.png) |
+
+更多界面可查看 [验收联系表](docs/shots/verify-contact-sheet.png)。
+
+## 功能
+
+- **课表**：周课表网格、跨节连排、单双周、课程颜色、课程笔记（作业 / 笔记 / 考点）、桌面小组件「下一节课」。
+- **教务同步**：内置统一身份认证登录，拉取正方教务真实课表；支持 Cookie 会话复用、后台变动检查与上课提醒。
+- **成绩与绩点**：按学期查询成绩，本机计算平均学分绩点、加权平均分、总学分与已获学分。
+- **综测计算**：按 2025 闽江口径（德育 20% / 智育 65% / 体育 5% / 美育 5% / 劳育 5%）录入 A–E 分项并实时折算。
+- **学习通通知**：登录学习通后同步作业、考试、签到与公告，支持分类筛选和详情页。
+- **宿舍电费**：绑定房间、每日自动查询、低电量提醒；支持导入自己的微信会话（默认不内置共享会话）。
+- **校园地图**：112 栋建筑、472 个楼层、12,659 个真实房间、34,482 节点步行路网；支持 2D/3D、搜索、室内平面、A* 导航、深链分享与课表联动。
+- **Liquid Glass UI**：动态渐变、毛玻璃卡片、胶囊按钮、浮动底栏与大标题排版，支持深色 / 浅色主题。
+
+## 快速开始
+
+### 环境
+
+- Android Studio（或 JDK 17+、Android SDK 35）
+- Gradle 8.9（仓库自带 Wrapper）
+- Windows / macOS / Linux 均可构建
+
+### 构建 APK
+
+```bash
+git clone https://github.com/Yun1uo-07/Mju-tool.git
+cd Mju-tool
+
+# Windows
+copy local.properties.example local.properties
+# macOS / Linux
+cp local.properties.example local.properties
+
+# 编辑 local.properties，把 sdk.dir 指向你的 Android SDK
+# 然后：
+./gradlew :app:assembleDebug        # macOS / Linux
+gradlew.bat :app:assembleDebug      # Windows
+```
+
+产物：`app/build/outputs/apk/debug/app-debug.apk`，安装：
+
+```bash
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Release 构建：
+
+```bash
+./gradlew :app:assembleRelease
+```
+
+> Release 默认不启用共享电费会话（`whq.useShared=false`）。需要签名时，按 [docs/BUILD.md](docs/BUILD.md) 配置 `keystore.properties`。
+
+## 校园地图网页版
+
+`web/` 是可独立部署的静态站点，不依赖后端：
+
+```bash
+python -m http.server 8788 --directory web
+# 打开 http://127.0.0.1:8788/
+```
+
+部署到 GitHub Pages 见 [docs/DEPLOY.md](docs/DEPLOY.md)。地图数据、数据生成脚本与验收脚本都在仓库中：
+
+```bash
+node tools/verify.mjs                 # 33 项断言 + 10 张截图
+python tools/contact_sheet.py         # 拼接验收联系表
+```
+
+## 隐私
+
+- 教务密码 / 会话、学习通与微后勤 Cookie 使用 Android Keystore + AES-GCM 加密，仅存本机 `mju_secure`，不上传任何服务器。
+- 备份文件只包含课表与笔记，不包含密码、Cookie 或账号。
+- 仓库不包含任何真实账号、学号、手机号、会话 Cookie 或同学名单；示例数据均为脱敏演示数据。
+- 详细说明见 [docs/PRIVACY.md](docs/PRIVACY.md)。
+
+## 目录结构
+
+```
+app/                 Android 客户端（Kotlin + Jetpack Compose）
+  src/main/java/     data / ui / widget / sync / notify
+  src/main/assets/   内置 Web 地图与离线数据
+web/                 校园地图静态站点（MapLibre GL）
+map-data/            地图原始数据
+tools/               构建、打包、验收与部署脚本
+docs/                构建 / 部署 / 隐私 / 地图文档与截图
+```
+
+## 开源与反馈
+
+本项目以 [MIT License](LICENSE) 开源，欢迎 Issue、PR 与 Star。
+
+- GitHub：<https://github.com/Yun1uo-07/Mju-tool>
+- 邮箱：<z772395@gmail.com>
+- 发布页：<https://github.com/Yun1uo-07/Mju-tool/releases>
+
+## 致谢
+
+- 参考项目：[有梧 youwu](https://github.com/f3ngka0/youwu)、[ZZUPocket](https://github.com/Static-Flow/ZZUPocket)、[new-school-sdk](https://github.com/f3ngka0/new-school-sdk)
+- 校园地图数据来自学校公开地图接口，仅用于学习与个人使用
+- 所有贡献者与测试同学
+
+> 本项目为非官方项目，与闽江学院官方无关。

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  云备份规则（Android 11 及以下）。
+
+  ✅ 备份：课表、成绩、笔记、设置（`mju_prefs`）——换机后能直接看到课表，不用重连教务。
+  ❌ 不备份：`mju_secure` 里的凭据密文。
+
+  为什么凭据不能备份：它由 Android Keystore 的密钥加密，而 **Keystore 密钥不随备份走**。
+  备份过去之后换机恢复，那些密文根本解不开（用起来就是"看起来登录着，一同步就说过期"），
+  同时还把它们传到了云端——与「数据只在本机」的承诺不符。
+
+  实现上靠"拆文件"：`AppRepository` 用 `mju_prefs`，`SecurePrefsStore` 用 `mju_secure`，
+  这里只把前者放进备份。
+-->
+<full-backup-content>
+    <include domain="file" path="datastore/mju_prefs.preferences_pb" />
+</full-backup-content>

@@ -1,0 +1,13 @@
+# 复制为 local.properties，并把 sdk.dir 改成你机器上的 Android SDK 路径。
+# Android Studio 一般会自动生成这个文件，无需手动创建。
+#
+# Windows 示例：
+# sdk.dir=C\:\\Users\\你的用户名\\AppData\\Local\\Android\\Sdk
+# macOS 示例：
+# sdk.dir=/Users/你的用户名/Library/Android/sdk
+
+# 可选：共享电费会话（默认关闭）。
+# Release 与日常构建不会读取 whq.sharedCookie，除非同时设置 whq.useShared=true。
+# 公开仓库不建议启用这一项，每位用户应使用自己的账号或会话。
+# whq.useShared=true
+# whq.sharedCookie=

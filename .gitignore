@@ -1,0 +1,34 @@
+*.iml
+.gradle/
+.idea/
+.kotlin/
+.DS_Store
+build/
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+*.jks
+*.keystore
+*.apk
+keystore.properties
+keystore/
+water.properties
+_build/
+dist/
+_ref/
+tools/_*.py
+
+# 本机测试数据（含真实/半真实抓包样例，不随仓库发布）
+app/src/test/
+
+# 内部工作文档（含本地路径与调试记录，不随开源仓库发布）
+docs/*.md
+!docs/BUILD.md
+!docs/CAMPUS-MAP.md
+!docs/DEPLOY.md
+!docs/PRIVACY.md
+docs/*.xlsx
+
+__pycache__/
+*.pyc

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mju</string>
+    <string name="widget_next_class">下一节课 (4×2)</string>
+    <string name="widget_compact_next">下一节课 (2×2)</string>
+    <string name="widget_today_schedule">今日课表 (4×2)</string>
+    <string name="widget_today_vertical">今日课表竖版 (2×4)</string>
+    <string name="widget_week_schedule">本周课表 (4×4)</string>
+
+    <!-- 小组件 -->
+    <string name="widget_label_next">下一节课</string>
+    <string name="widget_label_ongoing">正在上课</string>
+    <string name="widget_empty_no_more">今天没有课了</string>
+    <string name="widget_empty_no_data">还没有课表数据</string>
+    <string name="widget_empty_no_data_hint">打开 App 同步课表后显示</string>
+    <string name="widget_empty_hint">点这里打开 Mju 查看课表</string>
+
+    <!-- 桌面快捷方式 -->
+    <string name="shortcut_jwgl_short">教务课表</string>
+    <string name="shortcut_jwgl_long">直接打开教务课表（统一身份认证）</string>
+    <string name="shortcut_today_short">今日课表</string>
+    <string name="shortcut_today_long">查看今天的课</string>
+
+    <!-- 后台课表检查 -->
+    <string name="notif_channel_schedule">课表变动</string>
+</resources>

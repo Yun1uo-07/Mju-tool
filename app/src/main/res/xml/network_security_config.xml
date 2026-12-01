@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  明文流量白名单。
+
+  为什么需要：闽江教务（jwgl.mju.edu.cn）**只开放 80 端口**，443 握手直接失败
+  （TLS 1.0–1.3 全试过）。Android 9 起默认禁止明文 HTTP，不白名单就直接连不上。
+
+  代价与取舍：只给这一个域名放行，其余（authserver / chaoxing / notice.chaoxing.com）
+  一律仍强制 HTTPS。这样即使代码里某处拼错了 URL，也不会悄悄用明文发出去。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">jwgl.mju.edu.cn</domain>
+    </domain-config>
+</network-security-config>

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  长按 App 图标的快捷方式。
+
+  为什么需要：闽江的登录是「统一身份认证 → 教务系统 → 课表查询」三层，
+  纯 HTTP 一键登录能省掉大部分，但遇到验证码还是会回落到网页。
+  与其让用户每次都自己点进去，不如给个图标直达。
+
+  ⚠️ targetClass 必须是实际存在的 ComponentActivity；extra 由 MainActivity 读取。
+-->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <shortcut
+        android:shortcutId="jwgl_schedule"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_jwgl_short"
+        android:shortcutLongLabel="@string/shortcut_jwgl_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.mju.campus"
+            android:targetClass="com.mju.campus.MainActivity">
+            <extra
+                android:name="mju_open"
+                android:value="jwgl_login" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="schedule_today"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_today_short"
+        android:shortcutLongLabel="@string/shortcut_today_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.mju.campus"
+            android:targetClass="com.mju.campus.MainActivity">
+            <extra
+                android:name="mju_open"
+                android:value="schedule_today" />
+        </intent>
+    </shortcut>
+
+</shortcuts>

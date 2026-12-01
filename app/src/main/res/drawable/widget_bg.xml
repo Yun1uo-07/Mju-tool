@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  小组件背景：圆角 + 半透明白 + 极细描边（模拟 Liquid Glass）。
+
+  ⚠️ 圆角必须在 drawable 里画，不能指望启动器帮我们裁：
+  Android 12+ 的系统启动器会按自己的 system_app_widget_background_radius 裁一刀，
+  但国产 ROM（MIUI / HyperOS / ColorOS）大量仍是按组件自身背景绘制。
+  两边都给上，观感才一致。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+
+    <solid android:color="#F2FFFFFF" />
+
+    <corners android:radius="26dp" />
+
+    <stroke
+        android:width="1dp"
+        android:color="#40FFFFFF" />
+</shape>

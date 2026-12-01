@@ -1,0 +1,83 @@
+package com.mju.campus.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import java.io.IOException
+
+/**
+ * 凭据存储（**独立**的 DataStore 文件）。
+ *
+ * ## 为什么必须单独一个文件
+ *
+ * 这里存的是教务密码、教务会话 Cookie、学习通 Cookie 的**密文**，密文由
+ * Android Keystore 的密钥加密，而 **Keystore 密钥不随云备份走**。所以：
+ *
+ *  - 备份它 → 换机恢复后解不开，是废数据；而且它确实离开了设备；
+ *  - 不备份它 → 恢复后用户重新登录一次即可，代价很小。
+ *
+ * 但课表、笔记、成绩这些**必须能备份**。两者混在 `mju_prefs` 一个文件里时，
+ * 只能二选一：要么凭据上云，要么课表不能恢复。拆开就没有这个矛盾了。
+ *
+ * 对应 `res/xml/backup_rules.xml` 与 `data_extraction_rules.xml`：
+ * 只 include `datastore/mju_prefs*`，把 `datastore/mju_secure*` 排除。
+ */
+private val Context.secureStore: DataStore<Preferences> by preferencesDataStore(name = "mju_secure")
+
+class SecurePrefsStore private constructor(private val context: Context) {
+
+    private object Keys {
+        val JW_PWD = stringPreferencesKey("jw_pwd_enc")
+        val JW_COOKIE = stringPreferencesKey("jw_cookie_enc")
+        val CX_COOKIE = stringPreferencesKey("cx_cookie_enc")
+
+        /** 微后勤电费会话（PHPSESSID + 4581___multiid） */
+        val WHQ_COOKIE = stringPreferencesKey("whq_cookie_enc")
+    }
+
+    /** 读失败（文件损坏/权限）时给空值，不抛异常打断整个 App */
+    private val prefs: Flow<Preferences> = context.secureStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+
+    val jwPasswordEnc: Flow<String> = prefs.map { it[Keys.JW_PWD] ?: "" }
+    val jwCookieEnc: Flow<String> = prefs.map { it[Keys.JW_COOKIE] ?: "" }
+    val cxCookieEnc: Flow<String> = prefs.map { it[Keys.CX_COOKIE] ?: "" }
+    val whqCookieEnc: Flow<String> = prefs.map { it[Keys.WHQ_COOKIE] ?: "" }
+
+    suspend fun saveJwPassword(enc: String) {
+        context.secureStore.edit { it[Keys.JW_PWD] = enc }
+    }
+
+    suspend fun saveJwCookie(enc: String) {
+        context.secureStore.edit { it[Keys.JW_COOKIE] = enc }
+    }
+
+    suspend fun saveCxCookie(enc: String) {
+        context.secureStore.edit { it[Keys.CX_COOKIE] = enc }
+    }
+
+    suspend fun saveWhqCookie(enc: String) {
+        context.secureStore.edit { it[Keys.WHQ_COOKIE] = enc }
+    }
+
+    suspend fun clearAll() {
+        context.secureStore.edit { it.clear() }
+    }
+
+    companion object {
+        @Volatile
+        private var INSTANCE: SecurePrefsStore? = null
+
+        fun get(context: Context): SecurePrefsStore =
+            INSTANCE ?: synchronized(this) {
+                INSTANCE ?: SecurePrefsStore(context.applicationContext).also { INSTANCE = it }
+            }
+    }
+}

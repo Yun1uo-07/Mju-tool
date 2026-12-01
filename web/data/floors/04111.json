@@ -1,0 +1,1 @@
+{"type": "FeatureCollection", "name": "floors-04111", "features": [{"type": "Feature", "properties": {"level": 1}, "geometry": {"type": "Polygon", "coordinates": [[[119.165819005, 26.069942003], [119.165861841, 26.069942269], [119.165861282, 26.070015882], [119.165818446, 26.070015617], [119.165819005, 26.069942003]]]}}]}

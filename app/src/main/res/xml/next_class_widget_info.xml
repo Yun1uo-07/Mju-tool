@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  「下一节课」2×2 小组件声明。
+
+  ## 为什么不用 previewLayout
+
+  `previewLayout`（API 31+）会让启动器在**选择器里**把整个布局真跑一遍。
+  国产 ROM（MIUI / HyperOS / ColorOS）对这条路径的实现差异很大，实测很容易
+  在"添加组件"那一刻就报「载入小组件时出现问题」——即使组件本身能正常渲染。
+
+  这里只留 `previewImage`（一张画好的预览图）：所有启动器都认，且不参与真实渲染，
+  不会把预览阶段的兼容问题带进主流程。
+
+  ## 尺寸
+
+  targetCellWidth/Height 是 API 31+ 的提示，min* 是老版本兜底。
+  启动器上报的尺寸比真实画布多约 30dp（它自己的内缩），所以布局按真实画布排。
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="180dp"
+    android:minHeight="110dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/widget_loading"
+    android:previewImage="@drawable/widget_preview"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen" />

@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>闽江大学 · 校园地图</title>
+<meta name="theme-color" content="#0b1220">
+<link rel="stylesheet" href="vendor/maplibre-gl.css?v=19">
+<link rel="stylesheet" href="assets/app.css?v=21">
+</head>
+<body>
+
+<div id="map"></div>
+
+<!-- ============ 顶部搜索 ============ -->
+<header class="topbar glass">
+  <div class="brand">
+    <div class="logo">闽</div>
+    <div class="brand-text">
+      <b>闽江大学</b>
+      <span>校本部 · 校园地图</span>
+    </div>
+  </div>
+  <div class="searchwrap">
+    <svg class="ic" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+    <input id="q" type="search" placeholder="搜索楼栋、教室号、房间名、部门、POI…" autocomplete="off" spellcheck="false">
+    <button id="qclear" class="qclear" title="清空">✕</button>
+    <div id="results" class="results"></div>
+  </div>
+  <div class="topactions">
+    <button class="chip" id="btn2d">2D</button>
+    <button class="chip" id="btnNorth" title="指北">N</button>
+    <button class="chip" id="btnLocate" title="我的位置">
+      <svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8.94 3A8.99 8.99 0 0 0 13 3.06V1h-2v2.06A8.99 8.99 0 0 0 3.06 11H1v2h2.06A8.99 8.99 0 0 0 11 20.94V23h2v-2.06A8.99 8.99 0 0 0 20.94 13H23v-2h-2.06zM12 19a7 7 0 1 1 0-14 7 7 0 0 1 0 14z"/></svg>
+    </button>
+    <button class="chip" id="btnTheme" title="主题">◐</button>
+  </div>
+</header>
+
+<!-- ============ 左侧：分类 ============ -->
+<aside class="side left">
+  <div class="cats glass" id="cats"></div>
+</aside>
+
+<!-- ============ 右侧：楼栋 / 房间面板 ============ -->
+<section class="panel glass" id="bpanel" aria-hidden="true">
+  <button class="pclose" id="bclose">✕</button>
+  <div class="phead">
+    <div class="ptag" id="bcat">教学</div>
+    <h2 id="bname">—</h2>
+    <div class="pmeta" id="bmeta"></div>
+  </div>
+
+  <div class="pactions">
+    <button class="btn primary" id="benter">进入楼内</button>
+    <button class="btn" id="broute">导航到这里</button>
+    <button class="btn" id="bshare">分享</button>
+  </div>
+
+  <div class="floors" id="floors"></div>
+
+  <div class="rlist" id="rlist"></div>
+  <div class="psearch">
+    <input id="rq" type="search" placeholder="楼内搜索房间号 / 房间名 / 部门">
+  </div>
+</section>
+
+<!-- ============ 独立室内平面窗口 ============ -->
+<div class="indmodal" id="indoorModal" aria-hidden="true">
+  <div class="indcard glass">
+    <div class="indhead">
+      <div class="indtitle">
+        <span class="ptag" id="indCat">楼内平面</span>
+        <div>
+          <h3 id="indName">—</h3>
+          <div class="indsub" id="indSub">—</div>
+        </div>
+      </div>
+      <div class="indtools">
+        <button class="btn small primary" id="indRoute">导航到该楼</button>
+        <button class="chip" id="indZoomOut" title="缩小">−</button>
+        <button class="chip" id="indZoomIn" title="放大">+</button>
+        <button class="chip" id="indReset" title="适配窗口">适配</button>
+        <button class="pclose" id="indClose" title="关闭窗口">✕</button>
+      </div>
+    </div>
+    <div class="indbody">
+      <div class="indstage" id="indStage">
+        <svg id="indSvg" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="floorrail glass" id="floorrail"></div>
+        <div class="indlegend glass">
+          <span><i style="background:#4e95f8"></i>教室/用房</span>
+          <span><i style="background:#2a3f5f"></i>走廊</span>
+          <span><i style="background:#f59e0b"></i>楼梯/电梯</span>
+          <span><i style="background:#38bdf8"></i>卫生间</span>
+        </div>
+        <div class="indsel glass" id="indSelBar">
+          <div class="indsel-txt" id="indSelTxt">点击房间或右侧列表查看详情</div>
+          <button class="btn small primary" id="indSelRoute" style="display:none">去这里</button>
+        </div>
+      </div>
+      <aside class="indside">
+        <div class="psearch">
+          <input id="indQ" type="search" placeholder="筛选本层房间号 / 名称 / 部门">
+        </div>
+        <div class="rlist" id="indList"></div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 底部导航 ============ -->
+<nav class="dock glass">
+  <button class="dockbtn active" data-tab="map">
+    <svg viewBox="0 0 24 24"><path d="M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5zM15 19l-6-2.11V5l6 2.11V19z"/></svg>
+    <span>地图</span>
+  </button>
+  <button class="dockbtn" data-tab="route">
+    <svg viewBox="0 0 24 24"><path d="M19 15.18V7c0-2.21-1.79-4-4-4s-4 1.79-4 4v10c0 1.1-.9 2-2 2s-2-.9-2-2V8.82C8.16 8.4 9 7.3 9 6c0-1.66-1.34-3-3-3S3 4.34 3 6c0 1.3.84 2.4 2 2.82V17c0 2.21 1.79 4 4 4s4-1.79 4-4V7c0-1.1.9-2 2-2s2 .9 2 2v8.18c-1.16.42-2 1.52-2 2.82 0 1.66 1.34 3 3 3s3-1.34 3-3c0-1.3-.84-2.4-2-2.82z"/></svg>
+    <span>路线</span>
+  </button>
+  <button class="dockbtn" data-tab="schedule">
+    <svg viewBox="0 0 24 24"><path d="M19 3h-1V1h-2v2H8V1H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 16H5V8h14v11z"/></svg>
+    <span>课表</span>
+  </button>
+  <button class="dockbtn" data-tab="layers">
+    <svg viewBox="0 0 24 24"><path d="M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z"/></svg>
+    <span>图层</span>
+  </button>
+</nav>
+
+<!-- ============ 路线面板 ============ -->
+<section class="sheet glass" id="routeSheet" aria-hidden="true">
+  <div class="sheethead"><b>校园导航</b><button class="pclose" id="rtclose">✕</button></div>
+  <div class="routeform">
+    <label><span class="dot start"></span><input id="rfrom" placeholder="起点（默认：我的位置 / 最近入口）" readonly></label>
+    <label><span class="dot end"></span><input id="rto" placeholder="终点（搜索或点地图选择）" readonly></label>
+    <div class="rrow">
+      <button class="btn small" id="rpickFrom">设为起点</button>
+      <button class="btn small" id="rpickTo">设为终点</button>
+      <button class="btn small" id="rswap">⇅</button>
+      <button class="btn primary small" id="rgo">开始规划</button>
+      <button class="btn small danger" id="rclear" style="display:none">结束导航</button>
+    </div>
+  </div>
+  <div class="rsummary" id="rsummary"></div>
+  <ol class="rsteps" id="rsteps"></ol>
+</section>
+
+<!-- ============ 课表面板 ============ -->
+<section class="sheet glass wide" id="schedSheet" aria-hidden="true">
+  <div class="sheethead">
+    <div class="sched-head-title">
+      <b id="schedTitle">本学期课表</b>
+      <span class="sched-meta" id="schedMeta"></span>
+    </div>
+    <button class="pclose" id="sclose">✕</button>
+  </div>
+  <div class="schedweeks" id="schedWeeks"></div>
+  <div class="schedgrid" id="schedgrid"></div>
+</section>
+
+<!-- ============ 图层面板 ============ -->
+<section class="sheet glass" id="layerSheet" aria-hidden="true">
+  <div class="sheethead"><b>图层与显示</b><button class="pclose" id="lclose">✕</button></div>
+  <div class="layerlist" id="layerlist"></div>
+  <div class="layerfoot">
+    <label class="sw"><input type="checkbox" id="optLabels" checked><span>楼栋名称</span></label>
+    <label class="sw"><input type="checkbox" id="optPoi" checked><span>POI 图标</span></label>
+    <label class="sw"><input type="checkbox" id="optTrees" checked><span>树木</span></label>
+    <label class="sw"><input type="checkbox" id="opt3d" checked><span>3D 立体</span></label>
+  </div>
+</section>
+
+<!-- ============ 状态条 ============ -->
+<div class="statusbar glass" id="statusbar"></div>
+
+<!-- ============ 弹窗 ============ -->
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+ * 兼容性兜底（Android WebView 专用）
+ * ------------------------------------------------------------
+ * 1) #map 尺寸：老 WebView（Chrome < 87）不支持 CSS 的 `inset` 简写，
+ *    整条声明会被丢弃，容器高度变成 0 —— MapLibre 会画到 0×0 的画布上，
+ *    表现就是「一片空白，什么都不显示」。
+ *    这里在脚本层再兜一次：只要量出来尺寸异常，就按窗口大小写死像素值。
+ *
+ * 2) 错误回传：把 JS 异常 / Promise 拒绝 / 加载超时通过 MjuHost.log
+ *    传回原生层，App 里能直接看到原因，不用连电脑抓 logcat。
+ * ============================================================ */
+(function () {
+  // 老版本 Android WebView (Chrome 65~91) ES Polyfill 兜底
+  if (typeof globalThis === 'undefined') { window.globalThis = window; }
+  if (!Object.fromEntries) {
+    Object.fromEntries = function (entries) {
+      var o = {};
+      if (!entries) return o;
+      for (var i = 0; i < entries.length; i++) o[entries[i][0]] = entries[i][1];
+      return o;
+    };
+  }
+  if (!Array.prototype.at) {
+    Array.prototype.at = function (n) {
+      n = Math.trunc(n) || 0;
+      if (n < 0) n += this.length;
+      if (n < 0 || n >= this.length) return undefined;
+      return this[n];
+    };
+  }
+  if (!Array.prototype.flat) {
+    Array.prototype.flat = function (d) {
+      var depth = d === undefined ? 1 : Number(d);
+      var res = [];
+      (function flatten(arr, dep) {
+        for (var i = 0; i < arr.length; i++) {
+          if (Array.isArray(arr[i]) && dep > 0) flatten(arr[i], dep - 1);
+          else res.push(arr[i]);
+        }
+      })(this, depth);
+      return res;
+    };
+  }
+  if (!Array.prototype.flatMap) {
+    Array.prototype.flatMap = function (fn, thisArg) {
+      return this.map(fn, thisArg).flat(1);
+    };
+  }
+
+  function fixMapSize() {
+    var el = document.getElementById('map');
+    if (!el) return;
+    var w = el.clientWidth, h = el.clientHeight;
+    if (w < 10 || h < 10) {
+      var W = window.innerWidth || document.documentElement.clientWidth || 360;
+      var H = window.innerHeight || document.documentElement.clientHeight || 640;
+      el.style.position = 'fixed';
+      el.style.top = '0'; el.style.left = '0';
+      el.style.right = 'auto'; el.style.bottom = 'auto';
+      el.style.width = W + 'px';
+      el.style.height = H + 'px';
+    }
+  }
+
+  window.__mjuLog = function (msg) {
+    try { if (window.MjuHost && window.MjuHost.log) window.MjuHost.log(String(msg)); } catch (e) {}
+  };
+
+  window.addEventListener('error', function (e) {
+    window.__mjuLog('JS错误: ' + (e.message || '') + ' @ ' + (e.filename || '') + ':' + (e.lineno || 0));
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e.reason;
+    window.__mjuLog('Promise失败: ' + (r && r.message ? r.message : String(r)));
+  });
+
+  fixMapSize();
+  window.addEventListener('resize', fixMapSize);
+  window.addEventListener('orientationchange', function () { setTimeout(fixMapSize, 120); });
+
+  // 6 秒还没到 map-ready，说明卡在某个阶段了 —— 把阶段名报回去
+  setTimeout(function () {
+    if (window.__stage !== 'map-ready' && window.__stage !== 'ui-ready') {
+      window.__mjuLog('加载超时，阶段=' + (window.__stage || '未开始') +
+        '，WebGL=' + (function () {
+          try {
+            var c = document.createElement('canvas');
+            return !!(c.getContext('webgl2') || c.getContext('webgl'));
+          } catch (e) { return 'unknown'; }
+        })());
+    }
+  }, 6000);
+})();
+</script>
+<script src="vendor/maplibre-gl.js?v=19"></script>
+<script type="module" src="assets/app.js?v=21"></script></script>
+</body>
+</html>
