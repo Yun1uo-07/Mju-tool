@@ -107,7 +107,7 @@ check('步行网节点 > 30000', counts.walkNodes > 30000, 'nodes=' + counts.wal
 
 const gnm = await (await fetch(new URL('data/gnm.geojson', URL_))).json();
 const tennisCourts = gnm.features.filter((f) => f.properties.kind === 'tennis').length;
-check('网球场 5 片已标注', tennisCourts === 5, 'tennis=' + tennisCourts);
+check('网球场 6 片已标注', tennisCourts === 6, 'tennis=' + tennisCourts);
 
 /* ---------- 2. 首屏渲染 ---------- */
 const lyr = await cdp.eval(`(function(){

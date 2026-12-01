@@ -53,8 +53,8 @@ npx serve web
 发布新版本：
 
 ```bash
-git tag v0.16.1
-git push origin v0.16.1
+git tag v0.16.2
+git push origin v0.16.2
 ```
 
 如果配置了签名 Secrets（`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`），工作流会构建签名的 Release APK；否则回退到 Debug APK。
@@ -62,9 +62,9 @@ git push origin v0.16.1
 ### 手动发布
 
 ```bash
-gh release create v0.16.1 \
+gh release create v0.16.2 \
   app/build/outputs/apk/release/app-release.apk \
-  --title "MjuCampus v0.16.1" \
+  --title "MjuCampus v0.16.2" \
   --notes "更新说明"
 ```
 
