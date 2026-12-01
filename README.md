@@ -1,6 +1,6 @@
 # MjuCampus · 闽江校园通
 
-> 面向闽江学院学生的校园生活 App：课表、成绩、综测、学习通通知、宿舍电费与 3D 校园地图，全部数据只留在本机。
+> 面向闽江大学学生的校园生活 App：课表、成绩、综测、学习通通知、宿舍电费与 3D 校园地图，全部数据只留在本机。
 
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
@@ -121,8 +121,8 @@ docs/                构建 / 部署 / 隐私 / 地图文档与截图
 
 ## 致谢
 
-- 参考项目：[有梧 youwu](https://github.com/f3ngka0/youwu)、[ZZUPocket](https://github.com/Static-Flow/ZZUPocket)、[new-school-sdk](https://github.com/f3ngka0/new-school-sdk)
+- 参考项目：[new-school-sdk](https://github.com/f3ngka0/new-school-sdk)
 - 校园地图数据来自学校公开地图接口，仅用于学习与个人使用
 - 所有贡献者与测试同学
 
-> 本项目为非官方项目，与闽江学院官方无关。
+> 本项目为非官方项目，与闽江大学官方无关。
