@@ -42,8 +42,8 @@ android {
         applicationId = "com.mju.campus"
         minSdk = 26
         targetSdk = 35
-        versionCode = 29
-        versionName = "0.17.1"
+        versionCode = 30
+        versionName = "0.17.2"
         vectorDrawables { useSupportLibrary = true }
         buildConfigField("String", "WHQ_SHARED_COOKIE", "\"$whqSharedCookieEscaped\"")
     }
@@ -106,6 +106,9 @@ dependencies {
 
     // 校园地图（WebView 内核）
     implementation("androidx.webkit:webkit:1.11.0")
+
+    // 扫一扫：只做二维码解码，相机用系统 Camera2，不引 CameraX
+    implementation("com.google.zxing:core:3.5.3")
 
     // 小组件：用系统 RemoteViews，不再依赖 Glance。
     // Glance 1.1.1 做不了 Chronometer（倒计时）、previewLayout（真实预览）、

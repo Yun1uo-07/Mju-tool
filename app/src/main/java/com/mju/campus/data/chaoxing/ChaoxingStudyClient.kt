@@ -109,7 +109,7 @@ class ChaoxingStudyClient {
     // ---------------------------------------------------------------- 作业
 
     fun fetchWorks(cookie: String, course: CxCourse, token: CxCourseToken): List<CxWork> {
-        val url = buildString {
+        val base = buildString {
             append("https://mooc1.chaoxing.com/mooc2/work/list")
             append("?courseId=").append(course.courseId)
             append("&classId=").append(course.classId)
@@ -122,8 +122,16 @@ class ChaoxingStudyClient {
             if (token.workEnc.isNotBlank()) append("&enc=").append(token.workEnc)
             append("&pageHeader=8")
         }
-        val html = get(cookie, url)
-        return parseWorks(html, course)
+        // 作业列表是分页的，只抓第一页会漏掉旧作业
+        val all = LinkedHashMap<String, CxWork>()
+        for (page in 1..4) {
+            val html = runCatching { get(cookie, "$base&page=$page") }.getOrNull() ?: break
+            val list = parseWorks(html, course)
+            val before = all.size
+            list.forEach { all[it.id] = it }
+            if (all.size == before) break
+        }
+        return all.values.toList()
     }
 
     internal fun parseWorks(html: String, course: CxCourse): List<CxWork> {
@@ -136,13 +144,15 @@ class ChaoxingStudyClient {
                 CxHtml.byClass(body, "tit").ifBlank { CxHtml.byClass(body, "overHidden") }
             }.trim()
             if (title.isBlank()) continue
-            // 只收作业行：带 work 链接或含「作业/测验」字样
+            // 真实模板把答卷地址放在 <li data=".../work/task?..."> 里，不一定有 <a href>
+            val dataAttr = CxHtml.attr(li, "data")
             val href = CxHtml.links(body).firstOrNull { it.contains("/work/") }
+                ?: dataAttr.takeIf { it.contains("/work/") }
             if (href == null && !body.contains("work")) continue
             val statusText = statusOf(body)
-            val workId = CxHtml.attr(li, "data").ifBlank {
-                href?.let { CxHtml.query(it, "workId").ifBlank { CxHtml.query(it, "id") } }.orEmpty()
-            }
+            val workId = CxHtml.query(href.orEmpty(), "workId")
+                .ifBlank { CxHtml.query(href.orEmpty(), "id") }
+                .ifBlank { if (dataAttr.isNotBlank() && !dataAttr.contains("/")) dataAttr else "" }
             val fullUrl = when {
                 href == null -> ""
                 href.startsWith("http") -> href
@@ -182,34 +192,78 @@ class ChaoxingStudyClient {
             append("&pageHeader=9")
         }
         // 考试列表各校入口不一样，而且「已结束」的考试往往在另一个页签里。
-        // 三个候选依次试，谁先解析出东西用谁；都空就返回空，上层再用通知兜底。
+        // 三个候选依次试，每页翻到没有新条目为止；都空就返回空，上层再用通知兜底。
         val endpoints = listOf(
             "https://mooc1.chaoxing.com/exam-ans/mooc2/exam/exam-list",
             "https://mooc1.chaoxing.com/mooc2/exam/exam-list",
             "https://mooc1.chaoxing.com/exam-ans/exam/test/exam-list"
         )
+        val all = LinkedHashMap<String, CxExam>()
         for (base in endpoints) {
-            val html = runCatching { get(cookie, base + query) }.getOrNull() ?: continue
-            val list = parseExams(html, course)
-            if (list.isNotEmpty()) return list
+            for (page in 1..4) {
+                val html = runCatching { get(cookie, "$base$query&page=$page") }.getOrNull() ?: break
+                val list = parseExams(html, course)
+                val before = all.size
+                list.forEach { all[it.id] = it }
+                if (all.size == before) break
+            }
+            if (all.isNotEmpty()) break
         }
-        return emptyList()
+        return all.values.toList()
     }
 
     internal fun parseExams(html: String, course: CxCourse): List<CxExam> {
         val out = ArrayList<CxExam>()
+
+        // 主入口：考试列表项是 `onclick="viewExamAnswer('examId','answerId')"`，
+        // 不是 <a href>。之前只按链接解析，所以只抓到零星几条，甚至 0 条。
+        val onclickRe = Regex("""viewExamAnswer\(\s*['"](\d+)['"]\s*,\s*['"](\d+)['"]\s*\)""")
+        val matches = onclickRe.findAll(html).toList()
+        matches.forEachIndexed { i, m ->
+            val examId = m.groupValues[1]
+            val answerId = m.groupValues[2]
+            if (examId.isBlank() || answerId.isBlank()) return@forEachIndexed
+            // 以按钮为锚点往前取一小段，且不跨过上一条的按钮：
+            // 只认「离按钮最近」的标题 / 状态，避免把上一条考试的信息算到这一条头上
+            val prevEnd = if (i > 0) matches[i - 1].range.last + 1 else 0
+            val start = maxOf(prevEnd, m.range.first - 900).coerceAtLeast(0)
+            val block = html.substring(start, (m.range.first + 200).coerceAtMost(html.length))
+            val cut = m.range.first - start
+            val title = lastTextBefore(block, cut, "tit")
+                .ifBlank { lastTextBefore(block, cut, "overHidden") }
+                .ifBlank { lastAriaLabelBefore(block, cut) }
+                .ifBlank { "考试 $examId" }
+            val statusText = statusBefore(block, cut)
+            out.add(
+                CxExam(
+                    id = "$examId|$answerId",
+                    courseId = course.courseId,
+                    classId = course.classId,
+                    cpi = course.cpi,
+                    courseName = course.name,
+                    title = title,
+                    state = stateOf(statusText),
+                    statusText = statusText,
+                    timeText = lastTextBefore(block, cut, "time")
+                        .ifBlank { lastTextBefore(block, cut, "examTime") },
+                    url = paperUrl(course, answerId, examId)
+                )
+            )
+        }
+
+        // 兼容旧结构：<li> 里带 /exam/ 链接的模板
         for (raw in CxHtml.splitBlocks(html, "<li")) {
             val li = raw.substringBefore('>') + ">"
             val title = CxHtml.attr(li, "aria-label").ifBlank {
                 CxHtml.byClass(raw, "tit").ifBlank { CxHtml.byClass(raw, "overHidden") }
             }.trim()
             if (title.isBlank()) continue
-            // 进行中的考试链到 /exam/test，已结束的链到 /exam-ans/.../reVersionPaperMarkContentNew
             val href = CxHtml.links(raw).firstOrNull {
                 it.contains("/exam/") || it.contains("/exam-ans/") || it.contains("examId=")
             } ?: continue
             val statusText = statusOf(raw)
             val examId = CxHtml.query(href, "examId").ifBlank { CxHtml.query(href, "id") }
+            val answerId = CxHtml.query(href, "answerId").ifBlank { CxHtml.query(href, "id") }
             val fullUrl = when {
                 href.startsWith("http") -> href
                 href.startsWith("/") -> "https://mooc1.chaoxing.com$href"
@@ -226,11 +280,53 @@ class ChaoxingStudyClient {
                     state = stateOf(statusText),
                     statusText = statusText,
                     timeText = CxHtml.byClass(raw, "time").ifBlank { CxHtml.byClass(raw, "examTime") },
-                    url = fullUrl
+                    url = fullUrl.ifBlank { paperUrl(course, answerId, examId) }
                 )
             )
         }
-        return out.distinctBy { it.id }
+        return out.distinctBy { "${it.courseName}|${it.title}|${it.url}" }
+    }
+
+    /** 答卷地址：已批考试的逐题解析页。 */
+    internal fun paperUrl(course: CxCourse, answerId: String, examId: String = ""): String {
+        if (answerId.isBlank()) return ""
+        return buildString {
+            append("https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew")
+            append("?courseId=").append(course.courseId)
+            append("&classId=").append(course.classId)
+            append("&p=1&id=").append(answerId)
+            append("&ut=s&newMooc=true&qbanksystem=1")
+            append("&cpi=").append(course.cpi)
+            if (examId.isNotBlank()) append("&examId=").append(examId)
+        }
+    }
+
+    /** 取 cut 之前、离 cut 最近的一个 class 元素的纯文本。 */
+    private fun lastTextBefore(block: String, cut: Int, className: String): String {
+        val idx = block.lastIndexOf(className, cut)
+        if (idx < 0) return ""
+        val range = CxHtml.elementRangeAtIndex(block, idx) ?: return ""
+        return CxHtml.text(block.substring(range.first, range.last + 1))
+    }
+
+    private fun lastAriaLabelBefore(block: String, cut: Int): String {
+        val re = Regex("""aria-label\s*=\s*["']([^"']+)["']""")
+        return re.findAll(block.substring(0, cut))
+            .lastOrNull()?.groupValues?.getOrNull(1)
+            ?.let { CxHtml.unescape(it).trim() }
+            .orEmpty()
+    }
+
+    /** cut 之前最近的考试状态词（比「第一个匹配」更贴近当前条目）。 */
+    private fun statusBefore(block: String, cut: Int): String {
+        val text = CxHtml.text(block.substring(0, cut))
+        val words = listOf(
+            "待批阅", "已批阅", "已完成", "已提交", "未提交", "未完成",
+            "已结束", "已过期", "进行中", "未开始"
+        )
+        return words.mapNotNull { w ->
+            text.lastIndexOf(w).takeIf { it >= 0 }?.let { pos -> pos to w }
+        }.maxByOrNull { it.first }?.second.orEmpty()
     }
 
     // ---------------------------------------------------------------- 错题
@@ -343,29 +439,42 @@ class ChaoxingStudyClient {
         val out = ArrayList<CxQuestion>()
         val blocks = CxHtml.splitBlocks(html, "class=\"aiArea")
             .ifEmpty { CxHtml.splitBlocks(html, "id=\"question") }
+        var index = 0
         for (block in blocks) {
-            val title = CxHtml.byClass(block, "questionTitle").ifBlank {
+            index++
+            val rawTitle = CxHtml.byClass(block, "questionTitle").ifBlank {
                 CxHtml.byClass(block, "topic_title")
             }.ifBlank { CxHtml.byClass(block, "mark_name") }
-            if (title.isBlank()) continue
+            if (rawTitle.isBlank()) continue
+            val meta = questionMeta(rawTitle)
+            val title = rawTitle.replace(Regex("""^\s*\d+\s*[.、]\s*"""), "").trim()
             val my = CxHtml.byClass(block, "stuAnswerContent")
             val right = CxHtml.byClass(block, "rightAnswerContent")
             val analysis = CxHtml.byClass(block, "qtAnalysis").ifBlank {
                 CxHtml.byClass(block, "teacherComment")
             }.ifBlank { CxHtml.byClass(block, "analysis") }
-            val correct = when {
-                block.contains("marking_dui") -> true
+            val marked = when {
                 block.contains("marking_cuo") -> false
+                block.contains("marking_dui") -> true
                 else -> null
+            }
+            // 页面没给对错标记时，用「我的答案 vs 正确答案」兜底
+            val correct = marked ?: when {
+                right.isBlank() -> null
+                my.isBlank() -> false
+                normalizeAnswer(my) == normalizeAnswer(right) -> true
+                else -> false
             }
             out.add(
                 CxQuestion(
-                    id = "paper|${course.courseId}|${title.hashCode()}",
+                    id = "paper|${course.courseId}|${meta.num}|${title.hashCode()}",
                     courseId = course.courseId,
                     classId = course.classId,
                     cpi = course.cpi,
                     courseName = course.name,
-                    typeLabel = CxHtml.byClass(block, "mark_name").ifBlank { "答卷" },
+                    num = meta.num.takeIf { it > 0 } ?: index,
+                    score = meta.score,
+                    typeLabel = meta.type.ifBlank { "题目" },
                     title = title,
                     options = CxHtml.allByClass(block, "selection_answer").take(10),
                     myAnswer = my,
@@ -378,6 +487,27 @@ class ChaoxingStudyClient {
         }
         return out.distinctBy { it.id }
     }
+
+    /**
+     * 从题干首行抠「题号 / 题型 / 分值」，格式如：
+     * `1. (单选题, 4.0 分) Every few years ...`
+     */
+    private fun questionMeta(stem: String): QuestionMeta {
+        val head = stem.lineSequence().firstOrNull().orEmpty()
+        val num = Regex("""^\s*(\d+)\s*[.、]""").find(head)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+        val typeRe = Regex("""[(（]\s*(单选题|多选题|判断题|填空题|简答题|论述题|不定项选择题|名词解释|翻译题)\s*[,，]?\s*([\d.]+)?\s*分?\s*[)）]""")
+        val m = typeRe.find(head) ?: typeRe.find(stem)
+        return QuestionMeta(
+            num = num,
+            type = m?.groupValues?.getOrNull(1).orEmpty(),
+            score = m?.groupValues?.getOrNull(2).orEmpty()
+        )
+    }
+
+    private fun normalizeAnswer(s: String): String =
+        s.replace(Regex("""\s+"""), "").trim().lowercase()
+
+    private data class QuestionMeta(val num: Int, val type: String, val score: String)
 
     // ---------------------------------------------------------------- 内部
 

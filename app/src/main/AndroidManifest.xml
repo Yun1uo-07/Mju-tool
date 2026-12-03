@@ -68,6 +68,13 @@
             android:exported="false"
             android:theme="@style/Theme.MjuCampus" />
 
+        <!-- 扫一扫：签到二维码是动态刷新的，必须现场扫 -->
+        <activity
+            android:name=".ui.chaoxing.CxQrScanActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.MjuCampus" />
+
         <activity
             android:name=".ui.services.JwglWebActivity"
             android:exported="false"

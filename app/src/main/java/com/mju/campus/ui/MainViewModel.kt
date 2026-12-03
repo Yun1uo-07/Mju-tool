@@ -1167,48 +1167,97 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 错题本：逐课程拉题型 → 逐题型拉题目，合并本地「已掌握」状态。 */
+    /**
+     * 错题本：按「答卷」收题。
+     *
+     * 之前的实现只调官方错题集（`wrong-collection`），那个接口给的是题库视角的题，
+     * 不告诉你来自哪次作业/考试，而且经常不同步测验。
+     * 现在改成扫所有已批作业 + 已结束考试，逐份拉 `reVersionPaperMarkContentNew`，
+     * 只留答错的题，并带上「哪门课 / 哪次作业或考试 / 第几题 / 分值」。
+     */
     fun syncWrongBook(onDone: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 runCatching {
                     val cookie = SecureStore.decrypt(repo.cxCookie.first())
                     if (cookie.isBlank()) error("还没有学习通会话：请先到「通知」页登录一次")
+                    val works = repo.cxWorks.first()
+                    val exams = repo.cxExams.first()
+                    val papers = ArrayList<PaperRef>()
+                    for (w in works) {
+                        val answerId = queryOf(w.url, "answerId").ifBlank { queryOf(w.url, "id") }
+                        if (answerId.isBlank()) continue
+                        papers.add(
+                            PaperRef(
+                                course = CxCourse(w.courseId, w.classId, w.cpi, w.courseName),
+                                answerId = answerId,
+                                examId = queryOf(w.url, "examId"),
+                                title = w.title,
+                                kind = "work",
+                                time = w.deadline
+                            )
+                        )
+                    }
+                    for (e in exams) {
+                        val answerId = queryOf(e.url, "id").ifBlank { queryOf(e.url, "answerId") }
+                        if (answerId.isBlank()) continue
+                        papers.add(
+                            PaperRef(
+                                course = CxCourse(e.courseId, e.classId, e.cpi, e.courseName),
+                                answerId = answerId,
+                                examId = queryOf(e.url, "examId"),
+                                title = e.title,
+                                kind = "exam",
+                                time = e.timeText
+                            )
+                        )
+                    }
+                    if (papers.isEmpty()) {
+                        error("没有可复盘的作业/考试：先点「同步」拉一次课程，再收错题")
+                    }
                     val client = ChaoxingStudyClient()
-                    val courses = repo.cxCourses.first().ifEmpty { client.fetchCourses(cookie) }
-                    if (courses.isEmpty()) error("还没有课程，先同步一次课程作业")
                     val acc = java.util.Collections.synchronizedList(ArrayList<CxQuestion>())
                     coroutineScope {
-                        courses.chunked(3).forEach { group ->
-                            group.map { c ->
+                        papers.chunked(3).forEach { group ->
+                            group.map { p ->
                                 async(Dispatchers.IO) {
                                     runCatching {
-                                        val types = client.fetchWrongTypes(cookie, c).take(8)
-                                        for ((id, label) in types) {
-                                            runCatching {
-                                                acc.addAll(client.fetchWrongQuestions(cookie, c, id, label))
-                                            }
-                                        }
+                                        val questions = client.fetchPaperQuestions(
+                                            cookie = cookie,
+                                            course = p.course,
+                                            answerId = p.answerId,
+                                            examId = p.examId,
+                                            sourceTitle = p.title,
+                                            sourceKind = p.kind,
+                                            sourceTime = p.time
+                                        )
+                                        acc.addAll(questions.filter { it.correct == false })
                                     }
                                 }
                             }.awaitAll()
                         }
                     }
-                    // 官方错题集只覆盖 wrong 来源，已批答卷补收的题要保留，
-                    // 否则每次「收错题」都会把作业/考试的复盘结果清空
-                    val paper = repo.cxQuestions.first().filter { it.source == "paper" }
-                    repo.replaceCxQuestions(acc.toList() + paper)
-                    acc.size
+                    repo.replaceCxQuestions(acc.toList())
+                    papers.size to acc.size
                 }
             }
-            val n = outcome.getOrNull()
-            if (n == null) {
+            val t = outcome.getOrNull()
+            if (t == null) {
                 onDone(false, outcome.exceptionOrNull()?.message ?: "错题同步失败")
             } else {
-                onDone(true, "已收 $n 道错题")
+                onDone(true, "扫了 ${t.first} 份答卷，收 ${t.second} 道错题")
             }
         }
     }
+
+    private data class PaperRef(
+        val course: CxCourse,
+        val answerId: String,
+        val examId: String,
+        val title: String,
+        val kind: String,
+        val time: String
+    )
 
     /**
      * 从一份已批作业 / 答卷里补收错题（官方错题集有时不同步测验）。

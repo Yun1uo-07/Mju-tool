@@ -91,6 +91,9 @@ internal object CxHtml {
         return out.filter { it.isNotBlank() }
     }
 
+    /** 从任意「标签内部位置」反推该元素的起止下标（用来定位 onclick 所在的卡片）。 */
+    fun elementRangeAtIndex(html: String, index: Int): IntRange? = elementRangeAt(html, index)
+
     /** 从 class 出现位置反推元素起止下标。 */
     private fun elementRangeAt(html: String, classIdx: Int): IntRange? {
         val openStart = html.lastIndexOf('<', classIdx)

@@ -131,6 +131,10 @@ data class CxQuestion(
     val classId: String = "",
     val cpi: String = "",
     val courseName: String = "",
+    /** 题号（答卷里的顺序号） */
+    val num: Int = 0,
+    /** 分值，如 "4.0" */
+    val score: String = "",
     val typeLabel: String = "",
     val title: String = "",
     val options: List<String> = emptyList(),

@@ -199,6 +199,44 @@ fun SignPanel(vm: MainViewModel, cookieEnc: String) {
         }
     }
 
+    // 相机扫码：签到二维码是动态的，扫到就立刻提交
+    val qrScanLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        val text = res.data?.getStringExtra(CxQrScanActivity.EXTRA_RESULT).orEmpty()
+        if (res.resultCode == Activity.RESULT_OK && text.isNotBlank()) {
+            loading = true
+            ok = false
+            status = "已识别二维码，正在提交…"
+            vm.qrSignUrl(text) { url ->
+                loading = false
+                if (url.isNullOrBlank()) {
+                    ok = false
+                    status = "会话失效，请重新登录学习通"
+                } else {
+                    ok = true
+                    status = "正在提交签到…"
+                    sheetTask = SignTask(
+                        id = "scan",
+                        title = "扫码签到",
+                        signType = "qr",
+                        signTypeLabel = "扫码签到"
+                    )
+                    sheetUrl = url
+                }
+            }
+        } else {
+            // 取消 / 相机不可用：退化成手动贴码，不把路堵死
+            qrDialogFor = SignTask(
+                id = "manual-qr",
+                title = "扫码签到",
+                signType = "qr",
+                signTypeLabel = "扫码签到"
+            )
+            qrInput = ""
+        }
+    }
+
     GlassCard(
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         shape = RoundedCornerShape(18.dp),
@@ -243,17 +281,11 @@ fun SignPanel(vm: MainViewModel, cookieEnc: String) {
                 )
             }
             GlassChip(
-                label = "扫码",
+                label = "扫一扫",
                 selected = false,
                 accent = LiquidColors.Mint,
                 onClick = {
-                    qrDialogFor = SignTask(
-                        id = "manual-qr",
-                        title = "扫码签到",
-                        signType = "qr",
-                        signTypeLabel = "扫码签到"
-                    )
-                    qrInput = ""
+                    qrScanLauncher.launch(Intent(context, CxQrScanActivity::class.java))
                 }
             )
             Spacer(Modifier.width(6.dp))

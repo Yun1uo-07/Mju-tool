@@ -35,11 +35,10 @@ import com.mju.campus.ui.theme.GlassChip
 import com.mju.campus.ui.theme.LiquidColors
 
 /**
- * 错题本：纯原生，默认折叠答案，点开自测。
+ * 错题本：按「答卷」分组。
  *
- * 数据来自 `wrong-collection/question`（官方错题集）和
- * `reVersionPaperMarkContentNew`（已批答卷补收），两条都落在同一个列表里，
- * 用「已掌握」做本地复习状态，服务端不参与。
+ * 每道错题都能看出来自哪门课、哪次作业/考试、第几题、几分，
+ * 而不是像官方错题集那样一锅端。
  */
 @Composable
 fun WrongBookSection(
@@ -49,17 +48,18 @@ fun WrongBookSection(
     if (questions.isEmpty()) {
         EmptyHint(
             title = "错题本还是空的",
-            body = "点上方「收错题」按课程拉一次；已批作业也可以在作业列表里补收"
+            body = "先点「同步」拉一次作业和考试，再点「收错题」；只会收答错的题"
         )
         return
     }
     var course by remember { mutableStateOf("") }
-    var sourceKind by remember { mutableStateOf("") }
+    var kind by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(setOf<String>()) }
+
     val courses = questions.map { it.courseName.ifBlank { "未命名课程" } }.distinct()
     val shown = questions.filter { q ->
         (course.isBlank() || q.courseName == course) &&
-            when (sourceKind) {
+            when (kind) {
                 "work" -> q.sourceKind == "work"
                 "exam" -> q.sourceKind == "exam"
                 "official" -> q.sourceKind.isBlank()
@@ -102,28 +102,30 @@ fun WrongBookSection(
         ) {
             GlassChip(
                 label = "全部来源",
-                selected = sourceKind.isBlank(),
-                onClick = { sourceKind = "" },
+                selected = kind.isBlank(),
+                onClick = { kind = "" },
                 accent = LiquidColors.Blue
             )
             GlassChip(
                 label = "作业 $workCount",
-                selected = sourceKind == "work",
-                onClick = { sourceKind = "work" },
+                selected = kind == "work",
+                onClick = { kind = "work" },
                 accent = LiquidColors.Blue
             )
             GlassChip(
                 label = "考试 $examCount",
-                selected = sourceKind == "exam",
-                onClick = { sourceKind = "exam" },
+                selected = kind == "exam",
+                onClick = { kind = "exam" },
                 accent = LiquidColors.Indigo
             )
-            GlassChip(
-                label = "官方错题 $officialCount",
-                selected = sourceKind == "official",
-                onClick = { sourceKind = "official" },
-                accent = LiquidColors.Orange
-            )
+            if (officialCount > 0) {
+                GlassChip(
+                    label = "官方错题 $officialCount",
+                    selected = kind == "official",
+                    onClick = { kind = "official" },
+                    accent = LiquidColors.Orange
+                )
+            }
         }
 
         Text(
@@ -132,112 +134,177 @@ fun WrongBookSection(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        shown.take(120).forEach { q ->
-            val open = q.id in expanded
-            GlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                contentPadding = PaddingValues(14.dp),
-                tint = if (q.mastered) LiquidColors.Mint else LiquidColors.Purple,
-                onClick = {
-                    expanded = if (open) expanded - q.id else expanded + q.id
-                }
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        q.typeLabel.ifBlank { if (q.source == "paper") "答卷" else "错题" },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = LiquidColors.Purple,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (q.correct == false) {
-                        Spacer(Modifier.width(6.dp))
-                        Pill("答错", LiquidColors.Red)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        q.courseName.ifBlank { "" },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    q.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = if (open) 12 else 3,
-                    overflow = TextOverflow.Ellipsis
+        // 按「课程 + 答卷」分组，组内按题号排
+        val groups = shown
+            .groupBy { it.courseName to paperLabel(it) }
+            .toList()
+            .sortedBy { it.first.first }
+        groups.forEach { (key, list) ->
+            PaperHeader(
+                courseName = key.first,
+                paperLabel = key.second,
+                kind = list.first().sourceKind,
+                time = list.first().sourceTime,
+                count = list.size
+            )
+            list.sortedBy { it.num }.forEach { q ->
+                val open = q.id in expanded
+                QuestionCard(
+                    q = q,
+                    open = open,
+                    onToggleOpen = {
+                        expanded = if (open) expanded - q.id else expanded + q.id
+                    },
+                    onToggleMastered = { onToggleMastered(q, !q.mastered) }
                 )
+            }
+        }
+    }
+}
 
-                // 出处：哪次作业 / 哪场考试，方便按来源复习
-                if (q.sourceTitle.isNotBlank() || q.source == "paper") {
-                    Spacer(Modifier.height(4.dp))
+private fun paperLabel(q: CxQuestion): String = when {
+    q.sourceTitle.isNotBlank() -> q.sourceTitle
+    q.sourceKind == "exam" -> "考试答卷"
+    q.sourceKind == "work" -> "作业答卷"
+    else -> "官方错题集"
+}
+
+@Composable
+private fun PaperHeader(
+    courseName: String,
+    paperLabel: String,
+    kind: String,
+    time: String,
+    count: Int
+) {
+    val accent = when (kind) {
+        "exam" -> LiquidColors.Indigo
+        "work" -> LiquidColors.Blue
+        else -> LiquidColors.Orange
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .width(3.dp)
+                .height(16.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(accent)
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                "$courseName · $paperLabel",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (time.isNotBlank()) {
+                Text(
+                    time,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+        }
+        Text(
+            "$count 题",
+            style = MaterialTheme.typography.labelSmall,
+            color = accent,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
+private fun QuestionCard(
+    q: CxQuestion,
+    open: Boolean,
+    onToggleOpen: () -> Unit,
+    onToggleMastered: () -> Unit
+) {
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        contentPadding = PaddingValues(14.dp),
+        tint = if (q.mastered) LiquidColors.Mint else LiquidColors.Purple,
+        onClick = onToggleOpen
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                buildString {
+                    if (q.num > 0) append("第 ${q.num} 题 · ")
+                    append(q.typeLabel.ifBlank { "题目" })
+                    if (q.score.isNotBlank()) append(" · ").append(q.score).append(" 分")
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = LiquidColors.Purple,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.weight(1f))
+            if (q.mastered) Pill("已掌握", LiquidColors.Mint)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            q.title,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = if (open) 14 else 3,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        if (open) {
+            if (q.options.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                q.options.forEach { o ->
                     Text(
-                        buildString {
-                            append("来自 ")
-                            append(q.sourceLabel)
-                            if (q.sourceTime.isNotBlank()) append(" · ").append(q.sourceTime)
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = LiquidColors.Purple,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                if (open) {
-                    if (q.options.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
-                        q.options.forEach { o ->
-                            Text(
-                                o,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    if (q.myAnswer.isNotBlank()) {
-                        Spacer(Modifier.height(8.dp))
-                        LabeledLine("我的答案", q.myAnswer, LiquidColors.Orange)
-                    }
-                    if (q.rightAnswer.isNotBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        LabeledLine("正确答案", q.rightAnswer, LiquidColors.Mint)
-                    }
-                    if (q.analysis.isNotBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        LabeledLine("解析", q.analysis, MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (open) "收起" else "点开看答案",
-                        style = MaterialTheme.typography.labelSmall,
+                        o,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(Modifier.weight(1f))
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(
-                                if (q.mastered) LiquidColors.Mint.copy(alpha = 0.16f)
-                                else Color.White.copy(alpha = 0.20f)
-                            )
-                            .clickable { onToggleMastered(q, !q.mastered) }
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            if (q.mastered) "已掌握" else "标记掌握",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (q.mastered) LiquidColors.Mint else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
                 }
+            }
+            Spacer(Modifier.height(8.dp))
+            LabeledLine("我的答案", q.myAnswer.ifBlank { "（未作答）" }, LiquidColors.Orange)
+            if (q.rightAnswer.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                LabeledLine("正确答案", q.rightAnswer, LiquidColors.Mint)
+            }
+            if (q.analysis.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                LabeledLine("解析", q.analysis, MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (open) "收起" else "点开看答案",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(
+                        if (q.mastered) LiquidColors.Mint.copy(alpha = 0.16f)
+                        else Color.White.copy(alpha = 0.20f)
+                    )
+                    .clickable(onClick = onToggleMastered)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    if (q.mastered) "已掌握" else "标记掌握",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (q.mastered) LiquidColors.Mint else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }
