@@ -1153,7 +1153,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             }.awaitAll()
                         }
                     }
-                    repo.replaceCxStudy(courses, works.toList(), exams.toList())
+                    repo.replaceCxStudy(
+                        courses,
+                        works.toList(),
+                        // 课程页里的考试 + 考试中心的全量考试（含已结束、跨课程）
+                        (exams.toList() + runCatching { client.fetchExamCenter(cookie) }
+                            .getOrDefault(emptyList()))
+                            .distinctBy { "${it.courseId}|${it.title}|${it.timeText}" }
+                    )
                     Triple(courses.size, works.size, exams.size)
                 }
             }

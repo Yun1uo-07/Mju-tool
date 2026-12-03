@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import okhttp3.FormBody
 import okhttp3.Request
 import java.net.URLEncoder
 
@@ -210,6 +211,89 @@ class ChaoxingStudyClient {
             if (all.isNotEmpty()) break
         }
         return all.values.toList()
+    }
+
+    /**
+     * 考试中心（`i.chaoxing.com → examcode`）的考试列表。
+     *
+     * 各门课的考试分散在课程页里，入口还不统一；考试中心一次给全，
+     * 而且带 `status=-1` 可以把已结束的也拉出来。
+     */
+    fun fetchExamCenter(cookie: String): List<CxExam> {
+        val url = "https://mooc1.chaoxing.com/exam-ans/exam/test/examcode/examlist?edition=1&nohead=0&fid="
+        val form = FormBody.Builder()
+            .add("start", "0")
+            .add("nohead", "0")
+            .add("fid", "")
+            .add("status", "-1")
+            .add("clientexam", "-1")
+            .add("sw", "")
+            .build()
+        val html = runCatching { post(cookie, url, form, "https://i.chaoxing.com/") }.getOrNull()
+            ?: return emptyList()
+        return parseExamCenter(html)
+    }
+
+    internal fun parseExamCenter(html: String): List<CxExam> {
+        val out = ArrayList<CxExam>()
+        // 优先：直接给出答卷地址的模板
+        val urlRe = Regex("""https?://[^"'\s<>]+reVersionPaperMarkContentNew[^"'\s<>]*""")
+        val matches = urlRe.findAll(html).toList()
+        matches.forEachIndexed { i, m ->
+            val url = CxHtml.unescape(m.value)
+            val answerId = CxHtml.query(url, "id")
+            val examId = CxHtml.query(url, "examId")
+            if (answerId.isBlank()) return@forEachIndexed
+            val prevEnd = if (i > 0) matches[i - 1].range.last + 1 else 0
+            val start = maxOf(prevEnd, m.range.first - 1200).coerceAtLeast(0)
+            val block = html.substring(start, (m.range.first + 200).coerceAtMost(html.length))
+            val cut = m.range.first - start
+            val title = lastTextBefore(block, cut, "tit")
+                .ifBlank { lastTextBefore(block, cut, "overHidden") }
+                .ifBlank { lastAriaLabelBefore(block, cut) }
+                .ifBlank { "考试 $examId" }
+            val statusText = statusBefore(block, cut)
+            out.add(
+                CxExam(
+                    id = "$examId|$answerId",
+                    courseId = CxHtml.query(url, "courseId"),
+                    classId = CxHtml.query(url, "classId"),
+                    cpi = CxHtml.query(url, "cpi"),
+                    courseName = lastTextBefore(block, cut, "courseName")
+                        .ifBlank { lastTextBefore(block, cut, "course") },
+                    title = title,
+                    state = stateOf(statusText),
+                    statusText = statusText,
+                    timeText = lastTextBefore(block, cut, "time"),
+                    url = url
+                )
+            )
+        }
+        if (out.isNotEmpty()) return out.distinctBy { "${it.courseId}|${it.title}" }
+
+        // 兜底：viewExamAnswer('examId','answerId')，课程上下文可能缺失
+        val onclickRe = Regex("""viewExamAnswer\(\s*['"](\d+)['"]\s*,\s*['"](\d+)['"]\s*\)""")
+        val pairs = onclickRe.findAll(html).toList()
+        pairs.forEachIndexed { i, m ->
+            val examId = m.groupValues[1]
+            val answerId = m.groupValues[2]
+            val prevEnd = if (i > 0) pairs[i - 1].range.last + 1 else 0
+            val start = maxOf(prevEnd, m.range.first - 1200).coerceAtLeast(0)
+            val block = html.substring(start, (m.range.first + 200).coerceAtMost(html.length))
+            val cut = m.range.first - start
+            val title = lastTextBefore(block, cut, "tit").ifBlank { "考试 $examId" }
+            out.add(
+                CxExam(
+                    id = "$examId|$answerId",
+                    courseName = lastTextBefore(block, cut, "courseName"),
+                    title = title,
+                    state = stateOf(statusBefore(block, cut)),
+                    statusText = statusBefore(block, cut),
+                    timeText = lastTextBefore(block, cut, "time")
+                )
+            )
+        }
+        return out.distinctBy { "${it.courseId}|${it.title}" }
     }
 
     internal fun parseExams(html: String, course: CxCourse): List<CxExam> {
@@ -437,25 +521,32 @@ class ChaoxingStudyClient {
 
     internal fun parsePaperQuestions(html: String, course: CxCourse): List<CxQuestion> {
         val out = ArrayList<CxQuestion>()
-        val blocks = CxHtml.splitBlocks(html, "class=\"aiArea")
-            .ifEmpty { CxHtml.splitBlocks(html, "id=\"question") }
+        // 真实答卷页的题目容器是 `id="question123..." class="marBom60"`，
+        // 题干在 `.aiAreaContent` 里是**一整段纯文本**，没有 `.questionTitle`。
+        // 之前死等 questionTitle，结果整页解析出 0 道题。
+        var blocks = CxHtml.splitBlocks(html, "id=\"question")
+        if (blocks.isEmpty()) blocks = CxHtml.splitBlocks(html, "class=\"aiArea")
+        if (blocks.isEmpty()) blocks = CxHtml.splitBlocks(html, "class=\"mark_item")
         var index = 0
         for (block in blocks) {
             index++
-            val rawTitle = CxHtml.byClass(block, "questionTitle").ifBlank {
-                CxHtml.byClass(block, "topic_title")
-            }.ifBlank { CxHtml.byClass(block, "mark_name") }
-            if (rawTitle.isBlank()) continue
-            val meta = questionMeta(rawTitle)
-            val title = rawTitle.replace(Regex("""^\s*\d+\s*[.、]\s*"""), "").trim()
-            val my = CxHtml.byClass(block, "stuAnswerContent")
-            val right = CxHtml.byClass(block, "rightAnswerContent")
-            val analysis = CxHtml.byClass(block, "qtAnalysis").ifBlank {
-                CxHtml.byClass(block, "teacherComment")
-            }.ifBlank { CxHtml.byClass(block, "analysis") }
+            // 切块是按属性名切的，块首可能停在标签中间（id="question...），
+            // 先补到下一个 '>'，否则正文会带上 `id="question123" class="...">` 这种残片
+            val body = if (block.trimStart().startsWith("<")) block else block.substringAfter('>', block)
+            val full = CxHtml.text(body)
+            if (full.isBlank()) continue
+            // 题干 = 「我的答案」之前的全部文字（含题号/题型/选项）
+            val cut = full.indexOf("我的答案").takeIf { it > 0 } ?: full.length
+            val stem = full.substring(0, cut).trim()
+            if (stem.length < 4) continue
+            val my = CxHtml.byClass(body, "stuAnswerContent")
+            val right = CxHtml.byClass(body, "rightAnswerContent")
+            val analysis = CxHtml.byClass(body, "qtAnalysis").ifBlank {
+                CxHtml.byClass(body, "teacherComment")
+            }.ifBlank { CxHtml.byClass(body, "analysis") }
             val marked = when {
-                block.contains("marking_cuo") -> false
-                block.contains("marking_dui") -> true
+                body.contains("marking_cuo") -> false
+                body.contains("marking_dui") -> true
                 else -> null
             }
             // 页面没给对错标记时，用「我的答案 vs 正确答案」兜底
@@ -465,9 +556,10 @@ class ChaoxingStudyClient {
                 normalizeAnswer(my) == normalizeAnswer(right) -> true
                 else -> false
             }
+            val meta = questionMeta(stem)
             out.add(
                 CxQuestion(
-                    id = "paper|${course.courseId}|${meta.num}|${title.hashCode()}",
+                    id = "paper|${course.courseId}|${meta.num.takeIf { it > 0 } ?: index}|${stem.hashCode()}",
                     courseId = course.courseId,
                     classId = course.classId,
                     cpi = course.cpi,
@@ -475,7 +567,7 @@ class ChaoxingStudyClient {
                     num = meta.num.takeIf { it > 0 } ?: index,
                     score = meta.score,
                     typeLabel = meta.type.ifBlank { "题目" },
-                    title = title,
+                    title = stem,
                     options = CxHtml.allByClass(block, "selection_answer").take(10),
                     myAnswer = my,
                     rightAnswer = right,
@@ -544,6 +636,26 @@ class ChaoxingStudyClient {
             }
         }
         return ""
+    }
+
+    private fun post(
+        cookie: String,
+        url: String,
+        form: FormBody,
+        referer: String = "https://mooc1.chaoxing.com/"
+    ): String {
+        if (cookie.isBlank()) error("还没有学习通会话：请先到「通知」页登录一次")
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", ua)
+            .header("Cookie", cookie)
+            .header("X-Requested-With", "XMLHttpRequest")
+            .header("Referer", referer)
+            .post(form)
+            .build()
+        val body = http.newCall(req).execute().use { it.body?.string().orEmpty() }
+        if (body.isBlank()) error("学习通返回空响应，稍后再试")
+        return body
     }
 
     private fun get(cookie: String, url: String, referer: String = "https://mooc1.chaoxing.com/"): String {
