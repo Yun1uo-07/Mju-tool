@@ -48,7 +48,8 @@ fun WrongBookSection(
     if (questions.isEmpty()) {
         EmptyHint(
             title = "错题本还是空的",
-            body = "先点「同步」拉一次作业和考试，再点「收错题」；只会收答错的题"
+            body = "先点「同步」拉一次作业和考试，再点「收错题」。只会收已批阅、且允许查看答卷的题目；" +
+                "主观题（写作/朗读）没有标准答案，也不会算错题。"
         )
         return
     }

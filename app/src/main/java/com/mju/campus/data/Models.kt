@@ -108,6 +108,8 @@ data class CxExam(
     val state: Int = 0,
     val statusText: String = "",
     val timeText: String = "",
+    /** 考试得分（考试中心返回「分数: 40.0 分」时记下来） */
+    val score: String = "",
     val url: String = ""
 ) {
     val done: Boolean get() = state == 1 || state == 2

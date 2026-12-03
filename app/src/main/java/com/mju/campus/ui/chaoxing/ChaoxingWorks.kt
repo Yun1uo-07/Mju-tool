@@ -186,7 +186,11 @@ fun CxExamsSection(
                             color = if (ended) MaterialTheme.colorScheme.onSurfaceVariant
                             else MaterialTheme.colorScheme.onSurface
                         )
-                        val meta = listOf(e.stateLabel, e.timeText)
+                        val meta = listOf(
+                            e.stateLabel,
+                            if (e.score.isNotBlank()) "${e.score} 分" else "",
+                            e.timeText
+                        )
                             .filter { it.isNotBlank() }.joinToString(" · ")
                         if (meta.isNotBlank()) {
                             Text(

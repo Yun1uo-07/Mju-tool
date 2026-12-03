@@ -232,7 +232,9 @@ class ChaoxingStudyClient {
             .add("clientexam", "-1")
             .add("sw", "")
             .build()
-        val direct = runCatching { post(cookie, url, form, "https://i.chaoxing.com/") }.getOrNull()
+        val direct = runCatching {
+            post(cookie, url, form, "https://mooc1.chaoxing.com/exam-ans/exam/test/examcode")
+        }.getOrNull()
         if (!direct.isNullOrBlank()) {
             val list = parseExamCenter(direct)
             if (list.isNotEmpty()) return list
@@ -275,7 +277,50 @@ class ChaoxingStudyClient {
 
     internal fun parseExamCenter(html: String): List<CxExam> {
         val out = ArrayList<CxExam>()
-        // 优先：直接给出答卷地址的模板
+
+        // 考试中心真实模板：<tr class="dataTr"> 一行一场，
+        // 名称/时间/状态/分数都在 aria-label 里，答卷入口是 go('/exam-ans/mycourse/transfer?...')
+        val rowRe = Regex("""(?is)<tr[^>]*class="dataTr"[^>]*>(.*?)</tr>""")
+        for (rowMatch in rowRe.findAll(html)) {
+            val row = rowMatch.groupValues[1]
+            val title = aria(row, "考试名称").ifBlank { CxHtml.text(row).take(40) }
+            if (title.isBlank()) continue
+            val timeText = aria(row, "考试时间")
+                .replace("年", "-").replace("月", "-").replace("日", " ")
+                .replace("时", ":").replace("分", "").replace(";至;", " 至 ").trim()
+            val examState = aria(row, "考试状态")
+            val answerState = aria(row, "作答状态")
+            val score = aria(row, "分数").replace("分", "").trim()
+            val goPath = Regex("""go\('([^']+)'""").find(row)?.groupValues?.getOrNull(1)
+            val decoded = goPath?.let { java.net.URLDecoder.decode(it, "UTF-8") }.orEmpty()
+            val courseId = Regex("""courseId=(\d+)""").find(decoded)?.groupValues?.getOrNull(1).orEmpty()
+            val classId = Regex("""classId=(\d+)""").find(decoded)?.groupValues?.getOrNull(1).orEmpty()
+            val examId = Regex("""examId=(\d+)""").find(decoded)?.groupValues?.getOrNull(1).orEmpty()
+            val cpi = Regex("""cpi=(\d+)""").find(decoded)?.groupValues?.getOrNull(1).orEmpty()
+            val url = if (goPath.isNullOrBlank()) "" else absolutize(goPath)
+            val state = when {
+                examState.contains("已结束") || examState.contains("已过期") -> 3
+                answerState.contains("已完成") -> 1
+                else -> 0
+            }
+            out.add(
+                CxExam(
+                    id = "${examId}|${courseId}|${title.hashCode()}",
+                    courseId = courseId,
+                    classId = classId,
+                    cpi = cpi,
+                    title = title,
+                    state = state,
+                    statusText = examState.ifBlank { answerState },
+                    timeText = timeText,
+                    score = score,
+                    url = url
+                )
+            )
+        }
+        if (out.isNotEmpty()) return out.distinctBy { "${it.courseId}|${it.title}" }
+
+        // 兼容旧模板：直接给出答卷地址
         val urlRe = Regex("""https?://[^"'\s<>]+reVersionPaperMarkContentNew[^"'\s<>]*""")
         val matches = urlRe.findAll(html).toList()
         matches.forEachIndexed { i, m ->
@@ -422,6 +467,18 @@ class ChaoxingStudyClient {
             append("&cpi=").append(course.cpi)
             if (examId.isNotBlank()) append("&examId=").append(examId)
         }
+    }
+
+    private fun aria(block: String, label: String): String {
+        val re = Regex("""aria-label\s*=\s*["']${Regex.escape(label)}\s*[:：]\s*([^"']+)["']""")
+        return re.find(block)?.groupValues?.getOrNull(1)?.let { CxHtml.unescape(it).trim() }.orEmpty()
+    }
+
+    private fun absolutize(path: String): String = when {
+        path.startsWith("http") -> path
+        path.startsWith("//") -> "https:$path"
+        path.startsWith("/") -> "https://mooc1.chaoxing.com$path"
+        else -> "https://mooc1.chaoxing.com/$path"
     }
 
     /** 取 cut 之前、离 cut 最近的一个 class 元素的纯文本。 */
@@ -602,8 +659,8 @@ class ChaoxingStudyClient {
             val cut = full.indexOf("我的答案").takeIf { it > 0 } ?: full.length
             val stem = full.substring(0, cut).trim()
             if (stem.length < 4) continue
-            val my = CxHtml.byClass(body, "stuAnswerContent")
-            val right = CxHtml.byClass(body, "rightAnswerContent")
+            val my = cleanAnswer(CxHtml.byClass(body, "stuAnswerContent"))
+            val right = cleanAnswer(CxHtml.byClass(body, "rightAnswerContent"))
             val analysis = CxHtml.byClass(body, "qtAnalysis").ifBlank {
                 CxHtml.byClass(body, "teacherComment")
             }.ifBlank { CxHtml.byClass(body, "analysis") }
@@ -661,6 +718,20 @@ class ChaoxingStudyClient {
 
     private fun normalizeAnswer(s: String): String =
         s.replace(Regex("""\s+"""), "").trim().lowercase()
+
+    /**
+     * 清洗答案文本：答题区常夹带图片上传脚本（`var newImg = new Image()` 之类），
+     * 不剔掉会把主观题误判成「答错」。
+     */
+    private fun cleanAnswer(raw: String): String {
+        if (raw.isBlank()) return ""
+        var s = raw
+        s = s.replace(Regex("""(?is)<script[\s\S]*?</script>"""), " ")
+        s = s.replace(Regex("""(?is)var\s+[A-Za-z_]\w*\s*=[\s\S]*?(;|$)"""), " ")
+        s = s.replace(Regex("""(?is)new\s+Image\s*\([^)]*\)"""), " ")
+        s = s.replace(Regex("""[{}]"""), " ")
+        return s.replace(Regex("""\s+"""), " ").trim()
+    }
 
     private data class QuestionMeta(val num: Int, val type: String, val score: String)
 

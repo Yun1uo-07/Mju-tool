@@ -1153,12 +1153,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             }.awaitAll()
                         }
                     }
+                    val nameById = courses.associate { it.courseId to it.name }
+                    val centerExams = runCatching { client.fetchExamCenter(cookie) }
+                        .getOrDefault(emptyList())
+                        .map { e ->
+                            e.copy(courseName = e.courseName.ifBlank { nameById[e.courseId].orEmpty() })
+                        }
                     repo.replaceCxStudy(
                         courses,
                         works.toList(),
                         // 课程页里的考试 + 考试中心的全量考试（含已结束、跨课程）
-                        (exams.toList() + runCatching { client.fetchExamCenter(cookie) }
-                            .getOrDefault(emptyList()))
+                        (exams.toList() + centerExams)
                             .distinctBy { "${it.courseId}|${it.title}|${it.timeText}" }
                     )
                     Triple(courses.size, works.size, exams.size)
@@ -1203,13 +1208,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         papers.add(PaperRef(course, url, w.title, "work", w.deadline))
                     }
                     for (e in exams) {
+                        // 考试中心的入口是 transfer/look 页，学生端通常不允许看答卷（返回 3004）；
+                        // 只有直接给出 reVersion 答卷地址的考试才值得抓
+                        if (!e.url.contains("reVersionPaperMarkContentNew")) continue
                         val answerId = queryOf(e.url, "id").ifBlank { queryOf(e.url, "answerId") }
                         if (answerId.isBlank()) continue
                         val course = CxCourse(e.courseId, e.classId, e.cpi, e.courseName)
-                        val url = e.url.ifBlank {
-                            client.paperUrl(course, answerId, queryOf(e.url, "examId"))
-                        }
-                        papers.add(PaperRef(course, url, e.title, "exam", e.timeText))
+                        papers.add(PaperRef(course, e.url, e.title, "exam", e.timeText))
                     }
                     if (papers.isEmpty()) {
                         error("没有可复盘的作业/考试：先点「同步」拉一次课程，再收错题")
