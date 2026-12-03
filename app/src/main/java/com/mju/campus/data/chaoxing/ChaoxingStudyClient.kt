@@ -237,24 +237,40 @@ class ChaoxingStudyClient {
             val list = parseExamCenter(direct)
             if (list.isNotEmpty()) return list
         }
-        // 考试中心要经过 i.chaoxing.com → wfw/space/redirectUrl → OAuth → examcode，
-        // 直接 POST 常常只拿到登录壳；这里照浏览器路径再走一遍（OkHttp 自动跟随 302）
-        val base = runCatching {
-            get(cookie, "https://i.chaoxing.com/base?ws=1", referer = "https://i.chaoxing.com/")
-        }.getOrNull() ?: return emptyList()
-        val links = Regex("""https?://[^"'\s<>]*(?:examcode|redirectUrl)[^"'\s<>]*""")
-            .findAll(base)
-            .map { CxHtml.unescape(it.value) }
-            .distinct()
-            .toList()
-        for (link in links.take(4)) {
-            val html = runCatching {
-                get(cookie, link, referer = "https://i.chaoxing.com/")
-            }.getOrNull() ?: continue
+        // 考试中心要经过 i.chaoxing.com → verifyApp → redirectUrl → OAuth → examcode。
+        // 照浏览器这条链走一遍，拿到带 examinationRole 的会话后再解析列表。
+        runCatching { spaceExamCenter(cookie) }.getOrNull()?.let { html ->
             val list = parseExamCenter(html)
             if (list.isNotEmpty()) return list
         }
         return emptyList()
+    }
+
+    /** 按「个人空间 → 应用跳转」的链路取考试中心页面。 */
+    private fun spaceExamCenter(cookie: String): String? {
+        val base = runCatching {
+            get(cookie, "https://i.chaoxing.com/base?ws=1", referer = "https://i.chaoxing.com/")
+        }.getOrNull() ?: return null
+        val tid = Regex("""["']?tid["']?\s*[:=]\s*["']?(\d+)""")
+            .find(base)?.groupValues?.getOrNull(1) ?: return null
+        val nappId = Regex("""["']?nappId["']?\s*[:=]\s*["']?(\d+)""")
+            .find(base)?.groupValues?.getOrNull(1) ?: return null
+        val fid = ChaoxingSession.fid(cookie).ifBlank { "0" }
+        val form = FormBody.Builder()
+            .add("tid", tid)
+            .add("fid", fid)
+            .add("nappId", nappId)
+            .build()
+        val verify = runCatching {
+            post(cookie, "https://i.chaoxing.com/wfw/space/verifyApp", form, "https://i.chaoxing.com/")
+        }.getOrNull() ?: return null
+        val redirect = Regex("""https?:(?:\\?/){2}[^"'\s\\]+redirectUrl[^"'\s\\]*""")
+            .find(verify)?.value
+            ?.replace("\\/", "/")
+            ?: return null
+        return runCatching {
+            get(cookie, CxHtml.unescape(redirect), referer = "https://i.chaoxing.com/")
+        }.getOrNull()
     }
 
     internal fun parseExamCenter(html: String): List<CxExam> {

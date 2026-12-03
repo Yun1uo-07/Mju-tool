@@ -57,19 +57,20 @@ fun WrongBookSection(
     var expanded by remember { mutableStateOf(setOf<String>()) }
 
     val courses = questions.map { it.courseName.ifBlank { "未命名课程" } }.distinct()
-    val shown = questions.filter { q ->
-        (course.isBlank() || q.courseName == course) &&
-            when (kind) {
-                "work" -> q.sourceKind == "work"
-                "exam" -> q.sourceKind == "exam"
-                "official" -> q.sourceKind.isBlank()
-                else -> true
-            }
+    // 计数要跟着当前课程筛选走，否则「作业 26」会把别的课的题也算进来
+    val base = questions.filter { course.isBlank() || it.courseName == course }
+    val shown = base.filter { q ->
+        when (kind) {
+            "work" -> q.sourceKind == "work"
+            "exam" -> q.sourceKind == "exam"
+            "official" -> q.sourceKind.isBlank()
+            else -> true
+        }
     }
     val masteredCount = shown.count { it.mastered }
-    val workCount = questions.count { it.sourceKind == "work" }
-    val examCount = questions.count { it.sourceKind == "exam" }
-    val officialCount = questions.count { it.sourceKind.isBlank() }
+    val workCount = base.count { it.sourceKind == "work" }
+    val examCount = base.count { it.sourceKind == "exam" }
+    val officialCount = base.count { it.sourceKind.isBlank() }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
@@ -79,7 +80,7 @@ fun WrongBookSection(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             GlassChip(
-                label = "全部 ${questions.size}",
+                label = "全部 ${base.size}",
                 selected = course.isBlank(),
                 onClick = { course = "" },
                 accent = LiquidColors.Purple
