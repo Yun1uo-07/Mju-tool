@@ -3,26 +3,49 @@ package com.mju.campus.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.mju.campus.data.AcademicProgress
 import com.mju.campus.data.AppRepository
 import com.mju.campus.data.AppSettings
 import com.mju.campus.data.Classroom
 import com.mju.campus.data.ComprehensiveRecord
 import com.mju.campus.data.Course
+import com.mju.campus.data.CxCourse
+import com.mju.campus.data.CxExam
+import com.mju.campus.data.CxQuestion
+import com.mju.campus.data.CxWork
+import com.mju.campus.data.DayOverride
+import com.mju.campus.data.Exam
 import com.mju.campus.data.Grade
+import com.mju.campus.data.GradeDetail
 import com.mju.campus.data.JwglConfig
+import com.mju.campus.data.LessonOverride
 import com.mju.campus.data.MjuBackup
 import com.mju.campus.data.MjuShareCodec
 import com.mju.campus.data.Note
 import com.mju.campus.data.PracticeCourse
+import com.mju.campus.data.ScheduleAdjustments
+import com.mju.campus.data.ScheduleTimePreset
+import com.mju.campus.data.ScheduleTiming
 import com.mju.campus.data.SecureStore
 import com.mju.campus.data.SignTask
+import com.mju.campus.data.StudentProfile
 import com.mju.campus.data.TermCalculator
 import com.mju.campus.data.TermSpec
 import com.mju.campus.data.chaoxing.ChaoxingClient
+import com.mju.campus.data.chaoxing.ChaoxingStudyClient
 import com.mju.campus.data.chaoxing.SignClient
 import com.mju.campus.data.jwglxt.ClassroomClient
+import com.mju.campus.data.jwglxt.CourseOffer
+import com.mju.campus.data.jwglxt.CourseScope
+import com.mju.campus.data.jwglxt.CourseSection
+import com.mju.campus.data.jwglxt.CourseSelectionClient
+import com.mju.campus.data.jwglxt.CourseSelectionContext
+import com.mju.campus.data.jwglxt.JwglSessionManager
 import com.mju.campus.data.jwglxt.JwglxtClient
+import com.mju.campus.data.jwglxt.JwglxtStudyClient
 import com.mju.campus.data.jwglxt.MjuCasClient
+import com.mju.campus.data.jwglxt.SelectedCourse
+import com.mju.campus.data.jwglxt.SelectionOutcome
 import com.mju.campus.data.whq.WhqConfig
 import com.mju.campus.data.whq.WhqCookieParser
 import com.mju.campus.data.whq.WhqDayUsage
@@ -34,6 +57,9 @@ import com.mju.campus.data.whq.WhqSharedSession
 import com.mju.campus.notify.ClassReminders
 import com.mju.campus.notify.NoteReminders
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -65,11 +91,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val cxCookie: StateFlow<String> = repo.cxCookie.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
     val signTasks: StateFlow<List<SignTask>> =
         repo.signTasks.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val cxCourses: StateFlow<List<CxCourse>> =
+        repo.cxCourses.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val cxWorks: StateFlow<List<CxWork>> =
+        repo.cxWorks.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val cxExams: StateFlow<List<CxExam>> =
+        repo.cxExams.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val cxQuestions: StateFlow<List<CxQuestion>> =
+        repo.cxQuestions.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val cxStudyLastSync: StateFlow<Long> =
+        repo.cxStudyLastSync.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val grades: StateFlow<List<Grade>> = repo.grades.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val gradesLastSync: StateFlow<Long> = repo.gradesLastSync.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val gradeStudentId: StateFlow<String> = repo.gradeStudentId.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+    val exams: StateFlow<List<Exam>> = repo.exams.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val examsLastSync: StateFlow<Long> = repo.examsLastSync.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+    val studentProfile: StateFlow<StudentProfile> = repo.studentProfile.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StudentProfile())
+    val gradeDetails: StateFlow<List<GradeDetail>> = repo.gradeDetails.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val academicProgress: StateFlow<AcademicProgress?> = repo.academicProgress.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val scheduleAdjustments: StateFlow<ScheduleAdjustments> = repo.scheduleAdjustments.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScheduleAdjustments())
+    val scheduleTiming: StateFlow<ScheduleTiming> = repo.scheduleTiming.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScheduleTiming.mjuDefault())
+    val schedulePresets: StateFlow<List<ScheduleTimePreset>> = repo.schedulePresets.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val canUndoTiming: StateFlow<Boolean> = repo.canUndoTiming.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     val comprehensive: StateFlow<ComprehensiveRecord> =
         repo.comprehensive.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ComprehensiveRecord())
+
+    private val selectionClient by lazy { CourseSelectionClient() }
     val whqConfig: StateFlow<WhqConfig> =
         repo.whqConfig.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WhqConfig())
 
@@ -118,6 +165,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun clearAll() = viewModelScope.launch {
+        JwglSessionManager.invalidate()
         repo.clearAll()
         com.mju.campus.widget.WidgetRefresher.refresh(getApplication())
         ClassReminders.reschedule(getApplication())
@@ -329,12 +377,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             }.getOrNull()
                         }
 
-                        // 会话过期 → 用保存的密码走一次 CAS 自动续期。
-                        // 这是纯 HTTP 登录最大的收益：以前会话一过期就只能等用户手动开网页。
+                        // 会话过期 → 走单飞管理器续期（带 Mutex + 60s 冷却）
                         if ((fetched == null || (fetched.courses.isEmpty() && fetched.practiceCourses.isEmpty())) &&
                             config.passwordEnc.isNotBlank()
                         ) {
-                            val fresh = reloginWithSavedCredentials(config)
+                            val fresh = JwglSessionManager.ensureCookie(repo, forceRefresh = true)
                             if (!fresh.isNullOrBlank()) {
                                 val res = JwglxtClient().fetchScheduleWithSession(fresh, config.xnm, config.xqm)
                                 activeCookie = res.cookie.ifBlank { fresh }
@@ -427,9 +474,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         val warmed = runCatching {
                             ClassroomClient().warmUpSessionWithCookie(activeCookie, xnm, xqm)
                         }.getOrDefault("")
-                        repo.saveJwglCookie(SecureStore.encrypt(warmed.ifBlank { activeCookie }), xnm, xqm)
+                        val finalCookie = warmed.ifBlank { activeCookie }
+                        JwglSessionManager.invalidate()
+                        repo.saveJwglCookie(SecureStore.encrypt(finalCookie), xnm, xqm)
                         com.mju.campus.widget.WidgetRefresher.refresh(getApplication())
                         ClassReminders.reschedule(getApplication())
+                        syncStudentProfileSilent(finalCookie, user)
                         Triple(true, "同步成功，导入 ${fetched.courses.size} 门课程", false)
                     }
                 } catch (e: MjuCasClient.CasException) {
@@ -502,7 +552,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         val warmed = runCatching {
                             ClassroomClient().warmUpSessionWithCookie(activeCookie, resolvedXnm, resolvedXqm)
                         }.getOrDefault("")
-                        repo.saveJwglCookie(SecureStore.encrypt(warmed.ifBlank { activeCookie }), resolvedXnm, resolvedXqm)
+                        val finalCookie = warmed.ifBlank { activeCookie }
+                        JwglSessionManager.invalidate()
+                        repo.saveJwglCookie(SecureStore.encrypt(finalCookie), resolvedXnm, resolvedXqm)
+                        syncStudentProfileSilent(finalCookie)
                         true to "同步成功，导入 ${fetched.courses.size} 个课块"
                     }
                 } catch (e: Exception) {
@@ -551,7 +604,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             val warmed = runCatching {
                                 ClassroomClient().warmUpSessionWithCookie(rawCookie, resolvedXnm, resolvedXqm)
                             }.getOrDefault("")
-                            repo.saveJwglCookie(SecureStore.encrypt(warmed.ifBlank { rawCookie }), resolvedXnm, resolvedXqm)
+                            val finalCookie = warmed.ifBlank { rawCookie }
+                            JwglSessionManager.invalidate()
+                            repo.saveJwglCookie(SecureStore.encrypt(finalCookie), resolvedXnm, resolvedXqm)
+                            syncStudentProfileSilent(finalCookie)
                         }
                         true to "同步成功，导入 ${parsed.courses.size} 个课块"
                     }
@@ -584,39 +640,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 成绩：用已保存的教务会话 Cookie 拉取成绩并入库。allTerms=true 时拉取近 4 年。 */    fun syncGrades(xnm: String, xqm: String, studentId: String, allTerms: Boolean, onDone: (Boolean, String) -> Unit) {
+    /** 成绩：用已保存的教务会话 Cookie 拉取成绩并入库。allTerms=true 时拉取近 4 年。 */
+    fun syncGrades(xnm: String, xqm: String, studentId: String, allTerms: Boolean, onDone: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 try {
-                    val config = repo.jwglConfig.first()
-                    var cookie = runCatching { SecureStore.decrypt(config.cookieEnc) }.getOrDefault("")
-                    if (cookie.isBlank()) {
-                        cookie = reloginWithSavedCredentials(config).orEmpty()
+                    val client = JwglxtClient()
+                    val studyClient = JwglxtStudyClient()
+                    val sid = studentId.trim()
+                    val list = JwglSessionManager.withReadCookie(repo) { cookie ->
+                        if (allTerms) client.fetchGradesAuto(cookie, xnm, xqm, sid)
+                        else client.fetchGrades(cookie, xnm, xqm, sid)
                     }
-                    if (cookie.isBlank()) {
-                        false to "没有教务会话：请先到「我的 → 教务同步」完成一次登录"
+                    if (list.isEmpty()) {
+                        false to "未查询到成绩：可能成绩尚未发布，或接口需要填写学号"
                     } else {
-                        val client = JwglxtClient()
-                        val sid = studentId.trim()
-                        val list = try {
-                            if (allTerms) client.fetchGradesAuto(cookie, xnm, xqm, sid)
-                            else client.fetchGrades(cookie, xnm, xqm, sid)
-                        } catch (e: Exception) {
-                            val fresh = reloginWithSavedCredentials(config)
-                            if (!fresh.isNullOrBlank()) {
-                                if (allTerms) client.fetchGradesAuto(fresh, xnm, xqm, sid)
-                                else client.fetchGrades(fresh, xnm, xqm, sid)
-                            } else {
-                                throw e
+                        repo.replaceGrades(list)
+                        if (sid.isNotBlank()) repo.saveGradeStudentId(sid)
+                        // 静默附带同步分项成绩（学校未开放时返回空，不影响主流程）
+                        runCatching {
+                            val cookie = JwglSessionManager.ensureCookie(repo).orEmpty()
+                            if (cookie.isNotBlank()) {
+                                val details = if (allTerms) {
+                                    list.map { it.xnm to it.xqm }
+                                        .filter { it.first.isNotBlank() && it.second.isNotBlank() }
+                                        .distinct()
+                                        .take(6)
+                                        .flatMap { (xn, xq) ->
+                                            runCatching { studyClient.fetchGradeDetails(cookie, xn, xq, sid) }.getOrDefault(emptyList())
+                                        }
+                                } else {
+                                    studyClient.fetchGradeDetails(cookie, xnm, xqm, sid)
+                                }
+                                if (details.isNotEmpty()) repo.replaceGradeDetails(details)
                             }
                         }
-                        if (list.isEmpty()) {
-                            false to "未查询到成绩：可能成绩尚未发布，或接口需要填写学号"
-                        } else {
-                            repo.replaceGrades(list)
-                            if (sid.isNotBlank()) repo.saveGradeStudentId(sid)
-                            true to "同步成功，共 ${list.size} 条成绩"
-                        }
+                        true to "同步成功，共 ${list.size} 条成绩"
                     }
                 } catch (e: Exception) {
                     false to (e.message ?: "同步失败")
@@ -626,17 +685,252 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 考试安排同步（P0 只读） */
+    fun syncExams(xnm: String, xqm: String, onDone: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val config = repo.jwglConfig.first()
+                    val sid = repo.gradeStudentId.first().ifBlank { config.username }
+                    val xn = xnm.ifBlank { config.xnm }
+                    val xq = xqm.ifBlank { config.xqm }
+                    val list = JwglSessionManager.withReadCookie(repo) { cookie ->
+                        JwglxtStudyClient().fetchExams(cookie, xn, xq, sid)
+                    }
+                    repo.replaceExams(list)
+                    if (list.isEmpty()) "该学期暂无考试安排"
+                    else "已同步 ${list.size} 场考试"
+                }
+            }
+            result.fold(
+                onSuccess = { msg -> onDone(true, msg) },
+                onFailure = { e -> onDone(false, e.message ?: "查询考试安排失败") }
+            )
+        }
+    }
+
+    /** 学业完成情况同步（P1 只读） */
+    fun syncAcademicProgress(onDone: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching {
+                    val config = repo.jwglConfig.first()
+                    val sid = repo.gradeStudentId.first().ifBlank { config.username }
+                    val progress = JwglSessionManager.withReadCookie(repo) { cookie ->
+                        JwglxtStudyClient().fetchAcademicProgress(cookie, sid)
+                    }
+                    if (progress == null) {
+                        false to "学校暂未返回学业完成情况"
+                    } else {
+                        repo.saveAcademicProgress(progress)
+                        true to "已更新学业完成情况"
+                    }
+                }
+            }
+            outcome.fold(
+                onSuccess = { (ok, msg) -> onDone(ok, msg) },
+                onFailure = { e -> onDone(false, e.message ?: "查询失败") }
+            )
+        }
+    }
+
+    /** 静默拉取个人学籍信息（失败不打扰用户） */
+    private fun syncStudentProfileSilent(cookie: String, fallbackId: String = "") {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val sid = fallbackId.ifBlank { repo.jwglConfig.first().username }
+                val profile = JwglxtStudyClient().fetchStudentProfile(cookie, sid) ?: return@runCatching
+                repo.saveStudentProfile(profile)
+            }
+        }
+    }
+
+    /** 调课 / 停课操作 */
+    fun saveDayOverride(override: DayOverride) = viewModelScope.launch {
+        val current = repo.scheduleAdjustments.first()
+        repo.saveScheduleAdjustments(current.withDay(override))
+        com.mju.campus.widget.WidgetRefresher.refresh(getApplication())
+        ClassReminders.reschedule(getApplication())
+    }
+
+    fun removeDayOverride(date: String) = viewModelScope.launch {
+        val current = repo.scheduleAdjustments.first()
+        repo.saveScheduleAdjustments(current.removeDay(date))
+        com.mju.campus.widget.WidgetRefresher.refresh(getApplication())
+        ClassReminders.reschedule(getApplication())
+    }
+
+    fun saveLessonOverride(override: LessonOverride) = viewModelScope.launch {
+        val current = repo.scheduleAdjustments.first()
+        repo.saveScheduleAdjustments(current.withLesson(override))
+        com.mju.campus.widget.WidgetRefresher.refresh(getApplication())
+        ClassReminders.reschedule(getApplication())
+    }
+
+    fun removeLessonOverride(courseId: String, date: String) = viewModelScope.launch {
+        val current = repo.scheduleAdjustments.first()
+        repo.saveScheduleAdjustments(current.removeLesson(courseId, date))
+        com.mju.campus.widget.WidgetRefresher.refresh(getApplication())
+        ClassReminders.reschedule(getApplication())
+    }
+
+    /** 作息预设与编辑 */
+    fun applyScheduleTiming(timing: ScheduleTiming, onDone: ((Boolean, String) -> Unit)? = null) = viewModelScope.launch {
+        val err = timing.validate(requireComplete = false)
+        if (err != null) {
+            onDone?.invoke(false, err)
+            return@launch
+        }
+        repo.saveTermScheduleTiming(timing, recordUndo = true)
+        com.mju.campus.widget.WidgetRefresher.refresh(getApplication())
+        ClassReminders.reschedule(getApplication())
+        onDone?.invoke(true, "已应用到当前学期")
+    }
+
+    fun undoScheduleTiming(onDone: ((Boolean, String) -> Unit)? = null) = viewModelScope.launch {
+        val restored = repo.undoTermScheduleTiming()
+        if (restored) {
+            com.mju.campus.widget.WidgetRefresher.refresh(getApplication())
+            ClassReminders.reschedule(getApplication())
+            onDone?.invoke(true, "已撤回上次作息更改")
+        } else {
+            onDone?.invoke(false, "没有可撤回的记录")
+        }
+    }
+
+    fun saveSchedulePreset(name: String, timing: ScheduleTiming, onDone: (Boolean, String) -> Unit) = viewModelScope.launch {
+        val trimmed = name.trim().take(ScheduleTiming.PRESET_NAME_LIMIT)
+        if (trimmed.isBlank()) {
+            onDone(false, "请输入预设名称")
+            return@launch
+        }
+        val err = timing.validate(requireComplete = false)
+        if (err != null) {
+            onDone(false, err)
+            return@launch
+        }
+        val current = repo.schedulePresets.first()
+        if (current.size >= ScheduleTiming.MAX_PRESETS) {
+            onDone(false, "最多保存 ${ScheduleTiming.MAX_PRESETS} 套作息预设")
+            return@launch
+        }
+        repo.saveSchedulePresets(current + ScheduleTimePreset(name = trimmed, timing = timing))
+        onDone(true, "已保存预设「$trimmed」")
+    }
+
+    fun deleteSchedulePreset(id: String) = viewModelScope.launch {
+        val current = repo.schedulePresets.first()
+        repo.saveSchedulePresets(current.filterNot { it.id == id })
+    }
+
+    /** 自主选课（P2） */
+    fun loadSelectionContext(onDone: (Boolean, CourseSelectionContext?, String) -> Unit) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val config = repo.jwglConfig.first()
+                    val sid = repo.gradeStudentId.first().ifBlank { config.username }
+                    JwglSessionManager.withReadCookie(repo) { cookie ->
+                        selectionClient.loadContext(cookie, sid)
+                    }
+                }
+            }
+            res.fold(
+                onSuccess = { ctx -> onDone(true, ctx, ctx.message) },
+                onFailure = { e -> onDone(false, null, e.message ?: "加载选课状态失败") }
+            )
+        }
+    }
+
+    fun listSelectionOffers(scope: CourseScope, keyword: String, onDone: (Boolean, List<CourseOffer>, String) -> Unit) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    JwglSessionManager.withReadCookie(repo) { cookie ->
+                        selectionClient.listOffers(cookie, scope, keyword)
+                    }
+                }
+            }
+            res.fold(
+                onSuccess = { list -> onDone(true, list, "") },
+                onFailure = { e -> onDone(false, emptyList(), e.message ?: "加载可选课程失败") }
+            )
+        }
+    }
+
+    fun listSelectionSections(offer: CourseOffer, onDone: (Boolean, List<CourseSection>, String) -> Unit) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    JwglSessionManager.withReadCookie(repo) { cookie ->
+                        selectionClient.listSections(cookie, offer)
+                    }
+                }
+            }
+            res.fold(
+                onSuccess = { list -> onDone(true, list, "") },
+                onFailure = { e -> onDone(false, emptyList(), e.message ?: "加载教学班失败") }
+            )
+        }
+    }
+
+    fun listSelectedCourses(context: CourseSelectionContext, onDone: (Boolean, List<SelectedCourse>, String) -> Unit) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    JwglSessionManager.withReadCookie(repo) { cookie ->
+                        selectionClient.listSelected(cookie, context)
+                    }
+                }
+            }
+            res.fold(
+                onSuccess = { list -> onDone(true, list, "") },
+                onFailure = { e -> onDone(false, emptyList(), e.message ?: "加载已选课程失败") }
+            )
+        }
+    }
+
+    fun submitSelectCourse(offer: CourseOffer, section: CourseSection, confirmed: Boolean, onDone: (SelectionOutcome) -> Unit) {
+        viewModelScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                val cookie = JwglSessionManager.ensureCookie(repo)
+                if (cookie.isNullOrBlank()) {
+                    SelectionOutcome(false, false, "没有有效教务会话，请先重新登录")
+                } else {
+                    selectionClient.selectCourse(cookie, offer, section, confirmed)
+                }
+            }
+            onDone(outcome)
+        }
+    }
+
+    fun submitDropCourse(course: SelectedCourse, confirmed: Boolean, onDone: (SelectionOutcome) -> Unit) {
+        viewModelScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                val cookie = JwglSessionManager.ensureCookie(repo)
+                if (cookie.isNullOrBlank()) {
+                    SelectionOutcome(false, false, "没有有效教务会话，请先重新登录")
+                } else {
+                    selectionClient.dropCourse(cookie, course, confirmed)
+                }
+            }
+            onDone(outcome)
+        }
+    }
+
     /** 回写网页模式 / 静默 WebView 查询刷新后的教务会话 Cookie，避免下次再过期。 */
     fun saveRefreshedJwglCookie(rawCookie: String, xnm: String = "", xqm: String = "") {
         val c = rawCookie.trim()
         if (c.isBlank()) return
         viewModelScope.launch(Dispatchers.IO) {
             val config = repo.jwglConfig.first()
+            JwglSessionManager.invalidate()
             repo.saveJwglCookie(
                 SecureStore.encrypt(c),
                 xnm.ifBlank { config.xnm },
                 xqm.ifBlank { config.xqm }
             )
+            syncStudentProfileSilent(c)
         }
     }
 
@@ -651,21 +945,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 若用户选择了记住密码且当前会话失效/缺失，在后台静默走一次 CAS 直连续期并保存新 Cookie。 */
-    private suspend fun reloginWithSavedCredentials(config: JwglConfig): String? {
-        if (config.username.isBlank() || config.passwordEnc.isBlank()) return null
-        val pwd = runCatching { SecureStore.decrypt(config.passwordEnc) }.getOrDefault("")
-        if (pwd.isBlank()) return null
-        val fresh = runCatching { MjuCasClient().login(config.username, pwd) }.getOrNull() ?: return null
-        val warmed = runCatching {
-            ClassroomClient().warmUpSessionWithCookie(fresh, config.xnm, config.xqm)
-        }.getOrDefault("")
-        val finalCookie = warmed.ifBlank { fresh }
-        repo.saveJwglCookie(SecureStore.encrypt(finalCookie), config.xnm, config.xqm)
-        return finalCookie
-    }
-
-    /** 空闲教室查询：用已保存的教务会话 Cookie 调用 cdjy 接口（失效且记住密码时自动无感续期）。 */
+    /** 空闲教室查询：用已保存的教务会话 Cookie 调用 cdjy 接口（通过单飞管理器自动续期）。 */
     fun queryClassrooms(
         year: String,
         term: String,
@@ -684,13 +964,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val config = repo.jwglConfig.first()
                     val y = year.ifBlank { config.xnm }
                     val t = term.ifBlank { config.xqm }
-                    var cookie = runCatching { SecureStore.decrypt(config.cookieEnc) }.getOrDefault("")
-                    if (cookie.isBlank()) {
-                        cookie = reloginWithSavedCredentials(config).orEmpty()
-                    }
-                    if (cookie.isBlank()) error("没有教务会话：请先到「我的 → 教务同步」完成一次登录")
                     val cc = ClassroomClient()
-                    val (resList, refreshedCookie) = try {
+                    val (resList, refreshedCookie) = JwglSessionManager.withReadCookie(repo) { cookie ->
                         cc.queryWithSession(
                             cookie = cookie,
                             year = y,
@@ -703,22 +978,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             buildingId = buildingId,
                             categoryId = categoryId
                         )
-                    } catch (e: Exception) {
-                        val fresh = reloginWithSavedCredentials(config) ?: throw e
-                        cc.queryWithSession(
-                            cookie = fresh,
-                            year = y,
-                            term = t,
-                            weeks = weeks,
-                            periods = periods,
-                            dayOfWeek = dayOfWeek,
-                            keyword = keyword,
-                            minSeats = minSeats,
-                            buildingId = buildingId,
-                            categoryId = categoryId
-                        )
                     }
-                    if (refreshedCookie.isNotBlank() && refreshedCookie != cookie) {
+                    if (refreshedCookie.isNotBlank()) {
                         repo.saveJwglCookie(SecureStore.encrypt(refreshedCookie), y, t)
                     }
                     resList
@@ -740,15 +1001,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val list = withContext(Dispatchers.IO) {
                 runCatching {
-                    val config = repo.jwglConfig.first()
-                    var cookie = runCatching { SecureStore.decrypt(config.cookieEnc) }.getOrDefault("")
-                    if (cookie.isBlank()) cookie = reloginWithSavedCredentials(config).orEmpty()
-                    if (cookie.isBlank()) return@runCatching emptyList()
                     val cc = ClassroomClient()
+                    val cookie = JwglSessionManager.ensureCookie(repo) ?: return@runCatching emptyList()
                     val fetched = cc.fetchBuildings(cookie)
                     if (fetched.isNotEmpty()) fetched
                     else {
-                        val fresh = reloginWithSavedCredentials(config)
+                        val fresh = JwglSessionManager.ensureCookie(repo, forceRefresh = true)
                         if (!fresh.isNullOrBlank()) cc.fetchBuildings(fresh) else emptyList()
                     }
                 }.getOrDefault(emptyList())
@@ -807,5 +1065,190 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 onDone(false, result.exceptionOrNull()?.message ?: "签到失败：可能需要定位 / 手势 / 扫码，请用网页版完成")
             }
         }
+    }
+
+    /**
+     * 定位签到：把真实经纬度直传 `stuSignajax`。
+     *
+     * 老师若额外开了拍照 / 人脸二次校验，接口会返回失败，这时上层会退化成
+     * 打开该活动自带的 url（WebView 里相机可用），不会卡在这里。
+     */
+    fun signWithLocation(
+        task: SignTask,
+        latitude: Double,
+        longitude: Double,
+        address: String,
+        onDone: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val cookie = SecureStore.decrypt(repo.cxCookie.first())
+                    if (cookie.isBlank()) error("还没有学习通会话：请先到「通知」页登录一次")
+                    SignClient().doSign(
+                        cookie = cookie,
+                        activeId = task.activeId,
+                        courseId = task.courseId,
+                        classId = task.classId,
+                        signCode = "",
+                        latitude = latitude,
+                        longitude = longitude,
+                        address = address,
+                        enc = task.enc
+                    )
+                }
+            }
+            val ok = result.getOrNull() == true
+            if (ok) {
+                val tasks = repo.signTasks.first().map { if (it.activeId == task.activeId) it.copy(state = 1) else it }
+                repo.replaceSignTasks(tasks)
+                onDone(true, "定位签到成功")
+            } else {
+                onDone(false, result.exceptionOrNull()?.message ?: "定位签到被拒：可能需要拍照/人脸，已为你打开网页版")
+            }
+        }
+    }
+
+    /** 扫码签到的提交地址（由 WebView 带着会话打开）。 */
+    fun qrSignUrl(scanned: String, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            val url = withContext(Dispatchers.IO) {
+                runCatching {
+                    val cookie = SecureStore.decrypt(repo.cxCookie.first())
+                    if (cookie.isBlank()) error("还没有学习通会话")
+                    SignClient().qrSignUrl(cookie, scanned)
+                }.getOrNull()
+            }
+            onDone(url)
+        }
+    }
+
+    /**
+     * 课程 / 作业 / 考试全量同步。
+     *
+     * 课程列表 → 每门课拿令牌 → 作业 + 考试。四门一批并发，
+     * 全局 client 已经按主机 300ms 节流，这里只控制并发度。
+     */
+    fun syncChaoxingStudy(onDone: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching {
+                    val cookie = SecureStore.decrypt(repo.cxCookie.first())
+                    if (cookie.isBlank()) error("还没有学习通会话：请先到「通知」页登录一次")
+                    val client = ChaoxingStudyClient()
+                    val courses = client.fetchCourses(cookie)
+                    if (courses.isEmpty()) error("没有拉到课程，可能会话已失效")
+                    val works = java.util.Collections.synchronizedList(ArrayList<CxWork>())
+                    val exams = java.util.Collections.synchronizedList(ArrayList<CxExam>())
+                    coroutineScope {
+                        courses.chunked(4).forEach { group ->
+                            group.map { c ->
+                                async(Dispatchers.IO) {
+                                    runCatching {
+                                        val token = client.fetchToken(cookie, c)
+                                        works.addAll(client.fetchWorks(cookie, c, token))
+                                        exams.addAll(client.fetchExams(cookie, c, token))
+                                    }
+                                }
+                            }.awaitAll()
+                        }
+                    }
+                    repo.replaceCxStudy(courses, works.toList(), exams.toList())
+                    Triple(courses.size, works.size, exams.size)
+                }
+            }
+            val t = outcome.getOrNull()
+            if (t == null) {
+                onDone(false, outcome.exceptionOrNull()?.message ?: "同步失败")
+            } else {
+                val pending = repo.cxWorks.first().count { !it.done }
+                onDone(true, "${t.first} 门课 · 作业 ${t.second} 条（未完成 $pending）· 考试 ${t.third} 条")
+            }
+        }
+    }
+
+    /** 错题本：逐课程拉题型 → 逐题型拉题目，合并本地「已掌握」状态。 */
+    fun syncWrongBook(onDone: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching {
+                    val cookie = SecureStore.decrypt(repo.cxCookie.first())
+                    if (cookie.isBlank()) error("还没有学习通会话：请先到「通知」页登录一次")
+                    val client = ChaoxingStudyClient()
+                    val courses = repo.cxCourses.first().ifEmpty { client.fetchCourses(cookie) }
+                    if (courses.isEmpty()) error("还没有课程，先同步一次课程作业")
+                    val acc = java.util.Collections.synchronizedList(ArrayList<CxQuestion>())
+                    coroutineScope {
+                        courses.chunked(3).forEach { group ->
+                            group.map { c ->
+                                async(Dispatchers.IO) {
+                                    runCatching {
+                                        val types = client.fetchWrongTypes(cookie, c).take(8)
+                                        for ((id, label) in types) {
+                                            runCatching {
+                                                acc.addAll(client.fetchWrongQuestions(cookie, c, id, label))
+                                            }
+                                        }
+                                    }
+                                }
+                            }.awaitAll()
+                        }
+                    }
+                    repo.replaceCxQuestions(acc.toList())
+                    acc.size
+                }
+            }
+            val n = outcome.getOrNull()
+            if (n == null) {
+                onDone(false, outcome.exceptionOrNull()?.message ?: "错题同步失败")
+            } else {
+                onDone(true, "已收 $n 道错题")
+            }
+        }
+    }
+
+    /**
+     * 从一份已批作业 / 答卷里补收错题（官方错题集有时不同步测验）。
+     * `answerId` / `examId` 从作业直达链接的参数里取。
+     */
+    fun syncPaperQuestions(work: CxWork, onDone: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching {
+                    val cookie = SecureStore.decrypt(repo.cxCookie.first())
+                    if (cookie.isBlank()) error("还没有学习通会话")
+                    val answerId = queryOf(work.url, "answerId").ifBlank { queryOf(work.url, "id") }
+                    val examId = queryOf(work.url, "examId")
+                    if (answerId.isBlank()) error("这条记录里没有答卷 id，直接进网页看吧")
+                    val course = CxCourse(
+                        courseId = work.courseId,
+                        classId = work.classId,
+                        cpi = work.cpi,
+                        name = work.courseName
+                    )
+                    val questions = ChaoxingStudyClient()
+                        .fetchPaperQuestions(cookie, course, answerId, examId)
+                    if (questions.isEmpty()) error("答卷里没有解析出题目")
+                    val existing = repo.cxQuestions.first().filterNot { q -> questions.any { it.id == q.id } }
+                    repo.replaceCxQuestions(existing + questions)
+                    questions.size
+                }
+            }
+            val n = outcome.getOrNull()
+            if (n == null) onDone(false, outcome.exceptionOrNull()?.message ?: "复盘失败")
+            else onDone(true, "从答卷补收 $n 道题")
+        }
+    }
+
+    /** 本地「已掌握 / 仍需复习」。 */
+    fun setQuestionMastered(id: String, mastered: Boolean) {
+        viewModelScope.launch { repo.setQuestionMastered(id, mastered) }
+    }
+
+    private fun queryOf(url: String, key: String): String {
+        val q = url.substringAfter('?', "")
+        if (q.isBlank()) return ""
+        return q.split('&').firstOrNull { it.substringBefore('=') == key }?.substringAfter('=', "")
+            .orEmpty()
     }
 }

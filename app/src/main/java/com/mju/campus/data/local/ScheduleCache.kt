@@ -4,6 +4,7 @@ import android.content.Context
 import com.mju.campus.data.Course
 import com.mju.campus.data.CourseSource
 import com.mju.campus.data.PracticeCourse
+import com.mju.campus.data.ScheduleAdjustments
 import com.mju.campus.data.TermCalculator
 import com.mju.campus.data.TermSpec
 import kotlinx.serialization.Serializable
@@ -23,7 +24,9 @@ data class CachedSchedule(
     val courses: List<Course> = emptyList(),
     val practiceCourses: List<PracticeCourse> = emptyList(),
     val firstWeekMonday: Long? = null,
-    val importedWeekCount: Int = 0
+    val importedWeekCount: Int = 0,
+    val adjustments: ScheduleAdjustments = ScheduleAdjustments(),
+    val periodTimesJson: String = ""
 ) {
     val termSpec: TermSpec get() = TermSpec(xnm, term)
 }

@@ -1,4 +1,4 @@
-package com.mju.campus.ui.map
+﻿package com.mju.campus.ui.map
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -90,6 +90,9 @@ fun MapScreen(
     var errorText by remember { mutableStateOf<String?>(null) }
     var askedNotif by remember { mutableStateOf(false) }
     var pendingGeo by remember { mutableStateOf<Pair<String, GeolocationPermissions.Callback>?>(null) }
+    // 页面每加载完一次就 +1：地图 WebView 重建 / 重新加载后靠它重新注入课表，
+    // 不再只依赖「进页面时那一次」注入
+    var pageGen by remember { mutableStateOf(0) }
     val currentWeek = remember(settings.weekStartMillis, settings.totalWeeks) {
         Weeks.currentWeek(settings.weekStartMillis, settings.totalWeeks)
     }
@@ -144,7 +147,7 @@ fun MapScreen(
 
                 // 升级或更新 Web 资产后清一次缓存：否则 WebView 会继续用旧 URL 下的旧 JS/CSS
                 val prefs = ctx.getSharedPreferences("mju_map", android.content.Context.MODE_PRIVATE)
-                val assetStamp = "${BuildConfig.VERSION_CODE}-4"
+                val assetStamp = "${BuildConfig.VERSION_CODE}-5"
                 val cachedStamp = prefs.getString("asset_stamp", "")
 
                 WebView(ctx).apply {
@@ -237,6 +240,11 @@ fun MapScreen(
                             request: WebResourceRequest,
                         ): WebResourceResponse? = assetLoader.shouldInterceptRequest(request.url)
 
+                        override fun onPageFinished(view: WebView, url: String?) {
+                            super.onPageFinished(view, url)
+                            view.post { pageGen++ }
+                        }
+
                         override fun onReceivedError(
                             view: WebView,
                             request: WebResourceRequest,
@@ -248,7 +256,7 @@ fun MapScreen(
                         }
                     }
 
-                    loadUrl("https://appassets.androidplatform.net/assets/web/index.html?v=${BuildConfig.VERSION_CODE}-4")
+                    loadUrl("https://appassets.androidplatform.net/assets/web/index.html?v=${BuildConfig.VERSION_CODE}-5")
                     webView = this
                 }
             },
@@ -275,11 +283,12 @@ fun MapScreen(
         }
     }
 
-    LaunchedEffect(webView, scheduleJson, pendingRoom) {
+    LaunchedEffect(webView, scheduleJson, pendingRoom, pageGen) {
         val wv = webView ?: return@LaunchedEffect
         var ready = false
         var tries = 0
-        while (!ready && tries < 120) {
+        // 24 秒上限：低端机上 MapLibre 初始化 + geojson 解析确实可能十几秒
+        while (!ready && tries < 200) {
             ready = evalJs(wv, "!!(window.MJU && window.MJU.ready())") == "true"
             if (!ready) delay(120)
             tries++
@@ -317,19 +326,27 @@ private fun coursesToJson(
                 put("name", c.name)
                 put("teacher", c.teacher)
                 put("room", c.location)
-                put("day", c.dayOfWeek)
+                // 0 在部分数据源里代表周日，统一折成 7，别让周日课整列消失
+                put("day", if (c.dayOfWeek == 0) 7 else c.dayOfWeek)
                 put("startSection", c.startPeriod)
                 put("endSection", c.endPeriod)
                 put("weeks", c.weeks)
+                // 周次集合由 Kotlin 侧 Weeks.parse 算好下发，前端不再自己解析文本
+                put("activeWeeks", buildJsonArray {
+                    Weeks.parse(c.weeks).sorted().forEach { add(JsonPrimitive(it)) }
+                })
                 put("weekText", c.weekText)
                 put("colorIndex", c.colorIndex)
             })
         }
     }
+    val maxSection = courses.maxOfOrNull { maxOf(it.startPeriod, it.endPeriod) } ?: 12
     return buildJsonObject {
         put("term", termLabel.ifBlank { "本学期" })
         put("currentWeek", currentWeek)
         put("totalWeeks", totalWeeks.coerceAtLeast(1))
+        put("maxSection", maxSection.coerceIn(12, 14))
+        put("stamp", System.currentTimeMillis())
         put("courses", arr)
     }.toString()
 }

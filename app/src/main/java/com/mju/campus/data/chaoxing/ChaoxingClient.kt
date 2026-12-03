@@ -4,6 +4,7 @@ import com.mju.campus.data.ChaoxingNotice
 import com.mju.campus.data.net.MjuHttp
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -53,8 +54,12 @@ class ChaoxingClient {
             val time = o.str("sendTime").ifBlank { o.str("insertTime") }
             val att = o.str("attachment")
             var kind = "notice"; var label = "通知"
-            if (att.contains("\"examOrWork\":\"work\"")) { kind = "work"; label = "作业" }
-            else if (att.contains("\"examOrWork\":\"exam\"")) { kind = "exam"; label = "考试" }
+            // 附件是 JSON 文本，但服务端空格不固定（`{"examOrWork": "work"}` 也出现过），
+            // 用子串匹配会在模板微调后静默失效 → 作业全被当成普通通知。这里真解析。
+            when (attachmentKind(att)) {
+                "work" -> { kind = "work"; label = "作业" }
+                "exam" -> { kind = "exam"; label = "考试" }
+            }
             if (content.contains("签到")) { kind = "sign"; label = "签到" }
             val idc = o.str("idCode").ifBlank { (title + time).hashCode().toString() }
             out.add(
@@ -97,6 +102,27 @@ class ChaoxingClient {
     private fun JsonObject.str(k: String): String {
         val v = this[k] ?: return ""
         return if (v is JsonPrimitive) v.content else ""
+    }
+
+    /** 在附件 JSON 里递归找 `examOrWork`，返回 `work` / `exam` / 空串。 */
+    internal fun attachmentKind(att: String): String {
+        if (att.isBlank()) return ""
+        val root = runCatching { json.parseToJsonElement(att.trim()) }.getOrNull() ?: return ""
+        return findExamOrWork(root).orEmpty()
+    }
+
+    private fun findExamOrWork(el: JsonElement?): String? {
+        when (el) {
+            is JsonObject -> {
+                (el["examOrWork"] as? JsonPrimitive)?.content?.let { return it }
+                for (v in el.values) findExamOrWork(v)?.let { return it }
+            }
+            is JsonArray -> {
+                for (v in el) findExamOrWork(v)?.let { return it }
+            }
+            else -> return null
+        }
+        return null
     }
 
     private companion object {

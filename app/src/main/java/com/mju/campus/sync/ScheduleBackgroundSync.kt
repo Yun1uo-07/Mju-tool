@@ -15,8 +15,8 @@ import com.mju.campus.data.AppRepository
 import com.mju.campus.data.CourseSource
 import com.mju.campus.data.ScheduleDiff
 import com.mju.campus.data.SecureStore
+import com.mju.campus.data.jwglxt.JwglSessionManager
 import com.mju.campus.data.jwglxt.JwglxtClient
-import com.mju.campus.data.jwglxt.MjuCasClient
 import com.mju.campus.widget.WidgetRefresher
 import kotlinx.coroutines.flow.first
 
@@ -91,25 +91,21 @@ object ScheduleBackgroundSync {
         val old = oldAll.filter { it.source == CourseSource.JWGL }
         if (old.isEmpty()) return false // 还没同步过课表，没有比对基准
 
-        // ---- 拉新数据：先用会话，会话废了再用密码重登 ----
+        // ---- 拉新数据：先用会话，会话废了再用单飞管理器续期 ----
         var list = emptyList<com.mju.campus.data.Course>()
-        val cookie = runCatching { SecureStore.decrypt(config.cookieEnc) }.getOrDefault("")
+        val cookie = JwglSessionManager.ensureCookie(repo, forceRefresh = false).orEmpty()
         if (cookie.isNotBlank()) {
             list = runCatching {
                 JwglxtClient().fetchCoursesWithCookie(cookie, config.xnm, config.xqm)
             }.getOrDefault(emptyList())
         }
 
-        if (list.isEmpty() && config.passwordEnc.isNotBlank()) {
-            val pwd = runCatching { SecureStore.decrypt(config.passwordEnc) }.getOrDefault("")
-            if (pwd.isNotBlank()) {
-                val fresh = runCatching { MjuCasClient().login(config.username, pwd) }.getOrNull()
-                if (!fresh.isNullOrBlank()) {
-                    repo.saveJwglCookie(SecureStore.encrypt(fresh), config.xnm, config.xqm)
-                    list = runCatching {
-                        JwglxtClient().fetchCoursesWithCookie(fresh, config.xnm, config.xqm)
-                    }.getOrDefault(emptyList())
-                }
+        if (list.isEmpty()) {
+            val fresh = JwglSessionManager.ensureCookie(repo, forceRefresh = true)
+            if (!fresh.isNullOrBlank()) {
+                list = runCatching {
+                    JwglxtClient().fetchCoursesWithCookie(fresh, config.xnm, config.xqm)
+                }.getOrDefault(emptyList())
             }
         }
 

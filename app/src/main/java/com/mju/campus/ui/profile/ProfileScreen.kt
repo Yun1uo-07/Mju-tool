@@ -37,6 +37,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
@@ -53,9 +54,11 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -63,6 +66,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -90,10 +94,13 @@ import androidx.compose.ui.unit.dp
 import com.mju.campus.BuildConfig
 import com.mju.campus.R
 import com.mju.campus.data.GpaFormula
+import com.mju.campus.data.PeriodTime
+import com.mju.campus.data.ScheduleTiming
 import com.mju.campus.data.Weeks
 import com.mju.campus.data.name
 import com.mju.campus.data.whq.WhqSharedSession
 import com.mju.campus.ui.MainViewModel
+import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassChip
 import com.mju.campus.ui.theme.GlassDivider
@@ -112,6 +119,7 @@ import java.util.Locale
 private enum class ProfilePage(val title: String, val subtitle: String? = null) {
     HOME("我的"),
     SCHEDULE("课表与学期", "开学日期、总周数与显示偏好"),
+    TIMING("作息时间预设", "仅影响当前学期，支持保存与撤回"),
     REMINDERS("上课提醒", "使用系统闹钟调度，不常驻后台"),
     DATA("备份与数据", "仅导出课表与笔记，凭据不离开本机"),
     ABOUT("关于、开源与隐私", "闽江校园通 · v${BuildConfig.VERSION_NAME}")
@@ -167,6 +175,8 @@ fun ProfileScreen(
     vm: MainViewModel,
     onOpenJiaowu: () -> Unit,
     onOpenGrades: () -> Unit,
+    onOpenExams: () -> Unit,
+    onOpenServices: () -> Unit,
     onOpenComprehensive: () -> Unit,
     onOpenClassroom: () -> Unit,
     onOpenElectricity: () -> Unit
@@ -178,6 +188,11 @@ fun ProfileScreen(
     val jwglConfig by vm.jwglConfig.collectAsState()
     val whqConfig by vm.whqConfig.collectAsState()
     val grades by vm.grades.collectAsState()
+    val exams by vm.exams.collectAsState()
+    val studentProfile by vm.studentProfile.collectAsState()
+    val scheduleTiming by vm.scheduleTiming.collectAsState()
+    val schedulePresets by vm.schedulePresets.collectAsState()
+    val canUndoTiming by vm.canUndoTiming.collectAsState()
     val courses by vm.courses.collectAsState()
     val notes by vm.notes.collectAsState()
     val selectedTerm by vm.selectedTerm.collectAsState()
@@ -191,7 +206,7 @@ fun ProfileScreen(
     var backupStatus by remember { mutableStateOf("") }
 
     BackHandler(enabled = currentPage != ProfilePage.HOME) {
-        currentPage = ProfilePage.HOME
+        currentPage = if (currentPage == ProfilePage.TIMING) ProfilePage.SCHEDULE else ProfilePage.HOME
     }
 
     // 打开「后台检查课表」或「上课提醒」时申请通知权限（Android 13+ 必须）
@@ -266,7 +281,9 @@ fun ProfileScreen(
                     currentPage.subtitle
                 },
                 onBack = if (currentPage == ProfilePage.HOME) null else {
-                    { currentPage = ProfilePage.HOME }
+                    {
+                        currentPage = if (currentPage == ProfilePage.TIMING) ProfilePage.SCHEDULE else ProfilePage.HOME
+                    }
                 }
             )
         }
@@ -329,22 +346,29 @@ fun ProfileScreen(
                                 }
                                 Spacer(Modifier.width(14.dp))
                                 Column(Modifier.weight(1f)) {
+                                    val displayName = settings.studentName.ifBlank { studentProfile.name }
                                     Text(
-                                        settings.studentName.ifBlank { "点击设置昵称" },
+                                        displayName.ifBlank { "点击设置昵称" },
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Spacer(Modifier.height(3.dp))
+                                    val sid = jwglConfig.username.ifBlank { studentProfile.studentId }
+                                    val deptClass = listOf(
+                                        studentProfile.department,
+                                        studentProfile.major.ifBlank { studentProfile.className }
+                                    ).filter { it.isNotBlank() }.joinToString(" · ")
                                     Text(
                                         listOfNotNull(
-                                            jwglConfig.username.takeIf { it.isNotBlank() }?.let { "学号 $it" },
+                                            sid.takeIf { it.isNotBlank() }?.let { "学号 $it" },
+                                            deptClass.takeIf { it.isNotBlank() },
                                             weekSummary
                                         ).joinToString(" · "),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
@@ -399,13 +423,24 @@ fun ProfileScreen(
                         // -------- 分区 1：学习与校园 --------
                         SettingsGroup(title = "学习与校园") {
                             SettingsNavRow(
-                                title = "成绩与绩点",
-                                subtitle = if (grades.isEmpty()) "加权绩点与历年成绩查询"
+                                title = "成绩与学业",
+                                subtitle = if (grades.isEmpty()) "加权绩点 · 分项明细 · 学业完成进度"
                                 else "已同步 ${grades.size} 门 · ${settings.gpaFormula.displayName}",
                                 icon = Icons.Outlined.BarChart,
                                 iconTint = LiquidColors.Blue,
                                 divider = true,
                                 onClick = onOpenGrades
+                            )
+                            SettingsNavRow(
+                                title = "考试安排",
+                                subtitle = if (exams.isEmpty()) "考场时间、地点、座位号与倒计时"
+                                else "本学期共 ${exams.size} 场考试",
+                                value = if (exams.isNotEmpty()) "${exams.size} 场" else null,
+                                valueColor = LiquidColors.Orange,
+                                icon = Icons.AutoMirrored.Outlined.EventNote,
+                                iconTint = LiquidColors.Orange,
+                                divider = true,
+                                onClick = onOpenExams
                             )
                             SettingsNavRow(
                                 title = "综测计算",
@@ -437,8 +472,16 @@ fun ProfileScreen(
                                 },
                                 icon = Icons.Outlined.Bolt,
                                 iconTint = LiquidColors.Orange,
-                                divider = false,
+                                divider = true,
                                 onClick = onOpenElectricity
+                            )
+                            SettingsNavRow(
+                                title = "教务服务",
+                                subtitle = "自主选课 · 培养方案 · 评教 · 重修等入口",
+                                icon = Icons.Outlined.Widgets,
+                                iconTint = LiquidColors.Purple,
+                                divider = false,
+                                onClick = onOpenServices
                             )
                         }
 
@@ -596,6 +639,43 @@ fun ProfileScreen(
                                 }
                             )
                         }
+
+                        SettingsGroup(title = "作息时间") {
+                            SettingsNavRow(
+                                title = "作息预设与节次时间",
+                                subtitle = "仅应用到当前学期（8–16 节，支持撤回）",
+                                value = "${scheduleTiming.count} 节",
+                                icon = Icons.Outlined.Schedule,
+                                iconTint = LiquidColors.Blue,
+                                divider = false,
+                                onClick = { currentPage = ProfilePage.TIMING }
+                            )
+                        }
+                    }
+
+                    // ==================== 二级页：作息时间预设 ====================
+                    ProfilePage.TIMING -> {
+                        TimingPresetsPage(
+                            currentTiming = scheduleTiming,
+                            presets = schedulePresets,
+                            canUndo = canUndoTiming,
+                            onApply = { timing ->
+                                vm.applyScheduleTiming(timing) { _, msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onUndo = {
+                                vm.undoScheduleTiming { _, msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onSavePreset = { name, timing ->
+                                vm.saveSchedulePreset(name, timing) { _, msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onDeletePreset = { id -> vm.deleteSchedulePreset(id) }
+                        )
                     }
 
                     // ==================== 二级页：上课提醒 ====================
@@ -1080,4 +1160,204 @@ private fun ProfileEditDialog(
             TextButton(onClick = onDismiss) { Text("取消") }
         }
     )
+}
+
+@Composable
+private fun TimingPresetsPage(
+    currentTiming: ScheduleTiming,
+    presets: List<com.mju.campus.data.ScheduleTimePreset>,
+    canUndo: Boolean,
+    onApply: (ScheduleTiming) -> Unit,
+    onUndo: () -> Unit,
+    onSavePreset: (String, ScheduleTiming) -> Unit,
+    onDeletePreset: (String) -> Unit
+) {
+    var draft by remember(currentTiming) { mutableStateOf(currentTiming) }
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var presetName by remember { mutableStateOf("") }
+    val validationErr = remember(draft) { draft.validate(requireComplete = false) }
+    val builtIn = remember { ScheduleTiming.builtInPresets() }
+
+    SettingsGroup(title = "快速套用预设") {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                builtIn.forEach { preset ->
+                    GlassChip(
+                        label = preset.name,
+                        selected = draft == preset.timing,
+                        onClick = { draft = preset.timing }
+                    )
+                }
+            }
+            if (presets.isNotEmpty()) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    presets.forEach { preset ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            GlassChip(
+                                label = preset.name,
+                                selected = draft == preset.timing,
+                                onClick = { draft = preset.timing }
+                            )
+                            IconButton(
+                                onClick = { onDeletePreset(preset.id) },
+                                modifier = Modifier.size(26.dp)
+                            ) {
+                                Icon(
+                                    Icons.Outlined.DeleteOutline,
+                                    contentDescription = "删除预设",
+                                    tint = LiquidColors.Red,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    SettingsGroup(title = "节次与时间（24小时制 HH:mm）") {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("每日总节数", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = {
+                    if (draft.count > ScheduleTiming.MIN_PERIODS) {
+                        draft = draft.withCount(draft.count - 1)
+                    }
+                }) { Icon(Icons.Filled.Remove, contentDescription = "减少节数") }
+                Text("${draft.count} 节", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                IconButton(onClick = {
+                    if (draft.count < ScheduleTiming.MAX_PERIODS) {
+                        draft = draft.withCount(draft.count + 1)
+                    }
+                }) { Icon(Icons.Filled.Add, contentDescription = "增加节数") }
+            }
+        }
+        GlassDivider(Modifier.padding(horizontal = 16.dp), alpha = 0.22f)
+        draft.times.forEachIndexed { idx, pt ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "第${pt.period}节",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.width(46.dp)
+                )
+                OutlinedTextField(
+                    value = pt.start,
+                    onValueChange = { v ->
+                        val next = draft.times.map {
+                            if (it.period == pt.period) it.copy(start = v.take(5)) else it
+                        }
+                        draft = draft.copy(times = next)
+                    },
+                    placeholder = { Text("08:30") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                Text("—", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(
+                    value = pt.end,
+                    onValueChange = { v ->
+                        val next = draft.times.map {
+                            if (it.period == pt.period) it.copy(end = v.take(5)) else it
+                        }
+                        draft = draft.copy(times = next)
+                    },
+                    placeholder = { Text("09:15") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            if (idx != draft.times.lastIndex) {
+                GlassDivider(Modifier.padding(horizontal = 16.dp), alpha = 0.16f)
+            }
+        }
+    }
+
+    if (validationErr != null) {
+        Text(
+            validationErr,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
+    }
+
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        GlassButton(
+            text = "应用到当前学期",
+            onClick = { onApply(draft) },
+            primary = true,
+            enabled = validationErr == null,
+            modifier = Modifier.weight(1f)
+        )
+        GlassButton(
+            text = "存为预设",
+            onClick = {
+                presetName = ""
+                showSaveDialog = true
+            },
+            enabled = validationErr == null,
+            modifier = Modifier.weight(0.75f)
+        )
+    }
+    if (canUndo) {
+        GlassButton(
+            text = "撤回上次作息更改",
+            onClick = onUndo,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+
+    if (showSaveDialog) {
+        AlertDialog(
+            onDismissRequest = { showSaveDialog = false },
+            title = { Text("保存为作息预设") },
+            text = {
+                OutlinedTextField(
+                    value = presetName,
+                    onValueChange = { presetName = it.take(ScheduleTiming.PRESET_NAME_LIMIT) },
+                    label = { Text("预设名称（最多 32 字）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onSavePreset(presetName, draft)
+                    showSaveDialog = false
+                }) { Text("保存") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSaveDialog = false }) { Text("取消") }
+            }
+        )
+    }
 }

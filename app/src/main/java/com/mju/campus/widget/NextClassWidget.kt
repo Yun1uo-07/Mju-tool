@@ -197,7 +197,15 @@ class NextClassWidget : AppWidgetProvider() {
                 val courses = repo.courses.first()
                 val settings = repo.settings.first()
                 val term = repo.selectedTerm.first()
-                CampusWidgetSnapshot.build(courses, settings, term.label)
+                val periodTimes = repo.scheduleTiming.first().toPairs()
+                val adjustments = repo.scheduleAdjustments.first()
+                CampusWidgetSnapshot.build(
+                    courses = courses,
+                    settings = settings,
+                    termLabel = term.label,
+                    periodTimes = periodTimes,
+                    adjustments = adjustments
+                )
             }
         }
 
@@ -663,7 +671,10 @@ object WidgetScheduler {
         val pi = boundaryIntent(context)
         runCatching { am.cancel(pi) }
 
-        val at = nextBoundaryMillis() ?: return
+        val periodTimes = runCatching {
+            runBlocking { AppRepository.get(context).scheduleTiming.first().toPairs() }
+        }.getOrDefault(Semester.periodTimes)
+        val at = nextBoundaryMillis(periodTimes) ?: return
         runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC, at, pi) }
             .onFailure { Log.w("WidgetScheduler", "设置边界闹钟失败", it) }
     }
@@ -673,12 +684,12 @@ object WidgetScheduler {
         runCatching { am.cancel(boundaryIntent(context)) }
     }
 
-    private fun nextBoundaryMillis(): Long? {
+    private fun nextBoundaryMillis(periodTimes: List<Pair<String, String>> = Semester.periodTimes): Long? {
         val now = Calendar.getInstance()
         val nowMs = now.timeInMillis
         val today = ArrayList<Long>()
 
-        for ((start, end) in Semester.periodTimes) {
+        for ((start, end) in periodTimes) {
             listOf(start, end).forEach { hhmm ->
                 parseMillis(now, hhmm)?.let { today.add(it) }
             }

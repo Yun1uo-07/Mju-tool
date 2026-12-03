@@ -1,5 +1,7 @@
 package com.mju.campus.data
 
+import java.time.Instant
+import java.time.ZoneId
 import java.util.Calendar
 
 /** 「下一节课」的计算结果 */
@@ -56,45 +58,66 @@ object NextClassCalculator {
         courses: List<Course>,
         weekStartMillis: Long,
         totalWeeks: Int,
-        now: Calendar = Calendar.getInstance()
+        now: Calendar = Calendar.getInstance(),
+        periodTimes: List<Pair<String, String>> = Semester.periodTimes,
+        adjustments: ScheduleAdjustments = ScheduleAdjustments()
     ): NextClassInfo? {
         if (courses.isEmpty()) return null
 
         val week = Weeks.currentWeek(weekStartMillis, totalWeeks, now.timeInMillis)
         val active = if (week > 0) courses.filter { Weeks.isActive(it, week) } else courses
-        if (active.isEmpty()) return null
+        if (active.isEmpty() && adjustments.isEmpty) return null
 
+        val zone = now.timeZone?.toZoneId() ?: ZoneId.systemDefault()
+        val todayDate = Instant.ofEpochMilli(now.timeInMillis).atZone(zone).toLocalDate()
         val todayIdx = todayIndex(now)
         val nowMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
 
+        fun coursesAtOffset(off: Int): List<Course> {
+            return if (weekStartMillis > 0L && !adjustments.isEmpty) {
+                ScheduleOccurrences.coursesOnDate(
+                    courses = courses,
+                    weekStartMillis = weekStartMillis,
+                    totalWeeks = totalWeeks,
+                    targetDate = todayDate.plusDays(off.toLong()),
+                    adjustments = adjustments,
+                    filterByWeek = true,
+                    zone = zone
+                )
+            } else {
+                val d = ((todayIdx - 1 + off) % 7) + 1
+                active.filter { it.dayOfWeek == d }.sortedBy { it.startPeriod }
+            }
+        }
+
         // 1) 今天：正在上的优先，其次还没开始的
-        val todayCourses = active.filter { it.dayOfWeek == todayIdx }.sortedBy { it.startPeriod }
+        val todayCourses = coursesAtOffset(0)
         val ongoing = todayCourses.firstOrNull { c ->
-            val s = startMinutes(c.startPeriod) ?: return@firstOrNull false
-            val e = endMinutes(c.endPeriod) ?: return@firstOrNull false
+            val s = startMinutes(c.startPeriod, periodTimes) ?: return@firstOrNull false
+            val e = endMinutes(c.endPeriod, periodTimes) ?: return@firstOrNull false
             nowMinutes in s..e
         }
         if (ongoing != null) {
-            return build(ongoing, todayIdx, todayIdx, 0, ongoing = true, label = "正在上课", now = now)
+            return build(ongoing, todayIdx, todayIdx, 0, ongoing = true, label = "正在上课", now = now, periodTimes = periodTimes)
         }
         val later = todayCourses.firstOrNull { c ->
-            val s = startMinutes(c.startPeriod) ?: return@firstOrNull false
+            val s = startMinutes(c.startPeriod, periodTimes) ?: return@firstOrNull false
             nowMinutes < s
         }
         if (later != null) {
-            val s = startMinutes(later.startPeriod) ?: nowMinutes
-            return build(later, todayIdx, todayIdx, (s - nowMinutes).coerceAtLeast(0), false, "今天", now = now)
+            val s = startMinutes(later.startPeriod, periodTimes) ?: nowMinutes
+            return build(later, todayIdx, todayIdx, (s - nowMinutes).coerceAtLeast(0), false, "今天", now = now, periodTimes = periodTimes)
         }
 
         // 2) 往后找 1..7 天
         for (off in 1..7) {
             val d = ((todayIdx - 1 + off) % 7) + 1
-            val list = active.filter { it.dayOfWeek == d }.sortedBy { it.startPeriod }
+            val list = coursesAtOffset(off)
             if (list.isNotEmpty()) {
                 val c = list.first()
-                val s = startMinutes(c.startPeriod) ?: 0
+                val s = startMinutes(c.startPeriod, periodTimes) ?: 0
                 val minutes = (off * 24 * 60 - nowMinutes + s).coerceAtLeast(0)
-                return build(c, d, todayIdx, minutes, false, dayLabel(off, d), now = now, dayOffset = off)
+                return build(c, d, todayIdx, minutes, false, dayLabel(off, d), now = now, dayOffset = off, periodTimes = periodTimes)
             }
         }
         return null
@@ -108,10 +131,11 @@ object NextClassCalculator {
         ongoing: Boolean,
         label: String,
         now: Calendar,
-        dayOffset: Int = 0
+        dayOffset: Int = 0,
+        periodTimes: List<Pair<String, String>> = Semester.periodTimes
     ): NextClassInfo {
-        val s = Semester.startTime(c.startPeriod)
-        val e = Semester.periodTimes.getOrNull(c.endPeriod - 1)?.second.orEmpty()
+        val s = periodTimes.getOrNull(c.startPeriod - 1)?.first.orEmpty()
+        val e = periodTimes.getOrNull(c.endPeriod - 1)?.second.orEmpty()
         val periodText = if (c.startPeriod == c.endPeriod) {
             "第 ${c.startPeriod} 节"
         } else {
@@ -133,8 +157,8 @@ object NextClassCalculator {
             dayOfWeek = day,
             isToday = day == todayIdx,
             dayLabel = label,
-            startAtMillis = millisOfDay(now, dayOffset, startMinutes(c.startPeriod)),
-            endAtMillis = millisOfDay(now, dayOffset, endMinutes(c.endPeriod))
+            startAtMillis = millisOfDay(now, dayOffset, startMinutes(c.startPeriod, periodTimes)),
+            endAtMillis = millisOfDay(now, dayOffset, endMinutes(c.endPeriod, periodTimes))
         )
     }
 
@@ -166,10 +190,15 @@ object NextClassCalculator {
         return if (dow == Calendar.SUNDAY) 7 else dow - 1
     }
 
-    private fun startMinutes(period: Int): Int? = toMinutes(Semester.startTime(period))
+    private fun startMinutes(
+        period: Int,
+        periodTimes: List<Pair<String, String>> = Semester.periodTimes
+    ): Int? = toMinutes(periodTimes.getOrNull(period - 1)?.first.orEmpty())
 
-    private fun endMinutes(period: Int): Int? =
-        toMinutes(Semester.periodTimes.getOrNull(period - 1)?.second.orEmpty())
+    private fun endMinutes(
+        period: Int,
+        periodTimes: List<Pair<String, String>> = Semester.periodTimes
+    ): Int? = toMinutes(periodTimes.getOrNull(period - 1)?.second.orEmpty())
 
     private fun toMinutes(hhmm: String): Int? {
         if (hhmm.isBlank()) return null

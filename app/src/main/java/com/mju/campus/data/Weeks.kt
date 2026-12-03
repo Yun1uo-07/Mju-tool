@@ -32,6 +32,16 @@ object Weeks {
             .replace("第", "")
             .replace("，", ",")
             .replace("、", ",")
+            .replace("；", ",")
+            .replace(";", ",")
+            // 教务导出里连字符有全角/半角/长短横线各种写法，统一成 ASCII `-`
+            .replace("~", "-")
+            .replace("～", "-")
+            .replace("—", "-")
+            .replace("–", "-")
+            .replace("－", "-")
+            .replace("−", "-")
+            .replace("至", "-")
             .replace(" ", "")
         if (s.isEmpty()) return emptySet()
 

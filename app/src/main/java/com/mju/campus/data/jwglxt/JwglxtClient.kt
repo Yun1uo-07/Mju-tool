@@ -7,6 +7,7 @@ import com.mju.campus.data.Grade
 import com.mju.campus.data.GradeCalculator
 import com.mju.campus.data.PracticeCourse
 import com.mju.campus.data.TermCalculator
+import com.mju.campus.data.Weeks
 import com.mju.campus.data.net.MjuHttp
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -207,10 +208,17 @@ class JwglxtClient(private val baseUrl: String = "http://jwgl.mju.edu.cn") {
         if (!body.trimStart().startsWith("{")) {
             // 兜底 2：GET 带参数
             val alt = JwglSession.getJson(c, "$kbDataUrl&xnm=$xnm&xqm=$xqm&kzlx=ck", kbIndexUrl)
-            if (!alt.trimStart().startsWith("{")) {
+            if (alt.trimStart().startsWith("{")) {
+                val parsed = parseScheduleJson(alt, xnm, xqm)
+                return FetchedSchedule(parsed.courses, parsed.practiceCourses, jar.header(), xnm, xqm)
+            }
+            // 兜底 3：通用正方备用端点 xskbcx_cxXsKb.html
+            val backupUrl = "$baseUrl/jwglxt/kbcx/xskbcx_cxXsKb.html?gnmkdm=N2151"
+            val backupBody = JwglSession.postForm(c, backupUrl, kbIndexUrl, "xnm=$xnm&xqm=$xqm&kzlx=ck", baseUrl)
+            if (!backupBody.trimStart().startsWith("{")) {
                 error("课表接口未返回 JSON：会话可能未完全登录，或学年/学期参数不对")
             }
-            val parsed = parseScheduleJson(alt, xnm, xqm)
+            val parsed = parseScheduleJson(backupBody, xnm, xqm)
             return FetchedSchedule(parsed.courses, parsed.practiceCourses, jar.header(), xnm, xqm)
         }
         val parsed = parseScheduleJson(body, xnm, xqm)
@@ -466,37 +474,47 @@ class JwglxtClient(private val baseUrl: String = "http://jwgl.mju.edu.cn") {
             if (name.isBlank()) continue
             val day = o.str("xqj", "xingqi", "weekday").toIntOrNull() ?: dayFromCn(o.str("xqj"))
             if (day == null || day < 1 || day > 7) continue
-            val (sp, ep) = parsePeriods(o.str("jcs", "jcor", "jc"))
+            val spans = parsePeriodSpans(o.str("jcs", "jcor", "jc"))
             val rawWeeks = o.str("zcd", "zc")
             val weeks = rawWeeks.replace("周", "").ifBlank { "1-20" }
-            out.add(
-                Course(
-                    // 稳定主键：同一门课每次同步都得到同一个 id，
-                    // 否则课表/组件里对它的引用（颜色、笔记关联）每次同步都会断。
-                    id = jwglCourseId(
-                        xnm = xnm.ifBlank { o.str("xnm") },
-                        xqm = xqm.ifBlank { o.str("xqm") },
-                        kch = o.str("kch", "kcbh"),
-                        day = day,
+            val resolvedXnm = xnm.ifBlank { o.str("xnm") }
+            val resolvedXqm = xqm.ifBlank { o.str("xqm") }
+            val kch = o.str("kch", "kcbh")
+            val teacher = o.str("xm", "jsxm", "jsmc")
+            val location = o.str("cdmc", "jxdd")
+            val credit = o.str("xf")
+            val className = o.str("jxbmc", "jxbzc")
+            val campus = o.str("xqmc")
+            val colorIdx = (name.hashCode() and 0x7fffffff) % 6
+            for ((sp, ep) in spans) {
+                out.add(
+                    Course(
+                        // 稳定主键：周次先归一化再入 id，避免 "1-16周" / "1-16" 生成两个 id。
+                        id = jwglCourseId(
+                            xnm = resolvedXnm,
+                            xqm = resolvedXqm,
+                            kch = kch,
+                            day = day,
+                            startPeriod = sp,
+                            endPeriod = ep,
+                            weeks = weeks
+                        ),
+                        name = name,
+                        teacher = teacher,
+                        location = location,
+                        dayOfWeek = day,
                         startPeriod = sp,
                         endPeriod = ep,
-                        weeks = weeks
-                    ),
-                    name = name,
-                    teacher = o.str("xm", "jsxm", "jsmc"),
-                    location = o.str("cdmc", "jxdd"),
-                    dayOfWeek = day,
-                    startPeriod = sp,
-                    endPeriod = ep,
-                    weeks = weeks,
-                    colorIndex = (name.hashCode() and 0x7fffffff) % 6,
-                    weekText = rawWeeks,
-                    source = CourseSource.JWGL,
-                    credit = o.str("xf"),
-                    className = o.str("jxbmc", "jxbzc"),
-                    campus = o.str("xqmc")
+                        weeks = weeks,
+                        colorIndex = colorIdx,
+                        weekText = rawWeeks,
+                        source = CourseSource.JWGL,
+                        credit = credit,
+                        className = className,
+                        campus = campus
+                    )
                 )
-            )
+            }
         }
         // 注意：同一门课在同一时段可能有不同的周次（如 1-8周 / 10-16周），
         // 去重必须带上 weeks，否则会把不同周次的课合并成一条。
@@ -544,7 +562,11 @@ class JwglxtClient(private val baseUrl: String = "http://jwgl.mju.edu.cn") {
         startPeriod: Int,
         endPeriod: Int,
         weeks: String
-    ): String = "jwgl|$xnm|$xqm|$kch|$day|$startPeriod-$endPeriod|$weeks"
+    ): String {
+        val canonicalWeeks = Weeks.parse(weeks).sorted().joinToString(",")
+            .ifBlank { weeks.trim() }
+        return "jwgl|$xnm|$xqm|$kch|$day|$startPeriod-$endPeriod|$canonicalWeeks"
+    }
 
     // ---------- 工具 ----------
 
@@ -578,17 +600,52 @@ class JwglxtClient(private val baseUrl: String = "http://jwgl.mju.edu.cn") {
         return null
     }
 
-    private fun parsePeriods(s: String): Pair<Int, Int> {
-        val nums = DIGITS_REGEX.findAll(s).map { it.value.toInt() }.toList()
-        return when {
-            nums.isEmpty() -> 1 to 1
-            nums.size == 1 -> nums[0] to nums[0]
-            else -> nums[0] to nums[1]
+    internal fun parsePeriodSpans(s: String): List<Pair<Int, Int>> {
+        val normalized = s.trim()
+            .replace('—', '-')
+            .replace('–', '-')
+            .replace('~', '-')
+            .replace('至', '-')
+            .replace("第", "")
+            .replace("节", "")
+        if (normalized.isEmpty()) return listOf(1 to 1)
+        val numbers = sortedSetOf<Int>()
+        for (part in normalized.split(',', '，', '、', ';', '；')) {
+            val trimmed = part.trim()
+            if (trimmed.isEmpty()) continue
+            val m = SPAN_REGEX.matchEntire(trimmed)
+            if (m != null) {
+                val start = m.groupValues[1].toIntOrNull() ?: continue
+                val end = m.groupValues[2].toIntOrNull() ?: start
+                if (start in 1..30 && end in start..30) {
+                    for (n in start..end) numbers.add(n)
+                }
+            }
         }
+        if (numbers.isEmpty()) {
+            val nums = DIGITS_REGEX.findAll(normalized).mapNotNull { it.value.toIntOrNull() }
+                .filter { it in 1..30 }.toList()
+            return when {
+                nums.isEmpty() -> listOf(1 to 1)
+                nums.size == 1 -> listOf(nums[0] to nums[0])
+                else -> listOf(minOf(nums[0], nums[1]) to maxOf(nums[0], nums[1]))
+            }
+        }
+        val result = ArrayList<Pair<Int, Int>>()
+        for (number in numbers) {
+            val prev = result.lastOrNull()
+            if (prev != null && prev.second + 1 == number) {
+                result[result.lastIndex] = prev.first to number
+            } else {
+                result.add(number to number)
+            }
+        }
+        return result
     }
 
     private companion object {
         val DIGITS_REGEX = Regex("\\d+")
+        val SPAN_REGEX = Regex("""^(\d+)(?:\s*-\s*(\d+))?$""")
     }
 
     private fun dayFromCn(s: String): Int? = when {

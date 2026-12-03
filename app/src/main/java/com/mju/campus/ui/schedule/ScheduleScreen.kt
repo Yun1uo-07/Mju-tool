@@ -66,11 +66,17 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.mju.campus.data.AppSettings
 import com.mju.campus.data.Course
+import com.mju.campus.data.DayOverride
+import com.mju.campus.data.ICalExporter
+import com.mju.campus.data.LessonOverride
 import com.mju.campus.data.PracticeCourse
+import com.mju.campus.data.ScheduleAdjustments
 import com.mju.campus.data.ScheduleBlocks
+import com.mju.campus.data.ScheduleOccurrences
 import com.mju.campus.data.Semester
 import com.mju.campus.data.TermSpec
 import com.mju.campus.data.Weeks
+import java.time.LocalDate
 import com.mju.campus.ui.MainViewModel
 import com.mju.campus.ui.notes.NoteEditDialog
 import com.mju.campus.ui.rememberForegroundClock
@@ -108,9 +114,15 @@ fun ScheduleScreen(
     val availableTerms by vm.availableTerms.collectAsState()
     val notes by vm.notes.collectAsState()
     val settings by vm.settings.collectAsState()
+    val scheduleTiming by vm.scheduleTiming.collectAsState()
+    val scheduleAdjustments by vm.scheduleAdjustments.collectAsState()
     val jwgl by vm.jwglConfig.collectAsState()
     var detailCourse by remember { mutableStateOf<Course?>(null) }
+    var detailCourseDate by remember { mutableStateOf<LocalDate?>(null) }
+    var adjustTarget by remember { mutableStateOf<Pair<Course, LocalDate>?>(null) }
+    var showDayAdjustDialog by remember { mutableStateOf(false) }
     var conflictCourses by remember { mutableStateOf<List<Course>?>(null) }
+    var conflictDate by remember { mutableStateOf<LocalDate?>(null) }
     var dialogCourse by remember { mutableStateOf<Course?>(null) }
     var newSlot by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var addNoteForCourse by remember { mutableStateOf<String?>(null) }
@@ -119,8 +131,9 @@ fun ScheduleScreen(
     var showTodayDialog by remember { mutableStateOf(false) }
     var lastTodayTrigger by remember { mutableIntStateOf(0) }
 
+    val periodTimes = remember(scheduleTiming) { scheduleTiming.toPairs() }
     val days = if (settings.showWeekend) (1..7).toList() else (1..5).toList()
-    val periodCount = 12
+    val periodCount = scheduleTiming.count.coerceIn(8, 16)
     val cellHeight = 52.dp
     val dayNames = listOf("一", "二", "三", "四", "五", "六", "日")
     val scroll = rememberScrollState()
@@ -152,14 +165,30 @@ fun ScheduleScreen(
         }
     }
 
-    // 按周筛选后的课程
+    // 按周筛选后的课程（若设置开学日且有调课规则，则按真实日期展开应用）
     val shownCourses = remember(courses, viewWeek, settings.filterByWeek) {
         if (settings.filterByWeek) courses.filter { Weeks.isActive(it, viewWeek) }
         else courses
     }
-    // 预计算每日切块与冲突天数，避免 TopBar 和网格各算一遍，且分钟心跳时不重算
-    val blocksByDay = remember(shownCourses, days) {
-        days.associateWith { d -> ScheduleBlocks.ofDay(shownCourses, d, periodCount) }
+    val blocksByDay = remember(courses, shownCourses, days, viewWeek, settings.weekStartMillis, settings.totalWeeks, settings.filterByWeek, scheduleAdjustments, periodCount) {
+        days.associateWith { d ->
+            val dayCourses = if (settings.weekStartMillis > 0L && !scheduleAdjustments.isEmpty) {
+                val date = ScheduleOccurrences.dateOfWeekDay(settings.weekStartMillis, viewWeek, d)
+                if (date != null) {
+                    ScheduleOccurrences.coursesOnDate(
+                        courses = courses,
+                        weekStartMillis = settings.weekStartMillis,
+                        totalWeeks = settings.totalWeeks,
+                        targetDate = date,
+                        adjustments = scheduleAdjustments,
+                        filterByWeek = settings.filterByWeek
+                    )
+                } else shownCourses
+            } else {
+                shownCourses
+            }
+            ScheduleBlocks.ofDay(dayCourses, d, periodCount)
+        }
     }
     val conflictDays = remember(blocksByDay) {
         blocksByDay.values.count { list -> list.any { it.isConflict } }
@@ -168,7 +197,7 @@ fun ScheduleScreen(
 
     // 现在上到第几节（0 = 不在任何一节课里）。跟着分钟节拍重算，
     // 所以到点会自动跳，不需要用户手动刷新。
-    val currentPeriod = remember(nowMillis) { currentPeriodOf(nowMillis) }
+    val currentPeriod = remember(nowMillis, periodTimes) { currentPeriodOf(nowMillis, periodTimes) }
 
     val rangeFmt = remember { java.text.SimpleDateFormat("M/d", java.util.Locale.CHINA) }
     val syncFmt = remember { java.text.SimpleDateFormat("M/d HH:mm", java.util.Locale.CHINA) }
@@ -220,7 +249,12 @@ fun ScheduleScreen(
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             // 实时状态条：正在上什么 / 下一节还有多久（每秒自刷，只重绘这一条）
-            LiveClassStrip(courses = courses, settings = settings)
+            LiveClassStrip(
+                courses = courses,
+                settings = settings,
+                periodTimes = periodTimes,
+                adjustments = scheduleAdjustments
+            )
 
             // 周次选择条
             WeekSelector(
@@ -301,7 +335,7 @@ fun ScheduleScreen(
                                             color = if (isNow) LiquidColors.Blue
                                             else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                        val t = Semester.startTime(p)
+                                        val t = periodTimes.getOrNull(p - 1)?.first.orEmpty()
                                         if (t.isNotBlank()) {
                                             Text(
                                                 t,
@@ -357,10 +391,15 @@ fun ScheduleScreen(
                                                 RoundedCornerShape(10.dp)
                                             )
                                             .clickable {
+                                                val clickedDate = if (settings.weekStartMillis > 0L) {
+                                                    ScheduleOccurrences.dateOfWeekDay(settings.weekStartMillis, viewWeek, d)
+                                                } else null
                                                 if (block.courses.size > 1) {
                                                     conflictCourses = block.courses
+                                                    conflictDate = clickedDate
                                                 } else {
                                                     detailCourse = c
+                                                    detailCourseDate = clickedDate
                                                 }
                                             }
                                             .padding(5.dp)
@@ -416,23 +455,45 @@ fun ScheduleScreen(
             onPick = { picked ->
                 conflictCourses = null
                 detailCourse = picked
+                detailCourseDate = conflictDate
             },
-            onDismiss = { conflictCourses = null }
+            onDismiss = {
+                conflictCourses = null
+                conflictDate = null
+            }
         )
     }
 
     detailCourse?.let { currentCourse ->
+        val cDate = detailCourseDate
+        val hasRule = cDate != null && scheduleAdjustments.lessons.any {
+            it.courseId == currentCourse.id && (it.date == cDate.toString() || it.targetDate == cDate.toString())
+        }
         CourseDetailSheet(
             course = currentCourse,
             notes = notes,
-            onDismiss = { detailCourse = null },
+            periodTimes = periodTimes,
+            isLessonAdjusted = hasRule,
+            onDismiss = {
+                detailCourse = null
+                detailCourseDate = null
+            },
             onEdit = {
                 detailCourse = null
+                detailCourseDate = null
                 dialogCourse = currentCourse
             },
             onAddNote = {
                 detailCourse = null
+                detailCourseDate = null
                 addNoteForCourse = currentCourse.name
+            },
+            onAdjustLesson = cDate?.let { d ->
+                {
+                    detailCourse = null
+                    detailCourseDate = null
+                    adjustTarget = currentCourse to d
+                }
             },
             onToggleNoteDone = { note ->
                 vm.saveNote(note.copy(done = !note.done))
@@ -440,9 +501,39 @@ fun ScheduleScreen(
             onNavigateToRoom = onNavigateToRoom?.let { nav ->
                 { room ->
                     detailCourse = null
+                    detailCourseDate = null
                     nav(room)
                 }
             }
+        )
+    }
+
+    adjustTarget?.let { (course, date) ->
+        LessonOverrideDialog(
+            course = course,
+            date = date,
+            maxPeriod = periodCount,
+            existing = scheduleAdjustments.lessons.firstOrNull {
+                it.courseId == course.id && (it.date == date.toString() || it.targetDate == date.toString())
+            },
+            onSave = { override ->
+                vm.saveLessonOverride(override)
+                adjustTarget = null
+            },
+            onReset = { originDate ->
+                vm.removeLessonOverride(course.id, originDate)
+                adjustTarget = null
+            },
+            onDismiss = { adjustTarget = null }
+        )
+    }
+
+    if (showDayAdjustDialog) {
+        DayAdjustmentsDialog(
+            adjustments = scheduleAdjustments,
+            onAdd = { vm.saveDayOverride(it) },
+            onDelete = { vm.removeDayOverride(it) },
+            onDismiss = { showDayAdjustDialog = false }
         )
     }
 
@@ -475,18 +566,54 @@ fun ScheduleScreen(
             hasCourses = courses.isNotEmpty(),
             onExportCode = { vm.exportShareCode(withBanner = true) },
             onImportCode = { code, cb -> vm.importShareCode(code, cb) },
+            onExportIcs = {
+                if (courses.isEmpty()) {
+                    Toast.makeText(context, "当前学期暂无课程可导出", Toast.LENGTH_SHORT).show()
+                } else if (settings.weekStartMillis <= 0L) {
+                    Toast.makeText(context, "请先在「我的 → 课表与学期设置」设置开学日期", Toast.LENGTH_SHORT).show()
+                } else {
+                    runCatching {
+                        val ics = ICalExporter.generateIcs(
+                            courses = courses,
+                            weekStartMillis = settings.weekStartMillis,
+                            totalWeeks = settings.totalWeeks,
+                            timing = scheduleTiming,
+                            adjustments = scheduleAdjustments,
+                            calendarName = "闽江校园通 · ${selectedTerm.label}"
+                        )
+                        ICalExporter.shareIcs(context, ics, selectedTerm.label)
+                    }.onFailure {
+                        Toast.makeText(context, "导出失败：${it.message.orEmpty()}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+            onOpenDayAdjust = {
+                showShareDialog = false
+                showDayAdjustDialog = true
+            },
             onDismiss = { showShareDialog = false }
         )
     }
 
     if (showTodayDialog) {
-        val todayCourses = remember(courses, todayWeek, todayIdx, settings.filterByWeek) {
-            val active = if (todayWeek > 0 && settings.filterByWeek) {
-                courses.filter { Weeks.isActiveOn(it, todayWeek, todayIdx) }
+        val todayCourses = remember(courses, todayWeek, todayIdx, settings.weekStartMillis, settings.totalWeeks, settings.filterByWeek, scheduleAdjustments) {
+            if (settings.weekStartMillis > 0L && !scheduleAdjustments.isEmpty) {
+                ScheduleOccurrences.coursesOnDate(
+                    courses = courses,
+                    weekStartMillis = settings.weekStartMillis,
+                    totalWeeks = settings.totalWeeks,
+                    targetDate = LocalDate.now(),
+                    adjustments = scheduleAdjustments,
+                    filterByWeek = settings.filterByWeek
+                )
             } else {
-                courses.filter { it.dayOfWeek == todayIdx }
+                val active = if (todayWeek > 0 && settings.filterByWeek) {
+                    courses.filter { Weeks.isActiveOn(it, todayWeek, todayIdx) }
+                } else {
+                    courses.filter { it.dayOfWeek == todayIdx }
+                }
+                active.sortedWith(compareBy<Course> { it.startPeriod }.thenBy { it.endPeriod })
             }
-            active.sortedWith(compareBy<Course> { it.startPeriod }.thenBy { it.endPeriod })
         }
         TodayClassesDialog(
             todayIdx = todayIdx,
@@ -494,9 +621,11 @@ fun ScheduleScreen(
             currentPeriod = currentPeriod,
             hasAnyCourse = courses.isNotEmpty(),
             todayCourses = todayCourses,
+            periodTimes = periodTimes,
             onOpenCourse = { picked ->
                 showTodayDialog = false
                 detailCourse = picked
+                detailCourseDate = LocalDate.now()
             },
             onDismiss = { showTodayDialog = false }
         )
@@ -509,6 +638,7 @@ fun ScheduleScreen(
             initial = init,
             defaultDay = init?.dayOfWeek ?: newSlot!!.first,
             defaultPeriod = init?.startPeriod ?: newSlot!!.second,
+            maxPeriod = periodCount,
             onDismiss = { dialogCourse = null; newSlot = null },
             onSave = { vm.saveCourse(it); dialogCourse = null; newSlot = null },
             onDelete = init?.let { c -> { vm.deleteCourse(c.id); dialogCourse = null; newSlot = null } },
@@ -630,6 +760,7 @@ private fun CourseEditDialog(
     initial: Course?,
     defaultDay: Int,
     defaultPeriod: Int,
+    maxPeriod: Int = 12,
     onDismiss: () -> Unit,
     onSave: (Course) -> Unit,
     onDelete: (() -> Unit)? = null,
@@ -672,8 +803,8 @@ private fun CourseEditDialog(
                 }
                 Text("节次", style = MaterialTheme.typography.labelLarge)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PeriodStepper("开始", start, 1, 12) { start = it }
-                    PeriodStepper("结束", end, 1, 12) { end = it }
+                    PeriodStepper("开始", start, 1, maxPeriod) { start = it }
+                    PeriodStepper("结束", end, 1, maxPeriod) { end = it }
                 }
                 Text("颜色", style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -761,7 +892,12 @@ private fun PeriodStepper(label: String, value: Int, min: Int, max: Int, onChang
  * 每秒变的只是"现在还剩多久"，这个用本地时间算就行，零网络开销。
  */
 @Composable
-private fun LiveClassStrip(courses: List<Course>, settings: AppSettings) {
+private fun LiveClassStrip(
+    courses: List<Course>,
+    settings: AppSettings,
+    periodTimes: List<Pair<String, String>> = Semester.periodTimes,
+    adjustments: ScheduleAdjustments = ScheduleAdjustments()
+) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner) {
@@ -775,12 +911,14 @@ private fun LiveClassStrip(courses: List<Course>, settings: AppSettings) {
     }
 
     val minuteBucket = now / 60_000L
-    val info = remember(courses, settings.weekStartMillis, settings.totalWeeks, minuteBucket) {
+    val info = remember(courses, settings.weekStartMillis, settings.totalWeeks, periodTimes, adjustments, minuteBucket) {
         com.mju.campus.data.NextClassCalculator.compute(
             courses = courses,
             weekStartMillis = settings.weekStartMillis,
             totalWeeks = settings.totalWeeks,
-            now = java.util.Calendar.getInstance().apply { timeInMillis = now }
+            now = java.util.Calendar.getInstance().apply { timeInMillis = now },
+            periodTimes = periodTimes,
+            adjustments = adjustments
         )
     } ?: return
 
@@ -842,10 +980,10 @@ private fun LiveClassStrip(courses: List<Course>, settings: AppSettings) {
  * 当前时刻落在第几节课（0 = 不在任何一节课内）。
  * 作息表来自 [Semester.periodTimes]；第 11-12 节没有时间，自然不会被命中。
  */
-private fun currentPeriodOf(nowMillis: Long): Int {
+private fun currentPeriodOf(nowMillis: Long, periodTimes: List<Pair<String, String>> = Semester.periodTimes): Int {
     val cal = java.util.Calendar.getInstance().apply { timeInMillis = nowMillis }
     val minutes = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
-    Semester.periodTimes.forEachIndexed { index, (start, end) ->
+    periodTimes.forEachIndexed { index, (start, end) ->
         val s = clockToMinutes(start)
         val e = clockToMinutes(end)
         if (s >= 0 && e > s && minutes in s until e) return index + 1
@@ -918,6 +1056,7 @@ private fun TodayClassesDialog(
     currentPeriod: Int,
     hasAnyCourse: Boolean,
     todayCourses: List<Course>,
+    periodTimes: List<Pair<String, String>> = Semester.periodTimes,
     onOpenCourse: (Course) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -967,8 +1106,8 @@ private fun TodayClassesDialog(
                             currentPeriod > c.endPeriod -> MaterialTheme.colorScheme.onSurfaceVariant
                             else -> LiquidColors.Blue
                         }
-                        val startStr = Semester.startTime(c.startPeriod)
-                        val endStr = Semester.endTime(c.endPeriod)
+                        val startStr = periodTimes.getOrNull(c.startPeriod - 1)?.first.orEmpty()
+                        val endStr = periodTimes.getOrNull(c.endPeriod - 1)?.second.orEmpty()
                         val timeText = buildString {
                             append(if (c.startPeriod == c.endPeriod) "第${c.startPeriod}节" else "第${c.startPeriod}-${c.endPeriod}节")
                             if (startStr.isNotBlank() && endStr.isNotBlank()) append("  $startStr-$endStr")
@@ -1071,6 +1210,8 @@ private fun ScheduleShareDialog(
     hasCourses: Boolean,
     onExportCode: suspend () -> String,
     onImportCode: (String, (Boolean, String) -> Unit) -> Unit,
+    onExportIcs: () -> Unit,
+    onOpenDayAdjust: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1165,6 +1306,18 @@ private fun ScheduleShareDialog(
                             }
                             exportFileLauncher.launch("mju-schedule.mjukb")
                         },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassButton(
+                        text = "导出日历 (.ics)",
+                        onClick = onExportIcs,
+                        modifier = Modifier.weight(1f)
+                    )
+                    GlassButton(
+                        text = "调休 / 停课",
+                        onClick = onOpenDayAdjust,
                         modifier = Modifier.weight(1f)
                     )
                 }

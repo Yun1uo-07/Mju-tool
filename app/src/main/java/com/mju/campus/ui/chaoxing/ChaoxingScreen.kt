@@ -1,11 +1,10 @@
-﻿package com.mju.campus.ui.chaoxing
+package com.mju.campus.ui.chaoxing
 
 import android.app.Activity
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -48,8 +47,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mju.campus.data.ChaoxingNotice
+import com.mju.campus.data.SecureStore
 import com.mju.campus.ui.MainViewModel
-import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassChip
 import com.mju.campus.ui.theme.LiquidColors
@@ -63,23 +62,58 @@ private fun kindAccent(kind: String): Color = when (kind) {
     else -> LiquidColors.Orange
 }
 
+/**
+ * 学习通聚合页。
+ *
+ * 四个分段：待办通知 / 课程作业 / 考试 / 错题本。
+ * 不新增底部 Tab、不堆统计大卡片 —— 顶部只留一行账号状态 + 动作，
+ * 下面直接是内容列表；签到条有待签到时才展开。
+ */
 @Composable
 fun ChaoxingScreen(vm: MainViewModel) {
     val notices by vm.cxNotices.collectAsState()
     val cookieEnc by vm.cxCookie.collectAsState()
+    val works by vm.cxWorks.collectAsState()
+    val exams by vm.cxExams.collectAsState()
+    val questions by vm.cxQuestions.collectAsState()
     val context = LocalContext.current
+
     var loading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var ok by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf("all") }
+    var segment by remember { mutableStateOf(0) }
+    var sheetUrl by remember { mutableStateOf("") }
+    var sheetTitle by remember { mutableStateOf("") }
+
+    val cookie = remember(cookieEnc) {
+        runCatching { SecureStore.decrypt(cookieEnc) }.getOrDefault("")
+    }
+
+    fun syncStudy() {
+        loading = true; ok = false; status = "正在拉课程与作业…"
+        vm.syncChaoxingStudy { s, msg ->
+            loading = false; ok = s; status = msg
+        }
+    }
+
+    fun syncWrong() {
+        loading = true; ok = false; status = "正在收错题…"
+        vm.syncWrongBook { s, msg ->
+            loading = false; ok = s; status = msg
+        }
+    }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         if (res.resultCode == Activity.RESULT_OK) {
-            val cookie = res.data?.getStringExtra(ChaoxingLoginActivity.EXTRA_COOKIE).orEmpty()
-            if (cookie.isNotBlank()) {
+            val ck = res.data?.getStringExtra(ChaoxingLoginActivity.EXTRA_COOKIE).orEmpty()
+            if (ck.isNotBlank()) {
                 loading = true; ok = false; status = "已获取学习通会话，正在同步通知…"
                 val year = Calendar.getInstance().get(Calendar.YEAR).toString()
-                vm.syncChaoxing(cookie, year) { s, msg -> loading = false; ok = s; status = msg }
+                vm.syncChaoxing(ck, year) { s, msg ->
+                    loading = false; ok = s; status = msg
+                    if (s) syncStudy()
+                }
             } else {
                 ok = false
                 status = "没有拿到学习通会话，请重新登录"
@@ -104,10 +138,8 @@ fun ChaoxingScreen(vm: MainViewModel) {
 
     val kinds = listOf("all" to "全部", "work" to "作业", "exam" to "考试", "sign" to "签到", "notice" to "通知")
     val shown = if (filter == "all") notices else notices.filter { it.kind == filter }
-    // 角标只统计「未读且未完成」，做完/看过的就不再显示数字
     val unreadTotal = notices.count { it.pending }
-    val pendingWork = notices.count { it.kind == "work" && it.pending }
-    val pendingExam = notices.count { it.kind == "exam" && it.pending }
+    val pendingWork = works.count { !it.done }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -115,15 +147,13 @@ fun ChaoxingScreen(vm: MainViewModel) {
             LiquidTopBar(
                 title = "通知",
                 subtitle = when {
-                    notices.isEmpty() -> "学习通作业 / 考试 / 签到"
-                    unreadTotal == 0 -> "全部已读 · 共 ${notices.size} 条"
-                    else -> "$unreadTotal 条待处理 · 共 ${notices.size} 条"
+                    cookie.isBlank() -> "学习通未登录"
+                    notices.isEmpty() && works.isEmpty() -> "学习通已连接"
+                    else -> "作业 $pendingWork · 待办 $unreadTotal · 错题 ${questions.size}"
                 }
             )
         }
     ) { pad ->
-        // 整页用一个 LazyColumn，登录卡 / 签到面板 / 筛选 / 通知列表全部可滚动，
-        // 避免「上面两块占满后下面没空间」。
         LazyColumn(
             Modifier
                 .padding(pad)
@@ -133,54 +163,52 @@ fun ChaoxingScreen(vm: MainViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                // 登录 / 同步卡片
+                // 一行账号状态：不占大块空白
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(16.dp)
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(13.dp))
+                                .size(8.dp)
+                                .clip(CircleShape)
                                 .background(
-                                    Brush.linearGradient(
-                                        listOf(
-                                            LiquidColors.Blue.copy(alpha = 0.9f),
-                                            LiquidColors.Indigo.copy(alpha = 0.75f)
-                                        )
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                "超",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
+                                    if (cookie.isNotBlank()) LiquidColors.Mint
+                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                )
+                        )
+                        Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("学习通", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                if (notices.isEmpty()) "尚未登录" else "会话已保存 · ${notices.size} 条通知",
+                                if (cookie.isNotBlank()) "学习通" else "学习通 · 未登录",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                if (cookie.isNotBlank()) "作业 ${works.size} · 考试 ${exams.size} · 错题 ${questions.size}"
+                                else "登录后可同步签到 / 作业 / 错题",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (notices.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant
-                                else LiquidColors.Mint
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         GlassChip(
-                            label = if (notices.isEmpty()) "登录" else "重新登录",
+                            label = if (loading) "同步中" else "同步",
                             selected = false,
-                            onClick = {
-                                launcher.launch(Intent(context, ChaoxingLoginActivity::class.java))
-                            }
+                            onClick = { if (!loading) syncStudy() }
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        GlassChip(
+                            label = if (cookie.isBlank()) "登录" else "重登",
+                            selected = false,
+                            onClick = { launcher.launch(Intent(context, ChaoxingLoginActivity::class.java)) }
                         )
                     }
                     AnimatedVisibility(visible = loading, enter = fadeIn(), exit = fadeOut()) {
                         Row(
-                            Modifier.padding(top = 10.dp),
+                            Modifier.padding(top = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             CircularProgressIndicator(
@@ -197,90 +225,142 @@ fun ChaoxingScreen(vm: MainViewModel) {
                         }
                     }
                     if (status.isNotBlank()) {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(6.dp))
                         Text(
                             status,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (ok) LiquidColors.Mint else MaterialTheme.colorScheme.error
+                            color = if (ok) LiquidColors.Mint else LiquidColors.Orange,
+                            maxLines = 2
                         )
                     }
                 }
             }
 
             item {
-                // 签到面板
-                SignPanel(vm, cookieEnc)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CxCountChip("待办", unreadTotal, segment == 0) { segment = 0 }
+                    CxCountChip("作业", pendingWork, segment == 1) { segment = 1 }
+                    CxCountChip("考试", exams.size, segment == 2) { segment = 2 }
+                    CxCountChip("错题", questions.size, segment == 3) { segment = 3 }
+                }
             }
 
-            item {
-                // 筛选 + 全部已读
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        Modifier
-                            .weight(1f)
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        kinds.forEach { (k, label) ->
-                            val n = when (k) {
-                                "all" -> unreadTotal
-                                "work" -> pendingWork
-                                "exam" -> pendingExam
-                                else -> notices.count { it.kind == k && it.pending }
+            when (segment) {
+                0 -> {
+                    item { SignPanel(vm, cookieEnc) }
+                    item {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                Modifier
+                                    .weight(1f)
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                kinds.forEach { (k, label) ->
+                                    val n = when (k) {
+                                        "all" -> unreadTotal
+                                        "work" -> notices.count { it.kind == "work" && it.pending }
+                                        "exam" -> notices.count { it.kind == "exam" && it.pending }
+                                        else -> notices.count { it.kind == k && it.pending }
+                                    }
+                                    GlassChip(
+                                        label = if (n > 0) "$label $n" else label,
+                                        selected = filter == k,
+                                        onClick = { filter = k },
+                                        accent = if (k == "all") LiquidColors.Blue else kindAccent(k)
+                                    )
+                                }
                             }
-                            GlassChip(
-                                label = if (n > 0) "$label $n" else label,
-                                selected = filter == k,
-                                onClick = { filter = k },
-                                accent = if (k == "all") LiquidColors.Blue else kindAccent(k)
+                            if (unreadTotal > 0) {
+                                Spacer(Modifier.width(8.dp))
+                                GlassChip(
+                                    label = "全标已读",
+                                    selected = false,
+                                    onClick = { vm.markAllNoticesRead() }
+                                )
+                            }
+                        }
+                    }
+                    if (shown.isEmpty()) {
+                        item {
+                            EmptyHint(
+                                title = if (notices.isEmpty()) "还没有通知" else "该分类暂无内容",
+                                body = if (notices.isEmpty()) "登录学习通后，作业 / 考试 / 签到 / 课程通知都会汇总到这里"
+                                else "换个分类看看"
+                            )
+                        }
+                    } else {
+                        items(shown.sortedByDescending { it.time }, key = { it.id }) { n ->
+                            NoticeCard(
+                                n = n,
+                                onClick = { openDetail(n) },
+                                onToggleDone = { vm.markNoticeDone(n.id, !n.done) }
                             )
                         }
                     }
-                    if (unreadTotal > 0) {
-                        Spacer(Modifier.width(8.dp))
-                        GlassChip(
-                            label = "全标已读",
-                            selected = false,
-                            onClick = { vm.markAllNoticesRead() }
-                        )
-                    }
                 }
-            }
 
-            if (shown.isEmpty()) {
-                item {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = 40.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            if (notices.isEmpty()) "还没有通知" else "该分类暂无内容",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            if (notices.isEmpty()) "登录学习通后，作业 / 考试 / 签到 / 课程通知都会汇总到这里"
-                            else "换个分类看看",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                1 -> item {
+                    CxWorksSection(works = works) { w ->
+                        sheetTitle = w.courseName.ifBlank { w.title }
+                        sheetUrl = w.url.ifBlank {
+                            "https://mooc1.chaoxing.com/mooc2/work/list?courseId=${w.courseId}" +
+                                "&classId=${w.classId}&cpi=${w.cpi}&ut=s"
+                        }
                     }
                 }
-            } else {
-                items(shown.sortedByDescending { it.time }, key = { it.id }) { n ->
-                    NoticeCard(
-                        n = n,
-                        onClick = { openDetail(n) },
-                        onToggleDone = { vm.markNoticeDone(n.id, !n.done) }
-                    )
+
+                2 -> item {
+                    CxExamsSection(exams = exams) { e ->
+                        sheetTitle = e.courseName.ifBlank { e.title }
+                        sheetUrl = e.url
+                    }
+                }
+
+                3 -> item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "官方错题集 + 已批答卷",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.weight(1f))
+                            GlassChip(
+                                label = if (loading) "收取中" else "收错题",
+                                selected = false,
+                                accent = LiquidColors.Purple,
+                                onClick = { if (!loading) syncWrong() }
+                            )
+                        }
+                        WrongBookSection(questions = questions) { q, mastered ->
+                            vm.setQuestionMastered(q.id, mastered)
+                        }
+                    }
                 }
             }
         }
+    }
+
+    if (sheetUrl.isNotBlank()) {
+        CxWebSheet(
+            url = sheetUrl,
+            title = sheetTitle,
+            cookie = cookie,
+            onDismiss = { sheetUrl = "" },
+            onFinished = {
+                sheetUrl = ""
+                syncStudy()
+            }
+        )
     }
 }
 
@@ -296,7 +376,6 @@ private fun NoticeCard(n: ChaoxingNotice, onClick: () -> Unit, onToggleDone: () 
         onClick = onClick
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // 未读才显示彩色圆点，已读变灰
             Box(
                 Modifier
                     .size(8.dp)
@@ -355,7 +434,6 @@ private fun NoticeCard(n: ChaoxingNotice, onClick: () -> Unit, onToggleDone: () 
                 fontWeight = FontWeight.SemiBold
             )
             Spacer(Modifier.weight(1f))
-            // 作业/考试可标记完成；签到/公告只做已读
             if (n.kind == "work" || n.kind == "exam") {
                 StatusPill(
                     text = if (n.done) "撤销完成" else "标记完成",
@@ -382,3 +460,6 @@ private fun StatusPill(text: String, color: Color, onClick: (() -> Unit)? = null
         )
     }
 }
+
+@Suppress("unused")
+private val UnusedGradient = Brush.linearGradient(listOf(LiquidColors.Blue, LiquidColors.Indigo))

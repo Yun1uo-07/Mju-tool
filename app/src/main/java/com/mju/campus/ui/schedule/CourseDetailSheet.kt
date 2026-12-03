@@ -62,15 +62,18 @@ private fun noteTypeLabel(t: NoteType): String = when (t) {
 fun CourseDetailSheet(
     course: Course,
     notes: List<Note>,
+    periodTimes: List<Pair<String, String>> = Semester.periodTimes,
+    isLessonAdjusted: Boolean = false,
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
     onAddNote: () -> Unit,
+    onAdjustLesson: (() -> Unit)? = null,
     onToggleNoteDone: (Note) -> Unit,
     onNavigateToRoom: ((String) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val startClock = Semester.periodTimes.getOrNull(course.startPeriod - 1)?.first.orEmpty()
-    val endClock = Semester.periodTimes.getOrNull(course.endPeriod - 1)?.second.orEmpty()
+    val startClock = periodTimes.getOrNull(course.startPeriod - 1)?.first.orEmpty()
+    val endClock = periodTimes.getOrNull(course.endPeriod - 1)?.second.orEmpty()
     val periodText = if (course.startPeriod == course.endPeriod) {
         "第 ${course.startPeriod} 节"
     } else {
@@ -128,13 +131,20 @@ fun CourseDetailSheet(
 
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 GlassButton(
                     text = "编辑课程",
                     onClick = onEdit,
                     modifier = Modifier.weight(1f)
                 )
+                if (onAdjustLesson != null) {
+                    GlassButton(
+                        text = if (isLessonAdjusted) "已调课" else "停/调课",
+                        onClick = onAdjustLesson,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 GlassButton(
                     text = "加笔记",
                     onClick = onAddNote,

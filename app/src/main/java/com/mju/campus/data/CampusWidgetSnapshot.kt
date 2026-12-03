@@ -1,5 +1,7 @@
 package com.mju.campus.data
 
+import java.time.Instant
+import java.time.ZoneId
 import java.util.Calendar
 
 enum class WidgetCourseStatus { ONGOING, UPCOMING, FINISHED }
@@ -62,7 +64,9 @@ data class CampusWidgetSnapshot(
             courses: List<Course>,
             settings: AppSettings,
             termLabel: String = "本学期",
-            now: Calendar = Calendar.getInstance()
+            now: Calendar = Calendar.getInstance(),
+            periodTimes: List<Pair<String, String>> = Semester.periodTimes,
+            adjustments: ScheduleAdjustments = ScheduleAdjustments()
         ): CampusWidgetSnapshot {
             val nowMs = now.timeInMillis
             val week = Weeks.currentWeek(settings.weekStartMillis, settings.totalWeeks, nowMs)
@@ -72,6 +76,8 @@ data class CampusWidgetSnapshot(
                 courses
             }
 
+            val zone = now.timeZone?.toZoneId() ?: ZoneId.systemDefault()
+            val todayDate = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
             val dow = now.get(Calendar.DAY_OF_WEEK)
             val todayIdx = if (dow == Calendar.SUNDAY) 7 else dow - 1
             val month = now.get(Calendar.MONTH) + 1
@@ -80,21 +86,49 @@ data class CampusWidgetSnapshot(
             val dateLabel = "${month}月${dom}日 $todayName"
             val shortDateLabel = "$month/$dom $todayName"
 
+            fun dayCourses(offsetFromToday: Int, dayOfWeek: Int): List<Course> {
+                return if (settings.weekStartMillis > 0L && !adjustments.isEmpty) {
+                    ScheduleOccurrences.coursesOnDate(
+                        courses = courses,
+                        weekStartMillis = settings.weekStartMillis,
+                        totalWeeks = settings.totalWeeks,
+                        targetDate = todayDate.plusDays(offsetFromToday.toLong()),
+                        adjustments = adjustments,
+                        filterByWeek = settings.filterByWeek,
+                        zone = zone
+                    )
+                } else {
+                    active.filter { it.dayOfWeek == dayOfWeek }
+                        .sortedWith(compareBy<Course> { it.startPeriod }.thenBy { it.endPeriod })
+                }
+            }
+
             val nowMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
-            val todayItems = active
-                .filter { it.dayOfWeek == todayIdx }
-                .sortedWith(compareBy<Course> { it.startPeriod }.thenBy { it.endPeriod })
-                .map { c -> toTodayItem(c, nowMinutes, forceUpcoming = false) }
+            val todayItems = dayCourses(0, todayIdx)
+                .map { c -> toTodayItem(c, nowMinutes, forceUpcoming = false, periodTimes = periodTimes) }
 
             val tomorrowIdx = (todayIdx % 7) + 1
-            val tomorrowFirst = active
-                .filter { it.dayOfWeek == tomorrowIdx }
-                .sortedWith(compareBy<Course> { it.startPeriod }.thenBy { it.endPeriod })
+            val tomorrowFirst = dayCourses(1, tomorrowIdx)
                 .firstOrNull()
-                ?.let { toTodayItem(it, nowMinutes, forceUpcoming = true) }
+                ?.let { toTodayItem(it, nowMinutes, forceUpcoming = true, periodTimes = periodTimes) }
 
+            val maxPeriods = periodTimes.size.coerceIn(12, 16)
+            val weekMonday = todayDate.minusDays((todayIdx - 1).toLong())
             val columns = (1..5).map { d ->
-                val blocks = ScheduleBlocks.ofDay(active, d, 12)
+                val dayList = if (settings.weekStartMillis > 0L && !adjustments.isEmpty) {
+                    ScheduleOccurrences.coursesOnDate(
+                        courses = courses,
+                        weekStartMillis = settings.weekStartMillis,
+                        totalWeeks = settings.totalWeeks,
+                        targetDate = weekMonday.plusDays((d - 1).toLong()),
+                        adjustments = adjustments,
+                        filterByWeek = settings.filterByWeek,
+                        zone = zone
+                    )
+                } else {
+                    active
+                }
+                val blocks = ScheduleBlocks.ofDay(dayList, d, maxPeriods)
                 val items = blocks.map { b ->
                     val first = b.courses.first()
                     val name = if (b.isConflict) "${first.name}等${b.courses.size}门" else first.name
@@ -117,15 +151,24 @@ data class CampusWidgetSnapshot(
                 )
             }
 
-            val weekendCount = ScheduleBlocks.ofDay(active, 6, 12).size +
-                ScheduleBlocks.ofDay(active, 7, 12).size
+            val weekendCount = ScheduleBlocks.ofDay(
+                if (settings.weekStartMillis > 0L && !adjustments.isEmpty) dayCourses(6 - todayIdx, 6) else active,
+                6,
+                maxPeriods
+            ).size + ScheduleBlocks.ofDay(
+                if (settings.weekStartMillis > 0L && !adjustments.isEmpty) dayCourses(7 - todayIdx, 7) else active,
+                7,
+                maxPeriods
+            ).size
             val weekTotal = columns.sumOf { it.totalBlockCount } + weekendCount
 
             val next = NextClassCalculator.compute(
                 courses = courses,
                 weekStartMillis = settings.weekStartMillis,
                 totalWeeks = settings.totalWeeks,
-                now = now
+                now = now,
+                periodTimes = periodTimes,
+                adjustments = adjustments
             )
 
             return CampusWidgetSnapshot(
@@ -145,9 +188,14 @@ data class CampusWidgetSnapshot(
             )
         }
 
-        private fun toTodayItem(c: Course, nowMinutes: Int, forceUpcoming: Boolean): WidgetTodayItem {
-            val s = Semester.startTime(c.startPeriod)
-            val e = Semester.endTime(c.endPeriod)
+        private fun toTodayItem(
+            c: Course,
+            nowMinutes: Int,
+            forceUpcoming: Boolean,
+            periodTimes: List<Pair<String, String>> = Semester.periodTimes
+        ): WidgetTodayItem {
+            val s = periodTimes.getOrNull(c.startPeriod - 1)?.first.orEmpty()
+            val e = periodTimes.getOrNull(c.endPeriod - 1)?.second.orEmpty()
             val sMin = parseMinutes(s)
             val eMin = parseMinutes(e)
             val status = when {

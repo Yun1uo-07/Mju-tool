@@ -18,6 +18,8 @@ import com.mju.campus.R
 import com.mju.campus.data.AppRepository
 import com.mju.campus.data.AppSettings
 import com.mju.campus.data.Course
+import com.mju.campus.data.ScheduleAdjustments
+import com.mju.campus.data.ScheduleOccurrences
 import com.mju.campus.data.Semester
 import com.mju.campus.data.Weeks
 import kotlinx.coroutines.CoroutineScope
@@ -57,7 +59,8 @@ object ClassReminderPlanner {
         settings: AppSettings,
         nowMillis: Long = System.currentTimeMillis(),
         periodTimes: List<Pair<String, String>> = Semester.periodTimes,
-        zone: ZoneId = ZoneId.systemDefault()
+        zone: ZoneId = ZoneId.systemDefault(),
+        adjustments: ScheduleAdjustments = ScheduleAdjustments()
     ): List<PlannedClassReminder> {
         if (courses.isEmpty()) return emptyList()
         if (!settings.remindBeforeClass && !settings.remindAtClassStart && !settings.remindEarlyMorning) {
@@ -72,7 +75,7 @@ object ClassReminderPlanner {
 
             // 当天课程的「15 分钟前」和「准点」提醒
             if (settings.remindBeforeClass || settings.remindAtClassStart) {
-                for (course in coursesOnDay(courses, settings, day, zone)) {
+                for (course in coursesOnDay(courses, settings, day, zone, adjustments)) {
                     val startText = periodTimes.getOrNull(course.startPeriod - 1)?.first.orEmpty()
                     val startTime = parseTime(startText) ?: continue
                     val classStartDt = LocalDateTime.of(day, startTime)
@@ -93,7 +96,7 @@ object ClassReminderPlanner {
 
             // 前一天 22:00 提醒明天早八（startPeriod <= 2）
             if (settings.remindEarlyMorning) {
-                val earlyCourse = coursesOnDay(courses, settings, day.plusDays(1), zone)
+                val earlyCourse = coursesOnDay(courses, settings, day.plusDays(1), zone, adjustments)
                     .filter { it.startPeriod <= 2 }
                     .minByOrNull { it.startPeriod }
                 if (earlyCourse != null) {
@@ -118,8 +121,20 @@ object ClassReminderPlanner {
         courses: List<Course>,
         settings: AppSettings,
         day: LocalDate,
-        zone: ZoneId
+        zone: ZoneId,
+        adjustments: ScheduleAdjustments = ScheduleAdjustments()
     ): List<Course> {
+        if (settings.weekStartMillis > 0L && !adjustments.isEmpty) {
+            return ScheduleOccurrences.coursesOnDate(
+                courses = courses,
+                weekStartMillis = settings.weekStartMillis,
+                totalWeeks = settings.totalWeeks,
+                targetDate = day,
+                adjustments = adjustments,
+                filterByWeek = true,
+                zone = zone
+            )
+        }
         val dayMillis = day.atStartOfDay(zone).plusHours(12).toInstant().toEpochMilli()
         val week = if (settings.weekStartMillis > 0L) {
             val w = Weeks.currentWeek(settings.weekStartMillis, settings.totalWeeks, dayMillis)
@@ -183,6 +198,8 @@ object ClassReminders {
         val repo = AppRepository.get(context)
         val settings = repo.settings.first()
         val courses = repo.courses.first()
+        val periodTimes = repo.scheduleTiming.first().toPairs()
+        val adjustments = repo.scheduleAdjustments.first()
         val am = context.getSystemService(AlarmManager::class.java) ?: return
 
         val existing = PendingIntent.getBroadcast(
@@ -194,12 +211,23 @@ object ClassReminders {
 
         val now = System.currentTimeMillis()
         if (scheduledMillis != null && abs(now - scheduledMillis) <= 2 * 3600_000L) {
-            val due = ClassReminderPlanner.nextReminders(courses, settings, scheduledMillis - 1L)
-                .filter { it.triggerAtMillis == scheduledMillis }
+            val due = ClassReminderPlanner.nextReminders(
+                courses = courses,
+                settings = settings,
+                nowMillis = scheduledMillis - 1L,
+                periodTimes = periodTimes,
+                adjustments = adjustments
+            ).filter { it.triggerAtMillis == scheduledMillis }
             due.forEachIndexed { idx, item -> notify(context, item, idx) }
         }
 
-        val next = ClassReminderPlanner.nextReminders(courses, settings, now)
+        val next = ClassReminderPlanner.nextReminders(
+            courses = courses,
+            settings = settings,
+            nowMillis = now,
+            periodTimes = periodTimes,
+            adjustments = adjustments
+        )
         val target = next.firstOrNull()?.triggerAtMillis
         if (target == null) {
             existing?.let {

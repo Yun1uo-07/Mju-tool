@@ -1,20 +1,9 @@
-﻿package com.mju.campus.ui.chaoxing
+package com.mju.campus.ui.chaoxing
 
-import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.graphics.Bitmap
-import android.net.http.SslError
 import android.os.Bundle
-import android.view.ViewGroup
-import android.webkit.CookieManager
-import android.webkit.SslErrorHandler
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -55,31 +44,27 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.mju.campus.data.SecureStore
-import kotlinx.coroutines.launch
-import com.mju.campus.data.net.MjuLinks
 import com.mju.campus.ui.common.NoticeDetailContent
 import com.mju.campus.ui.theme.GlassChip
 import com.mju.campus.ui.theme.GlassIconButton
 import com.mju.campus.ui.theme.LiquidBackground
 import com.mju.campus.ui.theme.LiquidColors
 import com.mju.campus.ui.theme.MjuCampusTheme
-
-private const val UA =
-    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
-        "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+import kotlinx.coroutines.launch
 
 /**
  * 学习通通知详情。
  *
  * 两种视图：
  *  - **原生视图（默认）**：用玻璃卡片重排标题 / 正文 / 元信息，和 App 其它页面一致；
- *  - **网页视图**：需要交作业、看附件、做测验时切到内嵌浏览器，已注入登录 Cookie。
+ *  - **网页视图**：需要交作业、看附件、做测验时切到内嵌浏览器。
+ *
+ * 网页视图直接用 [CxWebView]：文件上传、定位、相机都在里面补齐了，
+ * 以前这里只有 `onProgressChanged`，作业传附件会点了没反应。
  */
 class ChaoxingDetailActivity : ComponentActivity() {
 
-    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -107,7 +92,6 @@ class ChaoxingDetailActivity : ComponentActivity() {
                     }
 
                     Column(Modifier.fillMaxSize()) {
-                        // 顶部
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -208,7 +192,6 @@ class ChaoxingDetailActivity : ComponentActivity() {
         }
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
     @Composable
     private fun WebViewPane(url: String, cookie: String, modifier: Modifier = Modifier) {
         var progress by remember { mutableStateOf(0f) }
@@ -232,81 +215,12 @@ class ChaoxingDetailActivity : ComponentActivity() {
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = 8.dp)
                     .clip(RoundedCornerShape(20.dp))
-                    .background(Color.White)
             ) {
-                AndroidView(
+                CxWebView(
+                    url = url,
+                    cookie = cookie,
                     modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        WebView(ctx).apply {
-                            layoutParams = ViewGroup.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT
-                            )
-                            MjuLinks.applyHardenedSettings(settings, UA)
-                            val cm = CookieManager.getInstance()
-                            cm.setAcceptCookie(true)
-                            cm.setAcceptThirdPartyCookies(this, true)
-                            if (cookie.isNotBlank()) {
-                                for (host in listOf(
-                                    "https://i.chaoxing.com",
-                                    "https://notice.chaoxing.com",
-                                    "https://mooc1.chaoxing.com",
-                                    "https://mooc1-1.chaoxing.com",
-                                    "https://mobilelearn.chaoxing.com",
-                                    "https://passport2.chaoxing.com"
-                                )) {
-                                    for (part in cookie.split(";")) {
-                                        val s = part.trim()
-                                        if (s.isNotEmpty()) cm.setCookie(host, s)
-                                    }
-                                }
-                                cm.flush()
-                            }
-                            webViewClient = object : WebViewClient() {
-                                override fun onPageFinished(v: WebView, u: String?) {
-                                    super.onPageFinished(v, u)
-                                    CookieManager.getInstance().flush()
-                                }
-
-                                override fun shouldOverrideUrlLoading(
-                                    v: WebView,
-                                    request: WebResourceRequest
-                                ): Boolean = !MjuLinks.allowed(request.url.toString())
-
-                                override fun shouldInterceptRequest(
-                                    view: WebView?,
-                                    request: WebResourceRequest?
-                                ): WebResourceResponse? {
-                                    val u = request?.url?.toString().orEmpty()
-                                    if (u.isNotBlank() && !MjuLinks.allowed(u)) return MjuLinks.forbiddenResponse()
-                                    return super.shouldInterceptRequest(view, request)
-                                }
-
-                                override fun onReceivedSslError(
-                                    view: WebView?,
-                                    handler: SslErrorHandler?,
-                                    error: SslError?
-                                ) {
-                                    handler?.cancel()
-                                }
-                            }
-                            webChromeClient = object : WebChromeClient() {
-                                override fun onProgressChanged(view: WebView, newProgress: Int) {
-                                    progress = newProgress / 100f
-                                }
-                            }
-                            if (url.isBlank()) {
-                                loadDataWithBaseURL(
-                                    null,
-                                    "<html><body style='font-family:sans-serif;padding:24px;color:#666'>" +
-                                        "这条通知没有可打开的链接。</body></html>",
-                                    "text/html", "UTF-8", null
-                                )
-                            } else {
-                                loadUrl(url)
-                            }
-                        }
-                    }
+                    onProgress = { progress = it / 100f }
                 )
             }
         }

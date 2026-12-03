@@ -44,11 +44,16 @@ object MjuLinks {
         val isMjuDomain = host == "mju.edu.cn" || host.endsWith(".mju.edu.cn")
         val isChaoxing = host in explicitChaoxingHosts ||
             host == "chaoxing.com" || host.endsWith(".chaoxing.com")
+        // 学习通的题图 / 云盘附件不走 chaoxing.com 主域：
+        // 图片在 *.ananas.chaoxing.com，附件上传在 p.cldisk.com / pan-yz.cldisk.com。
+        // 不放行这两个域，作业页会「图片裂、附件传不上去」，看起来像页面坏了。
+        val isChaoxingAsset = host == "cldisk.com" || host.endsWith(".cldisk.com") ||
+            host == "ananas.chaoxing.com" || host.endsWith(".ananas.chaoxing.com")
 
         return when (scheme) {
             "http" -> isMjuJwgl && (authority == host || authority == "$host:80")
             "https" -> (authority == host || authority == "$host:443") &&
-                (isMjuDomain || isChaoxing)
+                (isMjuDomain || isChaoxing || isChaoxingAsset)
             else -> false
         }
     }

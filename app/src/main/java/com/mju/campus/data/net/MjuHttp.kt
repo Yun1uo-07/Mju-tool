@@ -27,8 +27,34 @@ object MjuHttp {
 
     /** 同一主机的两次请求最小间隔 */
     private const val MIN_INTERVAL_MS = 300L
+    private const val MAX_BODY_BYTES = 5L * 1024 * 1024
 
     private val lastCallAt = HashMap<String, Long>()
+
+    internal fun isAllowedJwglUrl(url: String): Boolean = MjuLinks.allowedJwglOnly(url)
+
+    private fun jwglSecurityInterceptor() = Interceptor { chain ->
+        val req = chain.request()
+        val urlStr = req.url.toString()
+        if (!isAllowedJwglUrl(urlStr)) {
+            throw java.io.IOException("拦截非教务/校内域名请求: ${req.url.host}")
+        }
+        val resp = chain.proceed(req)
+        val location = resp.header("Location")
+        if (!location.isNullOrBlank()) {
+            val resolved = req.url.resolve(location)?.toString().orEmpty()
+            if (resolved.isNotBlank() && !isAllowedJwglUrl(resolved)) {
+                resp.close()
+                throw java.io.IOException("拦截教务请求跳出校内域名: $resolved")
+            }
+        }
+        val len = resp.body?.contentLength() ?: -1L
+        if (len > MAX_BODY_BYTES) {
+            resp.close()
+            throw java.io.IOException("响应体积超过 5MB 上限")
+        }
+        resp
+    }
 
     /**
      * 每主机节流。
@@ -81,7 +107,10 @@ object MjuHttp {
      * 教务的会话是 Cookie 驱动的，调用方传入独立的 CookieJar，共享底层连接池与节流。
      */
     fun jwgl(cookieJar: okhttp3.CookieJar): OkHttpClient =
-        sharedBase.newBuilder().cookieJar(cookieJar).build()
+        sharedBase.newBuilder()
+            .cookieJar(cookieJar)
+            .addNetworkInterceptor(jwglSecurityInterceptor())
+            .build()
 
     /** 学习通专用（全 https） */
     val chaoxing: OkHttpClient by lazy { sharedBase.newBuilder().build() }

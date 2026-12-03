@@ -45,11 +45,14 @@ import com.mju.campus.ui.chaoxing.ChaoxingScreen
 import com.mju.campus.ui.classroom.ClassroomScreen
 import com.mju.campus.ui.comprehensive.ComprehensiveScreen
 import com.mju.campus.ui.electricity.ElectricityScreen
+import com.mju.campus.ui.exams.ExamsScreen
 import com.mju.campus.ui.grades.GradesScreen
 import com.mju.campus.ui.jiaowu.JiaowuScreen
 import com.mju.campus.ui.notes.NotesScreen
 import com.mju.campus.ui.profile.ProfileScreen
 import com.mju.campus.ui.schedule.ScheduleScreen
+import com.mju.campus.ui.services.CourseSelectionScreen
+import com.mju.campus.ui.services.JwglServicesScreen
 import com.mju.campus.ui.map.MapScreen
 import com.mju.campus.ui.map.NavLiveState
 import com.mju.campus.ui.map.NavNotificationHelper
@@ -199,6 +202,8 @@ fun AppRoot(
                             vm,
                             onOpenJiaowu = { navController.navigate("jiaowu") },
                             onOpenGrades = { navController.navigate("grades") },
+                            onOpenExams = { navController.navigate("exams") },
+                            onOpenServices = { navController.navigate("services") },
                             onOpenComprehensive = { navController.navigate("comprehensive") },
                             onOpenClassroom = { navController.navigate("classroom") },
                             onOpenElectricity = { navController.navigate("electricity") }
@@ -206,6 +211,21 @@ fun AppRoot(
                     }
                     composable("jiaowu") { JiaowuScreen(vm, onBack = { navController.popBackStack() }) }
                     composable("grades") { GradesScreen(vm, onBack = { navController.popBackStack() }) }
+                    composable("grades_progress") {
+                        GradesScreen(vm, onBack = { navController.popBackStack() }, initialTab = 1)
+                    }
+                    composable("exams") { ExamsScreen(vm, onBack = { navController.popBackStack() }) }
+                    composable("services") {
+                        JwglServicesScreen(
+                            onBack = { navController.popBackStack() },
+                            onOpenExams = { navController.navigate("exams") },
+                            onOpenProgress = { navController.navigate("grades_progress") },
+                            onOpenSelection = { navController.navigate("course_selection") }
+                        )
+                    }
+                    composable("course_selection") {
+                        CourseSelectionScreen(vm, onBack = { navController.popBackStack() })
+                    }
                     composable("comprehensive") { ComprehensiveScreen(vm, onBack = { navController.popBackStack() }) }
                     composable("classroom") { ClassroomScreen(vm, onBack = { navController.popBackStack() }) }
                     composable("electricity") { ElectricityScreen(vm, onBack = { navController.popBackStack() }) }

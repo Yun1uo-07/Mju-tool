@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- 拍照签到 / 扫一扫：WebView 的 getUserMedia 需要 CAMERA 才能 grant -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -62,6 +65,11 @@
 
         <activity
             android:name=".ui.chaoxing.SignWebActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MjuCampus" />
+
+        <activity
+            android:name=".ui.services.JwglWebActivity"
             android:exported="false"
             android:theme="@style/Theme.MjuCampus" />
 
@@ -177,6 +185,16 @@
                 <action android:name="com.mju.campus.electricity.CHECK" />
             </intent-filter>
         </receiver>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
     </application>
 </manifest>

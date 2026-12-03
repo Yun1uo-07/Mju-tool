@@ -1355,7 +1355,7 @@ function doRoute() {
 const SCHED_PERIOD_TIMES = [
   '08:30', '09:25', '10:30', '11:25',
   '14:00', '14:55', '15:50', '16:45',
-  '18:30', '19:25', '', '',
+  '18:30', '19:25', '', '', '', '',
 ];
 const SCHED_COLORS = [
   ['#4A6FE3', 'rgba(74,111,227,0.80)'],
@@ -1368,47 +1368,87 @@ const SCHED_COLORS = [
 const SCHED_CONFLICT_COLOR = ['#D9534F', 'rgba(217,83,79,0.82)'];
 const SCHED_SLOT_PX = 46;
 
+/**
+ * 周次解析 —— 与 Kotlin 侧 `Weeks.parse` 同一口径。
+ *
+ * 旧实现把整串里的「单/双」当全局标记：
+ *   `9-11周(单),12-14周` → 12-14 也被滤成奇数周，偶数周整段课消失。
+ * 现在按逗号分段，单双只作用于本段；顺带认全角顿号、`~`、`—`、`至`。
+ */
 function parseCourseWeeks(spec) {
   const s = (spec || '').toString().trim()
-    .replace(/周/g, '').replace(/第/g, '')
-    .replace(/，/g, ',').replace(/、/g, ',').replace(/\s+/g, '');
+    .replace(/[周第\s]/g, '')
+    .replace(/[，、;；]/g, ',')
+    .replace(/[~～—–－−‐‑至]/g, '-')
+    .replace(/（/g, '(').replace(/）/g, ')');
   if (!s) return new Set();
-  const oddOnly = s.includes('单');
-  const evenOnly = s.includes('双');
-  const cleaned = s.replace(/[单双()]/g, '');
   const out = new Set();
-  for (const part of cleaned.split(',')) {
-    if (!part) continue;
-    const range = part.split('-');
+  for (const rawPart of s.split(',')) {
+    if (!rawPart) continue;
+    const oddOnly = rawPart.includes('单');
+    const evenOnly = rawPart.includes('双');
+    const cleaned = rawPart.replace(/[单双()]/g, '');
+    const partWeeks = new Set();
+    const range = cleaned.split('-');
+    for (const piece of range) {
+      const n = parseInt(piece, 10);
+      if (!isNaN(n)) partWeeks.add(n);
+    }
     if (range.length === 2) {
       const a = parseInt(range[0], 10);
       const b = parseInt(range[1], 10);
       if (!isNaN(a) && !isNaN(b) && a <= b) {
-        for (let w = a; w <= b; w++) out.add(w);
-      } else if (!isNaN(a)) out.add(a);
-    } else if (range.length === 1) {
-      const a = parseInt(range[0], 10);
-      if (!isNaN(a)) out.add(a);
+        for (let w = a; w <= b; w++) partWeeks.add(w);
+      }
+    }
+    for (const w of partWeeks) {
+      if (w < 1 || w > 40) continue;
+      if (oddOnly && !evenOnly && w % 2 !== 1) continue;
+      if (evenOnly && !oddOnly && w % 2 !== 0) continue;
+      out.add(w);
     }
   }
-  const res = new Set();
-  for (const w of out) {
-    if (w < 1 || w > 40) continue;
-    if (oddOnly && !evenOnly && w % 2 !== 1) continue;
-    if (evenOnly && !oddOnly && w % 2 !== 0) continue;
-    res.add(w);
+  return out;
+}
+
+/**
+ * 课程周次：优先用 App 下发的 `activeWeeks`（Kotlin `Weeks.parse` 的唯一结果）。
+ * 两套解析器各写一遍必然漂移，所以只要带了数组就完全信任它，
+ * 文本解析只作为老数据 / 网页直开时的兜底。
+ */
+function courseWeeksOf(c) {
+  if (Array.isArray(c.activeWeeks)) {
+    return new Set(c.activeWeeks.map((w) => Number(w)).filter((w) => w > 0));
   }
-  return res;
+  return parseCourseWeeks(c.weeks || c.weekText || '');
 }
 
 function isCourseActiveInWeek(c, week) {
   if (!week || week <= 0) return true;
-  const set = parseCourseWeeks(c.weeks || c.weekText || '');
+  const set = courseWeeksOf(c);
   return set.size === 0 || set.has(week);
 }
 
+/** 星期归一：0 与 7 都算周日，字符串转数字，越界返回 0（丢弃）。 */
+function normalizeDay(v) {
+  const n = Number(v);
+  if (!isFinite(n)) return 0;
+  if (n === 0) return 7;
+  return n >= 1 && n <= 7 ? Math.round(n) : 0;
+}
+
+/** 网格节次上限：跟着数据走，13/14 节的课不再被硬性截断。 */
+function maxSectionOf(courses) {
+  let m = 12;
+  for (const c of courses) {
+    const e = Math.max(Number(c.endSection) || 0, Number(c.startSection) || 0);
+    if (e > m) m = e;
+  }
+  return Math.min(14, Math.max(12, Math.round(m)));
+}
+
 function buildScheduleDayBlocks(courses, day, maxPeriod = 12) {
-  const ordered = courses.filter((c) => Number(c.day) === day);
+  const ordered = courses.filter((c) => normalizeDay(c.day) === day);
   if (!ordered.length) return [];
   const out = [];
   for (let p = 1; p <= maxPeriod; p++) {
@@ -1503,7 +1543,7 @@ function renderScheduleGrid(allCourses, curWeek) {
   }
 
   const days = ['一', '二', '三', '四', '五', '六', '日'];
-  const maxSec = 12;
+  const maxSec = maxSectionOf(shown.length ? shown : allCourses);
   const colHeight = maxSec * SCHED_SLOT_PX;
   const courseRegistry = [];
 
@@ -1958,7 +1998,7 @@ window.MJU = {
     const btn = document.querySelector(`.dockbtn[data-tab="${tab}"]`);
     if (btn) btn.click();
   },
-  /** 由 App 注入课表：{ term, currentWeek, totalWeeks, courses:[{name,room,day,startSection,endSection,weeks,...}] } */
+  /** 由 App 注入课表：{ term, currentWeek, totalWeeks, courses:[{name,room,day,startSection,endSection,weeks,activeWeeks,...}] } */
   importSchedule: (data) => {
     try {
       const parsed = typeof data === 'string' ? JSON.parse(data) : data;
@@ -1967,7 +2007,9 @@ window.MJU = {
       S.sched = parsed;
       const curW = Number(parsed.currentWeek) || 0;
       const totW = Math.max(1, Number(parsed.totalWeeks) || 20);
-      if (S.schedWeek === null || (S.schedWeek === 0 && curW > 0 && curW <= totW)) {
+      // 只在「没选过 / 选中的周超出本学期范围」时回落到本周，避免每次同步把用户选的周踢掉
+      const prev = S.schedWeek;
+      if (prev === null || prev === undefined || prev > totW) {
         S.schedWeek = curW > 0 && curW <= totW ? curW : 0;
       }
       initSchedule();
@@ -1975,7 +2017,7 @@ window.MJU = {
     } catch (e) { return false; }
   },
   /** 今天/某天的课 */
-  coursesOn: (day) => ((S.sched && S.sched.courses) || []).filter((c) => c.day === day),
+  coursesOn: (day) => ((S.sched && S.sched.courses) || []).filter((c) => normalizeDay(c.day) === day),
   theme: (t) => setTheme(t),
   set3D: (on) => { $('#opt3d').checked = on; set3D(on); },
   flyTo: (lng, lat, z) => flyTo([lng, lat], z || 18),

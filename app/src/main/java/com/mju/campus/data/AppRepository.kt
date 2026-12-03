@@ -57,9 +57,22 @@ class AppRepository private constructor(private val context: Context) {
         val JW_LASTSYNC = longPreferencesKey("jw_lastsync")
         val CX_NOTICES = stringPreferencesKey("cx_notices_json")
         val CX_SIGN_TASKS = stringPreferencesKey("cx_sign_tasks_json")
+        val CX_COURSES = stringPreferencesKey("cx_courses_json")
+        val CX_WORKS = stringPreferencesKey("cx_works_json")
+        val CX_EXAMS = stringPreferencesKey("cx_exams_json")
+        val CX_QUESTIONS = stringPreferencesKey("cx_questions_json")
+        val CX_STUDY_LAST_SYNC = longPreferencesKey("cx_study_last_sync")
         val GRADES = stringPreferencesKey("grades_json")
         val GRADES_LAST_SYNC = longPreferencesKey("grades_last_sync")
         val GRADE_STUDENT_ID = stringPreferencesKey("grade_student_id")
+        val EXAMS = stringPreferencesKey("exams_json")
+        val EXAMS_LAST_SYNC = longPreferencesKey("exams_last_sync")
+        val STUDENT_PROFILE = stringPreferencesKey("student_profile_json")
+        val GRADE_DETAILS = stringPreferencesKey("grade_details_json")
+        val ACADEMIC_PROGRESS = stringPreferencesKey("academic_progress_json")
+        val PERIOD_TIMES_JSON = stringPreferencesKey("period_times_json")
+        val SCHEDULE_PRESETS_JSON = stringPreferencesKey("schedule_presets_json")
+        val SCHEDULE_TIMING_UNDO_JSON = stringPreferencesKey("schedule_timing_undo_json")
         val COMPREHENSIVE = stringPreferencesKey("comprehensive_json")
         val REMEMBER_JW_PWD = booleanPreferencesKey("remember_jw_pwd")
         val AUTO_CHECK_SCHEDULE = booleanPreferencesKey("auto_check_schedule")
@@ -134,7 +147,8 @@ class AppRepository private constructor(private val context: Context) {
             autoCheckSchedule = p[Keys.AUTO_CHECK_SCHEDULE] ?: false,
             remindBeforeClass = p[Keys.REMIND_BEFORE_CLASS] ?: false,
             remindAtClassStart = p[Keys.REMIND_AT_CLASS_START] ?: false,
-            remindEarlyMorning = p[Keys.REMIND_EARLY_MORNING] ?: false
+            remindEarlyMorning = p[Keys.REMIND_EARLY_MORNING] ?: false,
+            periodTimesJson = p[Keys.PERIOD_TIMES_JSON] ?: ""
         )
     }
 
@@ -191,6 +205,36 @@ class AppRepository private constructor(private val context: Context) {
         } ?: emptyList()
     }
 
+    /** 学习通课程（作业/错题的维度）。 */
+    val cxCourses: Flow<List<CxCourse>> = context.dataStore.data.map { p ->
+        p[Keys.CX_COURSES]?.let {
+            runCatching { json.decodeFromString<List<CxCourse>>(it) }.getOrDefault(emptyList())
+        } ?: emptyList()
+    }
+
+    /** 学习通作业（跨课程聚合）。 */
+    val cxWorks: Flow<List<CxWork>> = context.dataStore.data.map { p ->
+        p[Keys.CX_WORKS]?.let {
+            runCatching { json.decodeFromString<List<CxWork>>(it) }.getOrDefault(emptyList())
+        } ?: emptyList()
+    }
+
+    /** 学习通考试。 */
+    val cxExams: Flow<List<CxExam>> = context.dataStore.data.map { p ->
+        p[Keys.CX_EXAMS]?.let {
+            runCatching { json.decodeFromString<List<CxExam>>(it) }.getOrDefault(emptyList())
+        } ?: emptyList()
+    }
+
+    /** 错题 / 答卷复盘（带本地「已掌握」标记）。 */
+    val cxQuestions: Flow<List<CxQuestion>> = context.dataStore.data.map { p ->
+        p[Keys.CX_QUESTIONS]?.let {
+            runCatching { json.decodeFromString<List<CxQuestion>>(it) }.getOrDefault(emptyList())
+        } ?: emptyList()
+    }
+
+    val cxStudyLastSync: Flow<Long> = context.dataStore.data.map { p -> p[Keys.CX_STUDY_LAST_SYNC] ?: 0L }
+
     val grades: Flow<List<Grade>> = context.dataStore.data.map { p ->
         p[Keys.GRADES]?.let { runCatching { json.decodeFromString<List<Grade>>(it) }.getOrDefault(emptyList()) }
             ?: emptyList()
@@ -199,6 +243,55 @@ class AppRepository private constructor(private val context: Context) {
     val gradesLastSync: Flow<Long> = context.dataStore.data.map { p -> p[Keys.GRADES_LAST_SYNC] ?: 0L }
 
     val gradeStudentId: Flow<String> = context.dataStore.data.map { p -> p[Keys.GRADE_STUDENT_ID] ?: "" }
+
+    val exams: Flow<List<Exam>> = context.dataStore.data.map { p ->
+        p[Keys.EXAMS]?.let { runCatching { json.decodeFromString<List<Exam>>(it) }.getOrDefault(emptyList()) }
+            ?: emptyList()
+    }
+
+    val examsLastSync: Flow<Long> = context.dataStore.data.map { p -> p[Keys.EXAMS_LAST_SYNC] ?: 0L }
+
+    val studentProfile: Flow<StudentProfile> = context.dataStore.data.map { p ->
+        p[Keys.STUDENT_PROFILE]?.let { runCatching { json.decodeFromString<StudentProfile>(it) }.getOrDefault(StudentProfile()) }
+            ?: StudentProfile()
+    }
+
+    val gradeDetails: Flow<List<GradeDetail>> = context.dataStore.data.map { p ->
+        p[Keys.GRADE_DETAILS]?.let { runCatching { json.decodeFromString<List<GradeDetail>>(it) }.getOrDefault(emptyList()) }
+            ?: emptyList()
+    }
+
+    val academicProgress: Flow<AcademicProgress?> = context.dataStore.data.map { p ->
+        p[Keys.ACADEMIC_PROGRESS]?.let { runCatching { json.decodeFromString<AcademicProgress>(it) }.getOrNull() }
+    }
+
+    val scheduleAdjustments: Flow<ScheduleAdjustments> = combine(context.dataStore.data, cacheRevision) { p, _ ->
+        val term = resolveSelectedTerm(p)
+        scheduleCache.load(term)?.adjustments ?: ScheduleAdjustments()
+    }
+
+    val scheduleTiming: Flow<ScheduleTiming> = combine(context.dataStore.data, cacheRevision) { p, _ ->
+        val term = resolveSelectedTerm(p)
+        val termJson = scheduleCache.load(term)?.periodTimesJson.orEmpty()
+        val fallback = p[Keys.PERIOD_TIMES_JSON].orEmpty()
+        ScheduleTiming.decodeOrDefault(termJson.ifBlank { fallback })
+    }
+
+    val schedulePresets: Flow<List<ScheduleTimePreset>> = context.dataStore.data.map { p ->
+        val raw = p[Keys.SCHEDULE_PRESETS_JSON].orEmpty()
+        if (raw.isBlank()) emptyList()
+        else runCatching { json.decodeFromString<List<ScheduleTimePreset>>(raw) }.getOrDefault(emptyList())
+    }
+
+    val canUndoTiming: Flow<Boolean> = combine(context.dataStore.data, cacheRevision) { p, _ ->
+        val term = resolveSelectedTerm(p)
+        val raw = p[Keys.SCHEDULE_TIMING_UNDO_JSON].orEmpty()
+        if (raw.isBlank()) false
+        else runCatching {
+            val map = json.decodeFromString<Map<String, String>>(raw)
+            map.containsKey(term.key)
+        }.getOrDefault(false)
+    }
 
     val comprehensive: Flow<ComprehensiveRecord> = context.dataStore.data.map { p ->
         p[Keys.COMPREHENSIVE]?.let {
@@ -232,7 +325,8 @@ class AppRepository private constructor(private val context: Context) {
             val list = (existing?.courses ?: decodeCourses(p)).filterNot { it.id == id }
             val updated = (existing ?: CachedSchedule(xnm = term.xnm, term = term.term)).copy(
                 courses = list,
-                firstWeekMonday = existing?.firstWeekMonday ?: p[Keys.WEEK_START]
+                firstWeekMonday = existing?.firstWeekMonday ?: p[Keys.WEEK_START],
+                adjustments = existing?.adjustments?.withoutCourse(id) ?: ScheduleAdjustments()
             )
             scheduleCache.save(updated)
             p[Keys.COURSES] = json.encodeToString<List<Course>>(list)
@@ -602,6 +696,47 @@ class AppRepository private constructor(private val context: Context) {
         }
     }
 
+    /** 课程 / 作业 / 考试 一次性写入（同一次同步的产物，分开写会有半截状态）。 */
+    suspend fun replaceCxStudy(
+        courses: List<CxCourse>,
+        works: List<CxWork>,
+        exams: List<CxExam>
+    ) {
+        context.dataStore.edit { p ->
+            p[Keys.CX_COURSES] = json.encodeToString<List<CxCourse>>(courses)
+            p[Keys.CX_WORKS] = json.encodeToString<List<CxWork>>(works)
+            p[Keys.CX_EXAMS] = json.encodeToString<List<CxExam>>(exams)
+            p[Keys.CX_STUDY_LAST_SYNC] = System.currentTimeMillis()
+        }
+    }
+
+    /**
+     * 错题合并写入：保留本地的「已掌握」标记。
+     * 服务端每次返回的都是全量错题，直接覆盖会把用户标记清空。
+     */
+    suspend fun replaceCxQuestions(list: List<CxQuestion>) {
+        context.dataStore.edit { p ->
+            val old = p[Keys.CX_QUESTIONS]?.let {
+                runCatching { json.decodeFromString<List<CxQuestion>>(it) }.getOrDefault(emptyList())
+            } ?: emptyList()
+            val mastered = old.filter { it.mastered }.map { it.id }.toSet()
+            val merged = list.map { if (it.id in mastered) it.copy(mastered = true) else it }
+            p[Keys.CX_QUESTIONS] = json.encodeToString<List<CxQuestion>>(merged)
+        }
+    }
+
+    /** 切换单题的「已掌握」。 */
+    suspend fun setQuestionMastered(id: String, mastered: Boolean) {
+        context.dataStore.edit { p ->
+            val list = p[Keys.CX_QUESTIONS]?.let {
+                runCatching { json.decodeFromString<List<CxQuestion>>(it) }.getOrDefault(emptyList())
+            } ?: emptyList()
+            p[Keys.CX_QUESTIONS] = json.encodeToString<List<CxQuestion>>(
+                list.map { if (it.id == id) it.copy(mastered = mastered) else it }
+            )
+        }
+    }
+
     suspend fun replaceGrades(list: List<Grade>) {
         context.dataStore.edit { p ->
             p[Keys.GRADES] = json.encodeToString<List<Grade>>(list)
@@ -611,6 +746,87 @@ class AppRepository private constructor(private val context: Context) {
 
     suspend fun saveGradeStudentId(id: String) {
         context.dataStore.edit { p -> p[Keys.GRADE_STUDENT_ID] = id }
+    }
+
+    suspend fun replaceExams(list: List<Exam>) {
+        context.dataStore.edit { p ->
+            p[Keys.EXAMS] = json.encodeToString<List<Exam>>(list)
+            p[Keys.EXAMS_LAST_SYNC] = System.currentTimeMillis()
+        }
+    }
+
+    suspend fun saveStudentProfile(profile: StudentProfile) {
+        context.dataStore.edit { p ->
+            p[Keys.STUDENT_PROFILE] = json.encodeToString(profile)
+        }
+    }
+
+    suspend fun replaceGradeDetails(list: List<GradeDetail>) {
+        context.dataStore.edit { p ->
+            p[Keys.GRADE_DETAILS] = json.encodeToString<List<GradeDetail>>(list)
+        }
+    }
+
+    suspend fun saveAcademicProgress(progress: AcademicProgress) {
+        context.dataStore.edit { p ->
+            p[Keys.ACADEMIC_PROGRESS] = json.encodeToString(progress)
+        }
+    }
+
+    suspend fun saveScheduleAdjustments(adjustments: ScheduleAdjustments) {
+        context.dataStore.edit { p ->
+            val term = resolveSelectedTerm(p)
+            val existing = scheduleCache.load(term) ?: CachedSchedule(xnm = term.xnm, term = term.term)
+            scheduleCache.save(existing.copy(adjustments = adjustments))
+        }
+        bumpCache()
+    }
+
+    suspend fun saveTermScheduleTiming(timing: ScheduleTiming, recordUndo: Boolean = true) {
+        val encoded = ScheduleTiming.encode(timing)
+        context.dataStore.edit { p ->
+            val term = resolveSelectedTerm(p)
+            val existing = scheduleCache.load(term) ?: CachedSchedule(xnm = term.xnm, term = term.term)
+            if (recordUndo) {
+                val prevEncoded = existing.periodTimesJson.ifBlank { p[Keys.PERIOD_TIMES_JSON].orEmpty() }
+                val undoMap = runCatching {
+                    val raw = p[Keys.SCHEDULE_TIMING_UNDO_JSON].orEmpty()
+                    if (raw.isBlank()) mutableMapOf()
+                    else json.decodeFromString<Map<String, String>>(raw).toMutableMap()
+                }.getOrDefault(mutableMapOf())
+                undoMap[term.key] = prevEncoded
+                p[Keys.SCHEDULE_TIMING_UNDO_JSON] = json.encodeToString<Map<String, String>>(undoMap)
+            }
+            scheduleCache.save(existing.copy(periodTimesJson = encoded))
+        }
+        bumpCache()
+    }
+
+    suspend fun undoTermScheduleTiming(): Boolean {
+        var restored = false
+        context.dataStore.edit { p ->
+            val term = resolveSelectedTerm(p)
+            val raw = p[Keys.SCHEDULE_TIMING_UNDO_JSON].orEmpty()
+            if (raw.isBlank()) return@edit
+            val undoMap = runCatching {
+                json.decodeFromString<Map<String, String>>(raw).toMutableMap()
+            }.getOrNull() ?: return@edit
+            val prevEncoded = undoMap.remove(term.key) ?: return@edit
+            val existing = scheduleCache.load(term) ?: CachedSchedule(xnm = term.xnm, term = term.term)
+            scheduleCache.save(existing.copy(periodTimesJson = prevEncoded))
+            p[Keys.SCHEDULE_TIMING_UNDO_JSON] = json.encodeToString<Map<String, String>>(undoMap)
+            restored = true
+        }
+        if (restored) bumpCache()
+        return restored
+    }
+
+    suspend fun saveSchedulePresets(presets: List<ScheduleTimePreset>) {
+        context.dataStore.edit { p ->
+            p[Keys.SCHEDULE_PRESETS_JSON] = json.encodeToString<List<ScheduleTimePreset>>(
+                presets.take(ScheduleTiming.MAX_PRESETS)
+            )
+        }
     }
 
     suspend fun saveComprehensive(record: ComprehensiveRecord) {
