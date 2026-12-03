@@ -147,8 +147,11 @@ class ChaoxingStudyClient {
             if (title.isBlank()) continue
             // 真实模板把答卷地址放在 <li data=".../work/task?..."> 里，不一定有 <a href>
             val dataAttr = CxHtml.attr(li, "data")
-            val href = CxHtml.links(body).firstOrNull { it.contains("/work/") }
-                ?: dataAttr.takeIf { it.contains("/work/") }
+            val candidates = (CxHtml.links(body) + dataAttr).filter { it.contains("/work/") }
+            // 优先带 answerId 的查看页，其次 work/view，最后才是 work/task
+            val href = candidates.firstOrNull { it.contains("answerId=") }
+                ?: candidates.firstOrNull { it.contains("/work/view") }
+                ?: candidates.firstOrNull()
             if (href == null && !body.contains("work")) continue
             val statusText = statusOf(body)
             val workId = CxHtml.query(href.orEmpty(), "workId")
@@ -229,9 +232,29 @@ class ChaoxingStudyClient {
             .add("clientexam", "-1")
             .add("sw", "")
             .build()
-        val html = runCatching { post(cookie, url, form, "https://i.chaoxing.com/") }.getOrNull()
-            ?: return emptyList()
-        return parseExamCenter(html)
+        val direct = runCatching { post(cookie, url, form, "https://i.chaoxing.com/") }.getOrNull()
+        if (!direct.isNullOrBlank()) {
+            val list = parseExamCenter(direct)
+            if (list.isNotEmpty()) return list
+        }
+        // 考试中心要经过 i.chaoxing.com → wfw/space/redirectUrl → OAuth → examcode，
+        // 直接 POST 常常只拿到登录壳；这里照浏览器路径再走一遍（OkHttp 自动跟随 302）
+        val base = runCatching {
+            get(cookie, "https://i.chaoxing.com/base?ws=1", referer = "https://i.chaoxing.com/")
+        }.getOrNull() ?: return emptyList()
+        val links = Regex("""https?://[^"'\s<>]*(?:examcode|redirectUrl)[^"'\s<>]*""")
+            .findAll(base)
+            .map { CxHtml.unescape(it.value) }
+            .distinct()
+            .toList()
+        for (link in links.take(4)) {
+            val html = runCatching {
+                get(cookie, link, referer = "https://i.chaoxing.com/")
+            }.getOrNull() ?: continue
+            val list = parseExamCenter(html)
+            if (list.isNotEmpty()) return list
+        }
+        return emptyList()
     }
 
     internal fun parseExamCenter(html: String): List<CxExam> {
@@ -489,6 +512,30 @@ class ChaoxingStudyClient {
         return out.distinctBy { it.id }
     }
 
+    /**
+     * 直接抓一份答卷页并解析（作业用列表里给的 `work/task` 地址，考试用 reVersion 地址）。
+     *
+     * 之前所有来源都硬拼 `reVersionPaperMarkContentNew`，作业页其实不是这个入口，
+     * 抓回来是空壳 → 解析出 0 题。
+     */
+    fun fetchPaperByUrl(
+        cookie: String,
+        url: String,
+        course: CxCourse,
+        sourceTitle: String = "",
+        sourceKind: String = "",
+        sourceTime: String = ""
+    ): List<CxQuestion> {
+        if (url.isBlank()) return emptyList()
+        val html = get(cookie, url)
+        return parsePaperQuestions(html, course).map {
+            it.copy(sourceTitle = sourceTitle, sourceKind = sourceKind, sourceTime = sourceTime)
+        }
+    }
+
+    /** 原始 HTML（诊断用：解析不出题时把页面存下来看结构）。 */
+    fun rawHtml(cookie: String, url: String): String = get(cookie, url)
+
     /** 已批答卷逐题复盘：`reVersionPaperMarkContentNew`。 */
     fun fetchPaperQuestions(
         cookie: String,
@@ -670,9 +717,15 @@ class ChaoxingStudyClient {
             .build()
         val body = http.newCall(req).execute().use { it.body?.string().orEmpty() }
         if (body.isBlank()) error("学习通返回空响应，稍后再试")
-        if (body.contains("passport2.chaoxing.com") && body.contains("登录")) {
-            error("学习通会话已失效，请重新登录一次")
-        }
+        // 只把「短页面 + 登录字样」判成掉登录。
+        // 之前只要页面里出现 passport2 和「登录」就抛错，而答卷页脚常带登录链接，
+        // 结果 19 份答卷全被判成会话失效，一道题都没解析。
+        val looksLogin = body.length < 4000 && (
+            body.contains("passport2.chaoxing.com") ||
+                body.contains("请先登录") ||
+                body.contains("用户登录")
+            )
+        if (looksLogin) error("学习通会话已失效，请重新登录一次")
         return body
     }
 

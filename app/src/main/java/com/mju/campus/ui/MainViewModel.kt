@@ -1188,83 +1188,111 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching {
                     val cookie = SecureStore.decrypt(repo.cxCookie.first())
                     if (cookie.isBlank()) error("还没有学习通会话：请先到「通知」页登录一次")
+                    val client = ChaoxingStudyClient()
                     val works = repo.cxWorks.first()
                     val exams = repo.cxExams.first()
                     val papers = ArrayList<PaperRef>()
                     for (w in works) {
                         val answerId = queryOf(w.url, "answerId").ifBlank { queryOf(w.url, "id") }
                         if (answerId.isBlank()) continue
-                        papers.add(
-                            PaperRef(
-                                course = CxCourse(w.courseId, w.classId, w.cpi, w.courseName),
-                                answerId = answerId,
-                                examId = queryOf(w.url, "examId"),
-                                title = w.title,
-                                kind = "work",
-                                time = w.deadline
-                            )
-                        )
+                        val course = CxCourse(w.courseId, w.classId, w.cpi, w.courseName)
+                        // 作业优先用列表里给的 work/task 地址；硬拼 reVersion 会拿到空壳
+                        val url = w.url.ifBlank {
+                            client.paperUrl(course, answerId, queryOf(w.url, "examId"))
+                        }
+                        papers.add(PaperRef(course, url, w.title, "work", w.deadline))
                     }
                     for (e in exams) {
                         val answerId = queryOf(e.url, "id").ifBlank { queryOf(e.url, "answerId") }
                         if (answerId.isBlank()) continue
-                        papers.add(
-                            PaperRef(
-                                course = CxCourse(e.courseId, e.classId, e.cpi, e.courseName),
-                                answerId = answerId,
-                                examId = queryOf(e.url, "examId"),
-                                title = e.title,
-                                kind = "exam",
-                                time = e.timeText
-                            )
-                        )
+                        val course = CxCourse(e.courseId, e.classId, e.cpi, e.courseName)
+                        val url = e.url.ifBlank {
+                            client.paperUrl(course, answerId, queryOf(e.url, "examId"))
+                        }
+                        papers.add(PaperRef(course, url, e.title, "exam", e.timeText))
                     }
                     if (papers.isEmpty()) {
                         error("没有可复盘的作业/考试：先点「同步」拉一次课程，再收错题")
                     }
-                    val client = ChaoxingStudyClient()
+
                     val acc = java.util.Collections.synchronizedList(ArrayList<CxQuestion>())
+                    val total = java.util.concurrent.atomic.AtomicInteger(0)
+                    val failed = java.util.concurrent.atomic.AtomicInteger(0)
+                    val dump = java.util.concurrent.atomic.AtomicReference("")
                     coroutineScope {
                         papers.chunked(3).forEach { group ->
                             group.map { p ->
                                 async(Dispatchers.IO) {
                                     runCatching {
-                                        val questions = client.fetchPaperQuestions(
+                                        val qs = client.fetchPaperByUrl(
                                             cookie = cookie,
+                                            url = p.url,
                                             course = p.course,
-                                            answerId = p.answerId,
-                                            examId = p.examId,
                                             sourceTitle = p.title,
                                             sourceKind = p.kind,
                                             sourceTime = p.time
                                         )
-                                        acc.addAll(questions.filter { it.correct == false })
-                                    }
+                                        total.addAndGet(qs.size)
+                                        acc.addAll(qs.filter { it.correct == false })
+                                        // 一题没解析出来，或解析出来但「我的/正确答案」全空：
+                                        // 都说明模板对不上，存一份原始页面供排查
+                                        val needsDump = qs.isEmpty() ||
+                                            qs.all { it.myAnswer.isBlank() && it.rightAnswer.isBlank() }
+                                        if (needsDump && dump.get().isBlank()) {
+                                            val html = runCatching { client.rawHtml(cookie, p.url) }
+                                                .getOrDefault("")
+                                            if (html.isNotBlank()) dump.set(savePaperDump(p.title, p.url, html))
+                                        }
+                                    }.onFailure { failed.incrementAndGet() }
                                 }
                             }.awaitAll()
                         }
                     }
                     repo.replaceCxQuestions(acc.toList())
-                    papers.size to acc.size
+                    WrongReport(papers.size, total.get(), acc.size, failed.get(), dump.get())
                 }
             }
-            val t = outcome.getOrNull()
-            if (t == null) {
+            val r = outcome.getOrNull()
+            if (r == null) {
                 onDone(false, outcome.exceptionOrNull()?.message ?: "错题同步失败")
             } else {
-                onDone(true, "扫了 ${t.first} 份答卷，收 ${t.second} 道错题")
+                val base = "扫了 ${r.papers} 份答卷 · 解析 ${r.questions} 题 · 收 ${r.wrong} 道错题" +
+                    if (r.failed > 0) " · 失败 ${r.failed}" else ""
+                val tail = if (r.wrong == 0 && r.papers > 0 && r.dumpPath.isNotBlank()) {
+                    "（没收到错题，已存诊断页：${r.dumpPath}）"
+                } else ""
+                onDone(true, base + tail)
             }
         }
     }
 
     private data class PaperRef(
         val course: CxCourse,
-        val answerId: String,
-        val examId: String,
+        val url: String,
         val title: String,
         val kind: String,
         val time: String
     )
+
+    private data class WrongReport(
+        val papers: Int,
+        val questions: Int,
+        val wrong: Int,
+        val failed: Int,
+        val dumpPath: String
+    )
+
+    /** 解析不出题时把原始页面存到 App 外部目录，方便用户回传结构。 */
+    private fun savePaperDump(title: String, url: String, html: String): String = runCatching {
+        val dir = getApplication<Application>().getExternalFilesDir("debug") ?: return ""
+        dir.mkdirs()
+        val safe = title.replace(Regex("""[\\/:*?"<>|]"""), "_").take(24).ifBlank { "paper" }
+        val stamp = System.currentTimeMillis()
+        val file = java.io.File(dir, "paper_${safe}_$stamp.html")
+        file.writeText(html)
+        java.io.File(dir, "paper_${safe}_$stamp.url.txt").writeText(url)
+        file.absolutePath
+    }.getOrDefault("")
 
     /**
      * 从一份已批作业 / 答卷里补收错题（官方错题集有时不同步测验）。
@@ -1285,16 +1313,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         cpi = work.cpi,
                         name = work.courseName
                     )
-                    val questions = ChaoxingStudyClient()
-                        .fetchPaperQuestions(
-                            cookie = cookie,
-                            course = course,
-                            answerId = answerId,
-                            examId = examId,
-                            sourceTitle = work.title,
-                            sourceKind = "work",
-                            sourceTime = work.deadline
-                        )
+                    val client = ChaoxingStudyClient()
+                    val url = work.url.ifBlank {
+                        client.paperUrl(course, answerId, examId)
+                    }
+                    val questions = client.fetchPaperByUrl(
+                        cookie = cookie,
+                        url = url,
+                        course = course,
+                        sourceTitle = work.title,
+                        sourceKind = "work",
+                        sourceTime = work.deadline
+                    )
                     if (questions.isEmpty()) error("答卷里没有解析出题目")
                     val existing = repo.cxQuestions.first().filterNot { q -> questions.any { it.id == q.id } }
                     repo.replaceCxQuestions(existing + questions)
