@@ -1,6 +1,7 @@
 package com.mju.campus.ui.chaoxing
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,7 +33,8 @@ import com.mju.campus.ui.theme.LiquidColors
 @Composable
 fun CxWorksSection(
     works: List<CxWork>,
-    onOpen: (CxWork) -> Unit
+    onOpen: (CxWork) -> Unit,
+    onReview: (CxWork) -> Unit
 ) {
     if (works.isEmpty()) {
         EmptyHint(
@@ -51,19 +53,19 @@ fun CxWorksSection(
             )
             Spacer(Modifier.weight(1f))
             Text(
-                "按课程聚合",
+                "已完成的点「复盘」可收错题",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        sorted.take(60).forEach { w ->
-            WorkRow(w, onOpen)
+        sorted.take(80).forEach { w ->
+            WorkRow(w, onOpen, onReview)
         }
     }
 }
 
 @Composable
-private fun WorkRow(w: CxWork, onOpen: (CxWork) -> Unit) {
+private fun WorkRow(w: CxWork, onOpen: (CxWork) -> Unit, onReview: (CxWork) -> Unit) {
     val accent = if (w.done) LiquidColors.Mint else LiquidColors.Blue
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
@@ -108,41 +110,63 @@ private fun WorkRow(w: CxWork, onOpen: (CxWork) -> Unit) {
                 }
             }
             Spacer(Modifier.width(8.dp))
-            Text(
-                if (w.done) "查看" else "去完成",
-                style = MaterialTheme.typography.labelMedium,
-                color = accent,
-                fontWeight = FontWeight.Bold
-            )
+            if (w.done) {
+                Text(
+                    "复盘",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = LiquidColors.Purple,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(LiquidColors.Purple.copy(alpha = 0.14f))
+                        .clickable { onReview(w) }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            } else {
+                Text(
+                    "去完成",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = accent,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }
 
-/** 考试列表。 */
+/** 考试列表：进行中/未开始在前，已结束的也保留（灰掉），可点「复盘」收错题。 */
 @Composable
 fun CxExamsSection(
     exams: List<CxExam>,
-    onOpen: (CxExam) -> Unit
+    onOpen: (CxExam) -> Unit,
+    onReview: (CxExam) -> Unit
 ) {
     if (exams.isEmpty()) {
         EmptyHint(
             title = "还没有考试数据",
-            body = "同步一次课程后，学习通里的考试会汇总到这里"
+            body = "同步一次课程后，学习通里的考试会汇总到这里；已结束的考试也会保留"
         )
         return
     }
+    val active = exams.count { it.state != 3 }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            "共 ${exams.size} 场",
+            "进行中/未开始 $active · 已结束 ${exams.size - active} · 共 ${exams.size}",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        exams.take(40).forEach { e ->
+        exams.take(60).forEach { e ->
+            val ended = e.ended
+            val accent = when {
+                ended -> MaterialTheme.colorScheme.onSurfaceVariant
+                e.state == 1 || e.state == 2 -> LiquidColors.Mint
+                else -> LiquidColors.Purple
+            }
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 contentPadding = PaddingValues(14.dp),
-                tint = LiquidColors.Purple,
+                tint = if (ended) Color.Transparent else LiquidColors.Purple,
                 onClick = { onOpen(e) }
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -158,36 +182,46 @@ fun CxExamsSection(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            color = if (ended) MaterialTheme.colorScheme.onSurfaceVariant
+                            else MaterialTheme.colorScheme.onSurface
                         )
-                        val meta = listOf(e.stateLabel(), e.timeText)
+                        val meta = listOf(e.stateLabel, e.timeText)
                             .filter { it.isNotBlank() }.joinToString(" · ")
                         if (meta.isNotBlank()) {
                             Text(
                                 meta,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = LiquidColors.Purple,
-                                maxLines = 1
+                                color = accent,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                    Text(
-                        "进入",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = LiquidColors.Purple,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Spacer(Modifier.width(8.dp))
+                    if (ended || e.done) {
+                        Text(
+                            "复盘",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = LiquidColors.Purple,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(LiquidColors.Purple.copy(alpha = 0.14f))
+                                .clickable { onReview(e) }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    } else {
+                        Text(
+                            "进入",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
-    }
-}
-
-private fun CxExam.stateLabel(): String = statusText.ifBlank {
-    when (state) {
-        1 -> "已完成"
-        2 -> "待批阅"
-        else -> "未开始"
     }
 }
 

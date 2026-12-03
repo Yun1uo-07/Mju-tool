@@ -104,12 +104,23 @@ data class CxExam(
     val cpi: String = "",
     val courseName: String = "",
     val title: String = "",
+    /** 0=未开始/进行中 1=已完成 2=待批阅 3=已结束（过期也保留在列表里） */
     val state: Int = 0,
     val statusText: String = "",
     val timeText: String = "",
     val url: String = ""
 ) {
     val done: Boolean get() = state == 1 || state == 2
+    val ended: Boolean get() = state == 3
+    val stateLabel: String
+        get() = statusText.ifBlank {
+            when (state) {
+                1 -> "已完成"
+                2 -> "待批阅"
+                3 -> "已结束"
+                else -> "未开始"
+            }
+        }
 }
 
 /** 错题 / 答卷复盘里的一道题 */
@@ -128,11 +139,26 @@ data class CxQuestion(
     val analysis: String = "",
     /** wrong=官方错题集 / paper=已批答卷 */
     val source: String = "wrong",
+    /** 题目出处：哪次作业 / 哪场考试（官方错题集没有就留空） */
+    val sourceTitle: String = "",
+    /** work / exam / "" */
+    val sourceKind: String = "",
+    /** 出处时间（提交时间 / 考试时间），纯展示用 */
+    val sourceTime: String = "",
     /** 对错：null=未知 true=对 false=错 */
     val correct: Boolean? = null,
     /** 本地「已掌握」标记，服务端不提供 */
     val mastered: Boolean = false
-)
+) {
+    val sourceLabel: String
+        get() = when {
+            sourceTitle.isNotBlank() && sourceKind == "exam" -> "考试 · $sourceTitle"
+            sourceTitle.isNotBlank() && sourceKind == "work" -> "作业 · $sourceTitle"
+            sourceTitle.isNotBlank() -> sourceTitle
+            source == "paper" -> "已批答卷"
+            else -> "官方错题集"
+        }
+}
 
 /** 一间空闲教室 */
 @Serializable

@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,12 +43,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mju.campus.data.SecureStore
 import com.mju.campus.data.SignTask
 import com.mju.campus.data.chaoxing.SignClient
 import com.mju.campus.ui.MainViewModel
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassChip
 import com.mju.campus.ui.theme.LiquidColors
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -58,17 +61,17 @@ private fun stateColor(t: SignTask): Color = when (t.state) {
 }
 
 /**
- * 学习通签到面板（紧凑版）。
+ * 学习通签到条（紧凑版）。
  *
- * 会话问题：`activelist` 按域名隔离 Cookie，OkHttp 直接带 i.chaoxing.com 的 Cookie
- * 请求 mobilelearn.chaoxing.com 会拿到登录页 → 显示「会话失效」。
- * 所以「刷新」默认走 [SignWebActivity]，在 WebView 同源上下文取 JSON。
+ * 之前是整块大卡片：图标 + 两行文案 + 状态行，没签到时也占掉半屏，
+ * 夹在分段切换和通知筛选之间很突兀。现在默认只占一行：
  *
- * 签到分流（全部页内完成）：
- *  - 普通 / 签到码 → 接口直签；
- *  - 定位 → 取真实经纬度直签，失败退网页；
- *  - 扫码 → 贴扫码结果，拼 `studentSign` 在页内 Sheet 提交；
- *  - 手势 / 拍照 → 直接开该活动的精确 url（WebView 已有相机与定位能力）。
+ * ```
+ * [签] 签到 · 暂无待签到            [扫码] [刷新]
+ * ```
+ *
+ * 只有存在待签到、或者用户点开时才展开成列表；操作反馈 6 秒后自动消失，
+ * 不会一直挂着「已取消读取」这种一次性提示。
  */
 @Composable
 fun SignPanel(vm: MainViewModel, cookieEnc: String) {
@@ -88,8 +91,15 @@ fun SignPanel(vm: MainViewModel, cookieEnc: String) {
     var pendingLocationTask by remember { mutableStateOf<SignTask?>(null) }
 
     val pending = tasks.count { it.state == 0 }
-    // 有待签到就展开，没有就收成一行胶囊
-    LaunchedEffect(pending) { if (pending > 0) expanded = true }
+    // 有待签到自动展开；签完自动收起，避免留一块空列表
+    LaunchedEffect(pending) { expanded = pending > 0 }
+    // 一次性提示不常驻
+    LaunchedEffect(status) {
+        if (status.isNotBlank()) {
+            delay(6000)
+            status = ""
+        }
+    }
 
     fun openWeb(task: SignTask) {
         val url = task.url.ifBlank { "https://mobilelearn.chaoxing.com/page/active/list" }
@@ -97,7 +107,6 @@ fun SignPanel(vm: MainViewModel, cookieEnc: String) {
         sheetUrl = url
     }
 
-    /** 定位签到：有权限就直签，取不到坐标 / 被拒就退网页版。 */
     fun doLocationSign(task: SignTask) {
         scope.launch {
             loading = true
@@ -183,7 +192,6 @@ fun SignPanel(vm: MainViewModel, cookieEnc: String) {
                 vm.replaceSignTasks(list)
                 ok = true
                 status = "共 ${list.size} 个签到，待签到 ${list.count { it.state == 0 }} 个"
-                expanded = true
             }
         } else {
             ok = false
@@ -191,56 +199,49 @@ fun SignPanel(vm: MainViewModel, cookieEnc: String) {
         }
     }
 
-    GlassCard(contentPadding = PaddingValues(16.dp), tint = LiquidColors.Orange) {
+    GlassCard(
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        shape = RoundedCornerShape(18.dp),
+        tint = LiquidColors.Orange
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(9.dp))
                     .background(LiquidColors.Orange.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     "签",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.labelMedium,
                     color = LiquidColors.Orange,
                     fontWeight = FontWeight.Bold
                 )
             }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text("签到", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.width(8.dp))
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clickable(enabled = pending > 0) { expanded = !expanded }
+            ) {
                 Text(
-                    if (tasks.isEmpty()) "暂无待签到 · 可扫码"
-                    else "共 ${tasks.size} 个 · 待签到 $pending 个",
+                    "签到",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    when {
+                        loading -> "处理中…"
+                        pending > 0 -> "$pending 个待签到 · 点开"
+                        else -> "暂无待签到"
+                    },
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (pending > 0) LiquidColors.Orange
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
                 )
             }
-            GlassChip(
-                label = if (loading) "读取中" else "刷新",
-                selected = false,
-                onClick = {
-                    if (loading) return@GlassChip
-                    loading = true
-                    ok = false
-                    status = "正在拉取签到列表…"
-                    // 先走接口（两路合并，带 url/enc）；失败再退回 WebView 同源读取
-                    vm.syncSignTasks { s, msg ->
-                        loading = false
-                        ok = s
-                        status = msg
-                        if (!s) {
-                            status = "$msg · 改用网页读取…"
-                            webLauncher.launch(
-                                Intent(context, SignWebActivity::class.java)
-                                    .putExtra(SignWebActivity.EXTRA_COOKIE_ENC, cookieEnc)
-                            )
-                        }
-                    }
-                }
-            )
-            Spacer(Modifier.width(6.dp))
             GlassChip(
                 label = "扫码",
                 selected = false,
@@ -255,61 +256,63 @@ fun SignPanel(vm: MainViewModel, cookieEnc: String) {
                     qrInput = ""
                 }
             )
-        }
-
-        if (loading) {
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(
-                    Modifier.size(13.dp),
-                    strokeWidth = 2.dp,
-                    color = LiquidColors.Orange
-                )
-                Spacer(Modifier.width(7.dp))
-                Text(
-                    "处理中…",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        if (status.isNotBlank()) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                status,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (ok) LiquidColors.Mint else MaterialTheme.colorScheme.onSurfaceVariant
+            Spacer(Modifier.width(6.dp))
+            GlassChip(
+                label = if (loading) "读取中" else "刷新",
+                selected = false,
+                onClick = {
+                    if (loading) return@GlassChip
+                    loading = true
+                    ok = false
+                    status = "正在拉取签到列表…"
+                    vm.syncSignTasks { s, msg ->
+                        loading = false
+                        ok = s
+                        status = msg
+                        if (!s) {
+                            webLauncher.launch(
+                                Intent(context, SignWebActivity::class.java)
+                                    .putExtra(SignWebActivity.EXTRA_COOKIE_ENC, cookieEnc)
+                            )
+                        }
+                    }
+                }
             )
         }
 
-        if (tasks.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
+        AnimatedVisibility(visible = status.isNotBlank()) {
             Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { expanded = !expanded }
-                    .padding(vertical = 4.dp),
+                Modifier.padding(top = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (loading) {
+                    CircularProgressIndicator(
+                        Modifier.size(11.dp),
+                        strokeWidth = 2.dp,
+                        color = LiquidColors.Orange
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
                 Text(
-                    if (expanded) "收起列表" else "展开列表",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = LiquidColors.Orange,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    "$pending 个待签到",
+                    status,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (ok) LiquidColors.Mint else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2
                 )
             }
-            if (expanded) {
-                Spacer(Modifier.height(6.dp))
-                tasks.sortedBy { it.state }.take(10).forEach { t ->
+        }
+
+        AnimatedVisibility(visible = expanded && tasks.isNotEmpty()) {
+            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                tasks.sortedBy { it.state }.take(6).forEach { t ->
                     SignRow(task = t, onSign = { startSign(t) })
-                    Spacer(Modifier.height(6.dp))
+                }
+                if (tasks.size > 6) {
+                    Text(
+                        "还有 ${tasks.size - 6} 个，点刷新查看全部",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -363,8 +366,8 @@ fun SignPanel(vm: MainViewModel, cookieEnc: String) {
             text = {
                 Column {
                     Text(
-                        "把老师投屏二维码里的内容贴进来（SIGNIN:xxx 或整条链接都行）。" +
-                            "扫码后会在页内直接提交。",
+                        "把老师投屏二维码里的内容贴进来（SIGNIN:xxx 或整条链接都行），" +
+                            "提交后会直接在页内完成。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -412,7 +415,7 @@ fun SignPanel(vm: MainViewModel, cookieEnc: String) {
         CxWebSheet(
             url = sheetUrl,
             title = sheetTask?.courseName?.ifBlank { sheetTask?.title.orEmpty() }.orEmpty(),
-            cookie = runCatching { com.mju.campus.data.SecureStore.decrypt(cookieEnc) }.getOrDefault(""),
+            cookie = runCatching { SecureStore.decrypt(cookieEnc) }.getOrDefault(""),
             onDismiss = { sheetUrl = ""; sheetTask = null },
             onFinished = {
                 val task = sheetTask
@@ -431,9 +434,9 @@ private fun SignRow(task: SignTask, onSign: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(Color.White.copy(alpha = 0.20f))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -464,7 +467,7 @@ private fun SignRow(task: SignTask, onSign: () -> Unit) {
                     .clip(RoundedCornerShape(9.dp))
                     .background(LiquidColors.Orange.copy(alpha = 0.9f))
                     .clickable(onClick = onSign)
-                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
             ) {
                 Text(
                     when (task.signType) {

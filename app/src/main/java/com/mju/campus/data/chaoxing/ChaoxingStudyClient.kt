@@ -170,8 +170,7 @@ class ChaoxingStudyClient {
     // ---------------------------------------------------------------- 考试
 
     fun fetchExams(cookie: String, course: CxCourse, token: CxCourseToken): List<CxExam> {
-        val url = buildString {
-            append("https://mooc1.chaoxing.com/exam-ans/mooc2/exam/exam-list")
+        val query = buildString {
             append("?courseId=").append(course.courseId)
             append("&classId=").append(course.classId)
             append("&cpi=").append(course.cpi)
@@ -182,8 +181,19 @@ class ChaoxingStudyClient {
             if (token.openc.isNotBlank()) append("&openc=").append(token.openc)
             append("&pageHeader=9")
         }
-        val html = get(cookie, url)
-        return parseExams(html, course)
+        // 考试列表各校入口不一样，而且「已结束」的考试往往在另一个页签里。
+        // 三个候选依次试，谁先解析出东西用谁；都空就返回空，上层再用通知兜底。
+        val endpoints = listOf(
+            "https://mooc1.chaoxing.com/exam-ans/mooc2/exam/exam-list",
+            "https://mooc1.chaoxing.com/mooc2/exam/exam-list",
+            "https://mooc1.chaoxing.com/exam-ans/exam/test/exam-list"
+        )
+        for (base in endpoints) {
+            val html = runCatching { get(cookie, base + query) }.getOrNull() ?: continue
+            val list = parseExams(html, course)
+            if (list.isNotEmpty()) return list
+        }
+        return emptyList()
     }
 
     internal fun parseExams(html: String, course: CxCourse): List<CxExam> {
@@ -194,7 +204,10 @@ class ChaoxingStudyClient {
                 CxHtml.byClass(raw, "tit").ifBlank { CxHtml.byClass(raw, "overHidden") }
             }.trim()
             if (title.isBlank()) continue
-            val href = CxHtml.links(raw).firstOrNull { it.contains("/exam/") } ?: continue
+            // 进行中的考试链到 /exam/test，已结束的链到 /exam-ans/.../reVersionPaperMarkContentNew
+            val href = CxHtml.links(raw).firstOrNull {
+                it.contains("/exam/") || it.contains("/exam-ans/") || it.contains("examId=")
+            } ?: continue
             val statusText = statusOf(raw)
             val examId = CxHtml.query(href, "examId").ifBlank { CxHtml.query(href, "id") }
             val fullUrl = when {
@@ -271,6 +284,10 @@ class ChaoxingStudyClient {
             val analysis = CxHtml.byClass(block, "parsing_text").ifBlank {
                 CxHtml.byClass(block, "analysis")
             }
+            // 部分学校的错题集会带「来源：某次作业/章节」，有就记下来
+            val sourceTitle = CxHtml.byClass(block, "topic_source").ifBlank {
+                CxHtml.byClass(block, "topic_from")
+            }
             out.add(
                 CxQuestion(
                     id = "wrong|${course.courseId}|${title.hashCode()}",
@@ -284,7 +301,8 @@ class ChaoxingStudyClient {
                     myAnswer = my,
                     rightAnswer = right,
                     analysis = analysis,
-                    source = "wrong"
+                    source = "wrong",
+                    sourceTitle = sourceTitle
                 )
             )
         }
@@ -297,7 +315,10 @@ class ChaoxingStudyClient {
         course: CxCourse,
         answerId: String,
         examId: String,
-        openc: String = ""
+        openc: String = "",
+        sourceTitle: String = "",
+        sourceKind: String = "",
+        sourceTime: String = ""
     ): List<CxQuestion> {
         val url = buildString {
             append("https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew")
@@ -309,7 +330,13 @@ class ChaoxingStudyClient {
             append("&examId=").append(examId)
             if (openc.isNotBlank()) append("&openc=").append(openc)
         }
-        return parsePaperQuestions(get(cookie, url), course)
+        return parsePaperQuestions(get(cookie, url), course).map {
+            it.copy(
+                sourceTitle = sourceTitle,
+                sourceKind = sourceKind,
+                sourceTime = sourceTime
+            )
+        }
     }
 
     internal fun parsePaperQuestions(html: String, course: CxCourse): List<CxQuestion> {
@@ -356,15 +383,16 @@ class ChaoxingStudyClient {
 
     private fun statusOf(block: String): String {
         val text = CxHtml.text(block)
-        return listOf("待批阅", "已批阅", "已完成", "已提交", "未提交", "未完成", "已过期", "进行中")
-            .firstOrNull { text.contains(it) }
-            .orEmpty()
+        return listOf(
+            "待批阅", "已批阅", "已完成", "已提交", "未提交", "未完成",
+            "已结束", "已过期", "进行中", "未开始"
+        ).firstOrNull { text.contains(it) }.orEmpty()
     }
 
     private fun stateOf(status: String): Int = when {
         status.contains("待批阅") -> 2
         status.contains("已批阅") || status.contains("已完成") || status.contains("已提交") -> 1
-        status.contains("过期") -> 3
+        status.contains("结束") || status.contains("过期") -> 3
         else -> 0
     }
 

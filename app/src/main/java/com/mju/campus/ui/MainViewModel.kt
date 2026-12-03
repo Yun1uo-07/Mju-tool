@@ -1194,7 +1194,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             }.awaitAll()
                         }
                     }
-                    repo.replaceCxQuestions(acc.toList())
+                    // 官方错题集只覆盖 wrong 来源，已批答卷补收的题要保留，
+                    // 否则每次「收错题」都会把作业/考试的复盘结果清空
+                    val paper = repo.cxQuestions.first().filter { it.source == "paper" }
+                    repo.replaceCxQuestions(acc.toList() + paper)
                     acc.size
                 }
             }
@@ -1227,7 +1230,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         name = work.courseName
                     )
                     val questions = ChaoxingStudyClient()
-                        .fetchPaperQuestions(cookie, course, answerId, examId)
+                        .fetchPaperQuestions(
+                            cookie = cookie,
+                            course = course,
+                            answerId = answerId,
+                            examId = examId,
+                            sourceTitle = work.title,
+                            sourceKind = "work",
+                            sourceTime = work.deadline
+                        )
                     if (questions.isEmpty()) error("答卷里没有解析出题目")
                     val existing = repo.cxQuestions.first().filterNot { q -> questions.any { it.id == q.id } }
                     repo.replaceCxQuestions(existing + questions)
@@ -1237,6 +1248,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val n = outcome.getOrNull()
             if (n == null) onDone(false, outcome.exceptionOrNull()?.message ?: "复盘失败")
             else onDone(true, "从答卷补收 $n 道题")
+        }
+    }
+
+    /** 已结束 / 已批阅的考试：同样把逐题对错收进错题本，并标注来自哪场考试。 */
+    fun syncPaperForExam(exam: CxExam, onDone: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching {
+                    val cookie = SecureStore.decrypt(repo.cxCookie.first())
+                    if (cookie.isBlank()) error("还没有学习通会话")
+                    val answerId = queryOf(exam.url, "answerId").ifBlank {
+                        queryOf(exam.url, "id").ifBlank { queryOf(exam.url, "examId") }
+                    }
+                    val examId = queryOf(exam.url, "examId").ifBlank { answerId }
+                    if (answerId.isBlank()) error("这场考试没有答卷 id，直接进网页看吧")
+                    val course = CxCourse(
+                        courseId = exam.courseId,
+                        classId = exam.classId,
+                        cpi = exam.cpi,
+                        name = exam.courseName
+                    )
+                    val questions = ChaoxingStudyClient().fetchPaperQuestions(
+                        cookie = cookie,
+                        course = course,
+                        answerId = answerId,
+                        examId = examId,
+                        sourceTitle = exam.title,
+                        sourceKind = "exam",
+                        sourceTime = exam.timeText
+                    )
+                    if (questions.isEmpty()) error("答卷里没有解析出题目")
+                    val existing = repo.cxQuestions.first().filterNot { q -> questions.any { it.id == q.id } }
+                    repo.replaceCxQuestions(existing + questions)
+                    questions.size
+                }
+            }
+            val n = outcome.getOrNull()
+            if (n == null) onDone(false, outcome.exceptionOrNull()?.message ?: "复盘失败")
+            else onDone(true, "从这场考试补收 $n 道题")
         }
     }
 

@@ -54,10 +54,22 @@ fun WrongBookSection(
         return
     }
     var course by remember { mutableStateOf("") }
+    var sourceKind by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(setOf<String>()) }
     val courses = questions.map { it.courseName.ifBlank { "未命名课程" } }.distinct()
-    val shown = if (course.isBlank()) questions else questions.filter { it.courseName == course }
+    val shown = questions.filter { q ->
+        (course.isBlank() || q.courseName == course) &&
+            when (sourceKind) {
+                "work" -> q.sourceKind == "work"
+                "exam" -> q.sourceKind == "exam"
+                "official" -> q.sourceKind.isBlank()
+                else -> true
+            }
+    }
     val masteredCount = shown.count { it.mastered }
+    val workCount = questions.count { it.sourceKind == "work" }
+    val examCount = questions.count { it.sourceKind == "exam" }
+    val officialCount = questions.count { it.sourceKind.isBlank() }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
@@ -80,6 +92,38 @@ fun WrongBookSection(
                     accent = LiquidColors.Purple
                 )
             }
+        }
+
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            GlassChip(
+                label = "全部来源",
+                selected = sourceKind.isBlank(),
+                onClick = { sourceKind = "" },
+                accent = LiquidColors.Blue
+            )
+            GlassChip(
+                label = "作业 $workCount",
+                selected = sourceKind == "work",
+                onClick = { sourceKind = "work" },
+                accent = LiquidColors.Blue
+            )
+            GlassChip(
+                label = "考试 $examCount",
+                selected = sourceKind == "exam",
+                onClick = { sourceKind = "exam" },
+                accent = LiquidColors.Indigo
+            )
+            GlassChip(
+                label = "官方错题 $officialCount",
+                selected = sourceKind == "official",
+                onClick = { sourceKind = "official" },
+                accent = LiquidColors.Orange
+            )
         }
 
         Text(
@@ -126,6 +170,22 @@ fun WrongBookSection(
                     maxLines = if (open) 12 else 3,
                     overflow = TextOverflow.Ellipsis
                 )
+
+                // 出处：哪次作业 / 哪场考试，方便按来源复习
+                if (q.sourceTitle.isNotBlank() || q.source == "paper") {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        buildString {
+                            append("来自 ")
+                            append(q.sourceLabel)
+                            if (q.sourceTime.isNotBlank()) append(" · ").append(q.sourceTime)
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LiquidColors.Purple,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
                 if (open) {
                     if (q.options.isNotEmpty()) {

@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,12 +48,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mju.campus.data.ChaoxingNotice
+import com.mju.campus.data.CxExam
+import com.mju.campus.data.CxWork
 import com.mju.campus.data.SecureStore
+import com.mju.campus.data.chaoxing.CxExamMerge
 import com.mju.campus.ui.MainViewModel
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassChip
 import com.mju.campus.ui.theme.LiquidColors
 import com.mju.campus.ui.theme.LiquidTopBar
+import kotlinx.coroutines.delay
 import java.util.Calendar
 
 private fun kindAccent(kind: String): Color = when (kind) {
@@ -104,6 +109,31 @@ fun ChaoxingScreen(vm: MainViewModel) {
         }
     }
 
+    // 作业/考试「复盘」：把这份答卷的逐题对错收进错题本，并带上出处
+    fun reviewWork(w: CxWork) {
+        loading = true; ok = false; status = "正在收《${w.title}》的错题…"
+        vm.syncPaperQuestions(w) { s, msg ->
+            loading = false; ok = s; status = msg
+            if (s) segment = 3
+        }
+    }
+
+    fun reviewExam(e: CxExam) {
+        loading = true; ok = false; status = "正在收《${e.title}》的错题…"
+        vm.syncPaperForExam(e) { s, msg ->
+            loading = false; ok = s; status = msg
+            if (s) segment = 3
+        }
+    }
+
+    // 一次性提示不常驻
+    LaunchedEffect(status) {
+        if (status.isNotBlank()) {
+            delay(6000)
+            status = ""
+        }
+    }
+
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         if (res.resultCode == Activity.RESULT_OK) {
             val ck = res.data?.getStringExtra(ChaoxingLoginActivity.EXTRA_COOKIE).orEmpty()
@@ -140,6 +170,8 @@ fun ChaoxingScreen(vm: MainViewModel) {
     val shown = if (filter == "all") notices else notices.filter { it.kind == filter }
     val unreadTotal = notices.count { it.pending }
     val pendingWork = works.count { !it.done }
+    // 接口拉不到 / 已结束的考试，用通知里的「考试通知」补齐；过期的也留在列表里
+    val examItems = remember(exams, notices) { CxExamMerge.merge(exams, notices) }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -186,7 +218,7 @@ fun ChaoxingScreen(vm: MainViewModel) {
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                if (cookie.isNotBlank()) "作业 ${works.size} · 考试 ${exams.size} · 错题 ${questions.size}"
+                                if (cookie.isNotBlank()) "已连接 · 数据留在本机"
                                 else "登录后可同步签到 / 作业 / 错题",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -206,34 +238,39 @@ fun ChaoxingScreen(vm: MainViewModel) {
                             onClick = { launcher.launch(Intent(context, ChaoxingLoginActivity::class.java)) }
                         )
                     }
-                    AnimatedVisibility(visible = loading, enter = fadeIn(), exit = fadeOut()) {
+                    AnimatedVisibility(
+                        visible = loading || status.isNotBlank(),
+                        enter = fadeIn(),
+                        exit = fadeOut()
+                    ) {
                         Row(
-                            Modifier.padding(top = 8.dp),
+                            Modifier.padding(top = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            CircularProgressIndicator(
-                                Modifier.size(13.dp),
-                                strokeWidth = 2.dp,
-                                color = LiquidColors.Blue
-                            )
-                            Spacer(Modifier.width(7.dp))
+                            if (loading) {
+                                CircularProgressIndicator(
+                                    Modifier.size(12.dp),
+                                    strokeWidth = 2.dp,
+                                    color = LiquidColors.Blue
+                                )
+                                Spacer(Modifier.width(7.dp))
+                            }
                             Text(
-                                "同步中…",
+                                if (loading) "同步中…" else status,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (loading) MaterialTheme.colorScheme.onSurfaceVariant
+                                else if (ok) LiquidColors.Mint else LiquidColors.Orange,
+                                maxLines = 2
                             )
                         }
                     }
-                    if (status.isNotBlank()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            status,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (ok) LiquidColors.Mint else LiquidColors.Orange,
-                            maxLines = 2
-                        )
-                    }
                 }
+            }
+
+            item {
+                // 签到是跨分段的紧急事项，放在分段切换之上当状态条；
+                // 没有待签到时只有一行，不占版面
+                SignPanel(vm, cookieEnc)
             }
 
             item {
@@ -245,14 +282,13 @@ fun ChaoxingScreen(vm: MainViewModel) {
                 ) {
                     CxCountChip("待办", unreadTotal, segment == 0) { segment = 0 }
                     CxCountChip("作业", pendingWork, segment == 1) { segment = 1 }
-                    CxCountChip("考试", exams.size, segment == 2) { segment = 2 }
+                    CxCountChip("考试", examItems.size, segment == 2) { segment = 2 }
                     CxCountChip("错题", questions.size, segment == 3) { segment = 3 }
                 }
             }
 
             when (segment) {
                 0 -> {
-                    item { SignPanel(vm, cookieEnc) }
                     item {
                         Row(
                             Modifier.fillMaxWidth(),
@@ -264,7 +300,9 @@ fun ChaoxingScreen(vm: MainViewModel) {
                                     .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                kinds.forEach { (k, label) ->
+                                kinds.filter { k ->
+                                    k.first == "all" || notices.any { it.kind == k.first }
+                                }.forEach { (k, label) ->
                                     val n = when (k) {
                                         "all" -> unreadTotal
                                         "work" -> notices.count { it.kind == "work" && it.pending }
@@ -309,20 +347,31 @@ fun ChaoxingScreen(vm: MainViewModel) {
                 }
 
                 1 -> item {
-                    CxWorksSection(works = works) { w ->
-                        sheetTitle = w.courseName.ifBlank { w.title }
-                        sheetUrl = w.url.ifBlank {
-                            "https://mooc1.chaoxing.com/mooc2/work/list?courseId=${w.courseId}" +
-                                "&classId=${w.classId}&cpi=${w.cpi}&ut=s"
-                        }
-                    }
+                    CxWorksSection(
+                        works = works,
+                        onOpen = { w ->
+                            sheetTitle = w.courseName.ifBlank { w.title }
+                            sheetUrl = w.url.ifBlank {
+                                "https://mooc1.chaoxing.com/mooc2/work/list?courseId=${w.courseId}" +
+                                    "&classId=${w.classId}&cpi=${w.cpi}&ut=s"
+                            }
+                        },
+                        onReview = { w -> reviewWork(w) }
+                    )
                 }
 
                 2 -> item {
-                    CxExamsSection(exams = exams) { e ->
-                        sheetTitle = e.courseName.ifBlank { e.title }
-                        sheetUrl = e.url
-                    }
+                    CxExamsSection(
+                        exams = examItems,
+                        onOpen = { e ->
+                            sheetTitle = e.courseName.ifBlank { e.title }
+                            sheetUrl = e.url.ifBlank {
+                                "https://mooc1.chaoxing.com/exam-ans/mooc2/exam/exam-list" +
+                                    "?courseId=${e.courseId}&classId=${e.classId}&cpi=${e.cpi}&ut=s"
+                            }
+                        },
+                        onReview = { e -> reviewExam(e) }
+                    )
                 }
 
                 3 -> item {
@@ -421,7 +470,7 @@ private fun NoticeCard(n: ChaoxingNotice, onClick: () -> Unit, onToggleDone: () 
                 n.content,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = if (dim) 2 else 4,
+                maxLines = if (dim) 2 else 3,
                 overflow = TextOverflow.Ellipsis
             )
         }
