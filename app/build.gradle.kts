@@ -42,8 +42,8 @@ android {
         applicationId = "com.mju.campus"
         minSdk = 26
         targetSdk = 35
-        versionCode = 34
-        versionName = "0.18.1"
+        versionCode = 35
+        versionName = "0.18.2"
         vectorDrawables { useSupportLibrary = true }
         buildConfigField("String", "WHQ_SHARED_COOKIE", "\"$whqSharedCookieEscaped\"")
     }

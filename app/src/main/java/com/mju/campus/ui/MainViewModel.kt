@@ -1207,14 +1207,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         papers.add(PaperRef(course, url, w.title, "work", w.deadline))
                     }
+                    // 考试：先按课程拿 openc，再把 transfer 入口解析成复盘页；
+                    // 学校允许查看的考试才能拿到题，不允许的会返回「该试卷不允许查看」
+                    val opencByCourse = HashMap<String, String>()
                     for (e in exams) {
-                        // 考试中心的入口是 transfer/look 页，学生端通常不允许看答卷（返回 3004）；
-                        // 只有直接给出 reVersion 答卷地址的考试才值得抓
-                        if (!e.url.contains("reVersionPaperMarkContentNew")) continue
-                        val answerId = queryOf(e.url, "id").ifBlank { queryOf(e.url, "answerId") }
-                        if (answerId.isBlank()) continue
+                        if (e.url.isBlank()) continue
+                        val openc = opencByCourse.getOrPut(e.courseId) {
+                            runCatching {
+                                client.fetchToken(
+                                    cookie,
+                                    CxCourse(e.courseId, e.classId, e.cpi, e.courseName)
+                                ).openc
+                            }.getOrDefault("")
+                        }
+                        val paperUrl = client.resolveExamPaperUrl(cookie, e.url, openc) ?: continue
                         val course = CxCourse(e.courseId, e.classId, e.cpi, e.courseName)
-                        papers.add(PaperRef(course, e.url, e.title, "exam", e.timeText))
+                        papers.add(PaperRef(course, paperUrl, e.title, "exam", e.timeText))
                     }
                     if (papers.isEmpty()) {
                         error("没有可复盘的作业/考试：先点「同步」拉一次课程，再收错题")

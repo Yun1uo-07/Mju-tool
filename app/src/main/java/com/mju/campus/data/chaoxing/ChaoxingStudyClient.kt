@@ -609,6 +609,50 @@ class ChaoxingStudyClient {
     /** 原始 HTML（诊断用：解析不出题时把页面存下来看结构）。 */
     fun rawHtml(cookie: String, url: String): String = get(cookie, url)
 
+    /**
+     * 考试答卷地址解析：
+     * 考试中心的入口是 `mycourse/transfer?...`，跟随 302 后会落到
+     * `exam/test/look?...&examAnswerId=...`，再从参数里拼出复盘页地址。
+     *
+     * 复盘页必须带**本课程**的 `openc`，带错课程会返回「该试卷不允许查看」。
+     */
+    fun resolveExamPaperUrl(cookie: String, examUrl: String, openc: String): String? {
+        if (examUrl.isBlank()) return null
+        if (examUrl.contains("reVersionPaperMarkContentNew")) return examUrl
+        val finalUrl = runCatching { follow(cookie, examUrl) }.getOrNull() ?: return null
+        val answerId = CxHtml.query(finalUrl, "examAnswerId")
+            .ifBlank { CxHtml.query(finalUrl, "answerId") }
+        if (answerId.isBlank()) return null
+        val courseId = CxHtml.query(finalUrl, "courseId")
+        val classId = CxHtml.query(finalUrl, "classId")
+        val cpi = CxHtml.query(finalUrl, "cpi")
+        val examId = CxHtml.query(finalUrl, "examId")
+        if (courseId.isBlank() || classId.isBlank()) return null
+        return buildString {
+            append("https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew")
+            append("?courseId=").append(courseId)
+            append("&classId=").append(classId)
+            append("&p=1&id=").append(answerId)
+            append("&ut=s&newMooc=true&qbanksystem=1")
+            append("&cpi=").append(cpi)
+            if (examId.isNotBlank()) append("&examId=").append(examId)
+            if (openc.isNotBlank()) append("&openc=").append(openc)
+        }
+    }
+
+    /** 跟随重定向，只取最终 URL（不关心正文）。 */
+    private fun follow(cookie: String, url: String): String {
+        if (cookie.isBlank()) error("还没有学习通会话")
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", ua)
+            .header("Cookie", cookie)
+            .header("Referer", "https://mooc1.chaoxing.com/exam-ans/exam/test/examcode")
+            .get()
+            .build()
+        return http.newCall(req).execute().use { it.request.url.toString() }
+    }
+
     /** 已批答卷逐题复盘：`reVersionPaperMarkContentNew`。 */
     fun fetchPaperQuestions(
         cookie: String,
@@ -688,7 +732,7 @@ class ChaoxingStudyClient {
                     score = meta.score,
                     typeLabel = meta.type.ifBlank { "题目" },
                     title = stem,
-                    options = CxHtml.allByClass(block, "selection_answer").take(10),
+                    options = extractOptions(body),
                     myAnswer = my,
                     rightAnswer = right,
                     analysis = analysis,
@@ -714,6 +758,23 @@ class ChaoxingStudyClient {
             type = m?.groupValues?.getOrNull(1).orEmpty(),
             score = m?.groupValues?.getOrNull(2).orEmpty()
         )
+    }
+
+    /**
+     * 选项提取：错题集用 `.selection_answer`，考试/作业答卷用
+     * `<ul class="mark_letter"><li>A. …</li></ul>`，两种都认。
+     */
+    private fun extractOptions(block: String): List<String> {
+        val selected = CxHtml.allByClass(block, "selection_answer")
+        if (selected.isNotEmpty()) return selected.take(10)
+        val ul = Regex("""(?is)<ul[^>]*class="[^"]*mark_letter[^"]*"[^>]*>([\s\S]*?)</ul>""")
+            .find(block)?.groupValues?.getOrNull(1) ?: return emptyList()
+        return Regex("""(?is)<li[^>]*>([\s\S]*?)</li>""")
+            .findAll(ul)
+            .map { CxHtml.text(it.groupValues[1]) }
+            .filter { it.isNotBlank() }
+            .take(10)
+            .toList()
     }
 
     private fun normalizeAnswer(s: String): String =
