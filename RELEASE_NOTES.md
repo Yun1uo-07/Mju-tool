@@ -1,6 +1,13 @@
-# MjuCampus v0.18.3
+# MjuCampus v0.18.4
 
-> 自 **v0.16.3** 以来的累计更新（v0.17.0 → v0.18.3）。
+> 自 **v0.16.3** 以来的累计更新（v0.17.0 → v0.18.4）。
+
+## v0.18.4 修复（选课列表为空）
+
+- 查课接口 `cxZzxkYzbPartDisplay` 只接受固定的 49 个字段，多传 `csrftoken/currentsj/first*`
+  等隐藏字段会直接返回「系统异常」；改为按真实请求重建最小参数集；
+- 打开选课页不再需要关键词：默认就能列出当前轮次全部可选课程（实测 11 门）；
+- `kklxdm / xkkz_id / xkkz_xh` 自动取首页 `firstKklxdm / firstXkkzId / firstXkkzXh`。
 
 ## v0.18.3 修复（选课）
 

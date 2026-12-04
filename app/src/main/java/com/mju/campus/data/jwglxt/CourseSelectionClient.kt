@@ -367,49 +367,61 @@ class CourseSelectionClient(private val baseUrl: String = "http://jwgl.mju.edu.c
     /**
      * 选课列表接口的完整参数集。
      *
-     * 只发 index 页 hidden input 不够：`cxZzxkYzbPartDisplay` 还要
-     * `rwlx/xklc/xkly/njdm_id_list[0]/jg_id/...` 这一整组，缺一个就回「系统异常」。
-     * 这里统一补齐，后面的 list / sections / select 都复用。
+     * 注意：不是「把 index 页所有 hidden 全发过去」——多发的 `csrftoken/currentsj/first*`
+     * 会让服务端直接回「系统异常」。这里按真实请求的 49 个字段重建一份最小集合。
      */
     internal fun buildBaseParams(hidden: Map<String, String>): Map<String, String> {
-        val m = LinkedHashMap(hidden)
-        fun setIfBlank(k: String, v: String) {
-            if (m[k].isNullOrBlank()) m[k] = v
-        }
-        m["jg_id"] = hidden["jg_id"].orEmpty().ifBlank { hidden["jg_id_1"].orEmpty() }
-        setIfBlank("njdm_id_list[0]", hidden["njdm_id"].orEmpty())
-        setIfBlank("rwlx", "2")
-        setIfBlank("xklc", "1")
-        setIfBlank("xkly", "0")
-        setIfBlank("bklx_id", "0")
-        setIfBlank("sfkkjyxdxnxq", "0")
-        setIfBlank("kzkcgs", "0")
-        setIfBlank("xqh_id", "1")
-        setIfBlank("njdm_id_1", hidden["njdm_id"].orEmpty())
-        setIfBlank("zyh_id_1", hidden["zyh_id"].orEmpty())
-        setIfBlank("gnjkxdnj", "0")
-        setIfBlank("bjgkczxbbjwcx", "0")
-        setIfBlank("sfkknj", "0")
-        setIfBlank("sfkkzy", "0")
-        setIfBlank("kzybkxy", "0")
-        setIfBlank("sfznkx", "0")
-        setIfBlank("zdkxms", "0")
-        setIfBlank("sfkxq", "0")
-        setIfBlank("bhbcyxkjxb", "0")
-        setIfBlank("sfkcfx", "0")
-        setIfBlank("bbhzxjxb", "0")
-        setIfBlank("kkbk", "0")
-        setIfBlank("kkbkdj", "0")
-        setIfBlank("bklbkcj", "0")
-        setIfBlank("sfkgbcx", "0")
-        setIfBlank("sfrxtgkcxd", "0")
-        setIfBlank("tykczgxdcs", "0")
-        setIfBlank("zxgbxkkg", "0")
-        setIfBlank("xkzgbj", "0")
-        setIfBlank("rlkz", "0")
-        setIfBlank("jxbzb", "")
-        setIfBlank("xszxzt", "1")
-        return m
+        fun get(k: String, fallback: String = ""): String =
+            hidden[k].orEmpty().ifBlank { fallback }
+        return linkedMapOf(
+            "njdm_id_list[0]" to get("njdm_id"),
+            "rwlx" to "2",
+            "xklc" to "1",
+            "xkly" to "0",
+            "bklx_id" to "0",
+            "sfkkjyxdxnxq" to "0",
+            "kzkcgs" to "0",
+            "xqh_id" to get("xqh_id", "1"),
+            "jg_id" to get("jg_id").ifBlank { get("jg_id_1") },
+            "njdm_id_1" to get("njdm_id"),
+            "zyh_id_1" to get("zyh_id"),
+            "gnjkxdnj" to "0",
+            "zyh_id" to get("zyh_id"),
+            "zyfx_id" to get("zyfx_id"),
+            "njdm_id" to get("njdm_id"),
+            "bh_id" to get("bh_id"),
+            "bjgkczxbbjwcx" to "0",
+            "xbm" to get("xbm"),
+            "xslbdm" to get("xslbdm"),
+            "mzm" to get("mzm"),
+            "xz" to get("xz"),
+            "ccdm" to get("ccdm"),
+            "xsbj" to get("xsbj", "0"),
+            "sfkknj" to "0",
+            "sfkkzy" to "0",
+            "kzybkxy" to "0",
+            "sfznkx" to "0",
+            "zdkxms" to "0",
+            "sfkxq" to "0",
+            "bhbcyxkjxb" to "0",
+            "sfkcfx" to "0",
+            "kkbk" to "0",
+            "kkbkdj" to "0",
+            "bklbkcj" to "0",
+            "sfkgbcx" to "0",
+            "sfrxtgkcxd" to "0",
+            "xkkz_xh" to get("xkkz_xh").ifBlank { get("firstXkkzXh") },
+            "tykczgxdcs" to "0",
+            "xkxnm" to get("xkxnm"),
+            "xkxqm" to get("xkxqm"),
+            "kklxdm" to get("kklxdm").ifBlank { get("firstKklxdm") },
+            "bbhzxjxb" to "0",
+            "zxgbxkkg" to "0",
+            "xkkz_id" to get("xkkz_id").ifBlank { get("firstXkkzId") },
+            "rlkz" to "0",
+            "xkzgbj" to "0",
+            "jxbzb" to ""
+        )
     }
 
     private fun buildDisplayForm(params: Map<String, String>): String {
