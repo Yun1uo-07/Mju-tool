@@ -896,7 +896,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val res = withContext(Dispatchers.IO) {
                 runCatching {
                     JwglSessionManager.withReadCookie(repo) { cookie ->
-                        textbookClient.load(cookie, xnm, xqm, keyword, keyword)
+                        // 纯数字/字母当课程号查 kch，其余当教材名查 jcmc，
+                        // 避免一个关键词同时套两个字段导致查不到
+                        val isCode = keyword.matches(Regex("[A-Za-z0-9]{4,}"))
+                        textbookClient.load(
+                            cookie,
+                            xnm,
+                            xqm,
+                            courseKeyword = if (isCode) keyword else "",
+                            bookKeyword = if (isCode) "" else keyword
+                        )
                     }
                 }
             }
