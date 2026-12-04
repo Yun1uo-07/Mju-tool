@@ -1,5 +1,7 @@
 # MjuCampus v0.19.5
 
+<img src="https://raw.githubusercontent.com/Yun1uo-07/Mju-tool/main/docs/shots/release-0.19.5.png" width="820" alt="MjuCampus v0.19.5">
+
 > 本次更新相对 **v0.19.4**，只列出本次改动。
 
 ## 修复
