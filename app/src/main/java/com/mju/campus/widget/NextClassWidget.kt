@@ -7,10 +7,11 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
+import android.content.res.ColorStateList
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import com.mju.campus.MainActivity
@@ -18,8 +19,11 @@ import com.mju.campus.R
 import com.mju.campus.data.AppRepository
 import com.mju.campus.data.CampusWidgetSnapshot
 import com.mju.campus.data.NextClassInfo
+import com.mju.campus.data.ResolvedWidgetPalette
 import com.mju.campus.data.Semester
 import com.mju.campus.data.WidgetCourseStatus
+import com.mju.campus.data.WidgetStyleConfig
+import com.mju.campus.data.WidgetStyleStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,10 +32,32 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.util.Calendar
 
+/** 五种校园桌面小组件的元信息，供装扮工坊预览、单组件编辑与一键添加到桌面共用。 */
+enum class CampusWidgetKind(
+    val displayName: String,
+    val sizeLabel: String,
+    val defaultWidthDp: Int,
+    val defaultHeightDp: Int,
+    val receiverClass: Class<out AppWidgetProvider>
+) {
+    NEXT_CLASS("下一节课", "4×2", 260, 126, NextClassWidgetReceiver::class.java),
+    COMPACT_NEXT("下一节课 · 迷你", "2×2", 140, 140, CompactNextWidgetReceiver::class.java),
+    TODAY_SCHEDULE("今日课表 · 横版", "4×2", 300, 145, TodayScheduleWidgetReceiver::class.java),
+    TODAY_VERTICAL("今日课表 · 竖版", "2×4", 150, 290, TodayVerticalWidgetReceiver::class.java),
+    WEEK_SCHEDULE("本周课表", "4×4", 310, 290, WeekScheduleWidgetReceiver::class.java)
+}
+
+/** 桌面上已放置的小组件实例信息。 */
+data class PlacedWidgetInfo(
+    val appWidgetId: Int,
+    val kind: CampusWidgetKind
+)
+
 /**
  * 校园桌面小组件统一渲染器。
  *
- * 所有组件共用 [CampusWidgetSnapshot]，只读一次 DataStore/缓存并保持相同的
+ * 所有组件共用 [CampusWidgetSnapshot] 与 [WidgetStyleStore]，只读一次 DataStore/缓存，
+ * 按每个实例的 [WidgetStyleConfig] 渲染液态玻璃底图与自适应配色，并保留
  * `@RemoteView` 自检（[validate]）与纯文本兜底（[buildFallback]）策略。
  */
 class NextClassWidget : AppWidgetProvider() {
@@ -41,8 +67,10 @@ class NextClassWidget : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        val snapshot = loadSnapshot(context)
-        appWidgetIds.forEach { id -> renderNextClass(context, appWidgetManager, id, snapshot) }
+        val loaded = loadState(context)
+        appWidgetIds.forEach { id ->
+            renderNextClass(context, appWidgetManager, id, loaded.snapshot, loaded.styles.resolve(id))
+        }
     }
 
     override fun onEnabled(context: Context) {
@@ -58,12 +86,9 @@ class NextClassWidget : AppWidgetProvider() {
     companion object {
         private const val TAG = "NextClassWidget"
 
-        private val ALL_RECEIVERS = listOf(
-            NextClassWidgetReceiver::class.java,
-            CompactNextWidgetReceiver::class.java,
-            TodayScheduleWidgetReceiver::class.java,
-            TodayVerticalWidgetReceiver::class.java,
-            WeekScheduleWidgetReceiver::class.java
+        private data class LoadedWidgetState(
+            val snapshot: CampusWidgetSnapshot,
+            val styles: WidgetStyleStore
         )
 
         private val COURSE_BG_RES = intArrayOf(
@@ -149,9 +174,45 @@ class NextClassWidget : AppWidgetProvider() {
 
         fun hasAnyWidgets(context: Context): Boolean {
             val mgr = AppWidgetManager.getInstance(context) ?: return false
-            return ALL_RECEIVERS.any { cls ->
-                mgr.getAppWidgetIds(ComponentName(context, cls)).isNotEmpty()
+            return CampusWidgetKind.entries.any { kind ->
+                mgr.getAppWidgetIds(ComponentName(context, kind.receiverClass)).isNotEmpty()
             }
+        }
+
+        /** 列出当前桌面上所有已添加的小组件实例（供装扮工坊逐个编辑）。 */
+        fun getPlacedWidgets(context: Context): List<PlacedWidgetInfo> {
+            val mgr = AppWidgetManager.getInstance(context) ?: return emptyList()
+            val out = ArrayList<PlacedWidgetInfo>()
+            CampusWidgetKind.entries.forEach { kind ->
+                val ids = mgr.getAppWidgetIds(ComponentName(context, kind.receiverClass))
+                ids.forEach { id -> out.add(PlacedWidgetInfo(id, kind)) }
+            }
+            return out
+        }
+
+        /** 根据 `appWidgetId` 反查组件类型，供长按配置页展示对应预览。 */
+        fun kindOf(context: Context, widgetId: Int): CampusWidgetKind {
+            val mgr = AppWidgetManager.getInstance(context) ?: return CampusWidgetKind.NEXT_CLASS
+            val provider = runCatching { mgr.getAppWidgetInfo(widgetId)?.provider }.getOrNull()
+            if (provider != null) {
+                CampusWidgetKind.entries.firstOrNull {
+                    it.receiverClass.name == provider.className
+                }?.let { return it }
+            }
+            CampusWidgetKind.entries.forEach { kind ->
+                val ids = mgr.getAppWidgetIds(ComponentName(context, kind.receiverClass))
+                if (widgetId in ids) return kind
+            }
+            return CampusWidgetKind.NEXT_CLASS
+        }
+
+        /** 请求系统启动器把指定类型的小组件一键固定到桌面（API 26+）。 */
+        fun requestPin(context: Context, kind: CampusWidgetKind): Boolean {
+            val mgr = AppWidgetManager.getInstance(context) ?: return false
+            if (!mgr.isRequestPinAppWidgetSupported) return false
+            return runCatching {
+                mgr.requestPinAppWidget(ComponentName(context, kind.receiverClass), null, null)
+            }.getOrDefault(false)
         }
 
         /** 渲染全套校园桌面小组件，并重排下一次边界闹钟。 */
@@ -170,13 +231,38 @@ class NextClassWidget : AppWidgetProvider() {
                 return
             }
 
-            val snapshot = loadSnapshot(context)
-            nextIds.forEach { renderNextClass(context, mgr, it, snapshot) }
-            compactIds.forEach { renderCompactNext(context, mgr, it, snapshot) }
-            todayIds.forEach { renderTodaySchedule(context, mgr, it, snapshot) }
-            verticalIds.forEach { renderTodayVertical(context, mgr, it, snapshot) }
-            weekIds.forEach { renderWeekSchedule(context, mgr, it, snapshot) }
+            val loaded = loadState(context)
+            nextIds.forEach { id ->
+                renderNextClass(context, mgr, id, loaded.snapshot, loaded.styles.resolve(id))
+            }
+            compactIds.forEach { id ->
+                renderCompactNext(context, mgr, id, loaded.snapshot, loaded.styles.resolve(id))
+            }
+            todayIds.forEach { id ->
+                renderTodaySchedule(context, mgr, id, loaded.snapshot, loaded.styles.resolve(id))
+            }
+            verticalIds.forEach { id ->
+                renderTodayVertical(context, mgr, id, loaded.snapshot, loaded.styles.resolve(id))
+            }
+            weekIds.forEach { id ->
+                renderWeekSchedule(context, mgr, id, loaded.snapshot, loaded.styles.resolve(id))
+            }
 
+            WidgetScheduler.scheduleNextBoundary(context)
+        }
+
+        /** 立即刷新单个小组件实例（供长按配置页保存后立刻生效）。 */
+        fun refreshSingle(context: Context, widgetId: Int) {
+            val mgr = AppWidgetManager.getInstance(context) ?: return
+            val loaded = loadState(context)
+            val style = loaded.styles.resolve(widgetId)
+            when (kindOf(context, widgetId)) {
+                CampusWidgetKind.NEXT_CLASS -> renderNextClass(context, mgr, widgetId, loaded.snapshot, style)
+                CampusWidgetKind.COMPACT_NEXT -> renderCompactNext(context, mgr, widgetId, loaded.snapshot, style)
+                CampusWidgetKind.TODAY_SCHEDULE -> renderTodaySchedule(context, mgr, widgetId, loaded.snapshot, style)
+                CampusWidgetKind.TODAY_VERTICAL -> renderTodayVertical(context, mgr, widgetId, loaded.snapshot, style)
+                CampusWidgetKind.WEEK_SCHEDULE -> renderWeekSchedule(context, mgr, widgetId, loaded.snapshot, style)
+            }
             WidgetScheduler.scheduleNextBoundary(context)
         }
 
@@ -188,10 +274,11 @@ class NextClassWidget : AppWidgetProvider() {
         }
 
         internal fun render(context: Context, mgr: AppWidgetManager, widgetId: Int) {
-            renderNextClass(context, mgr, widgetId, loadSnapshot(context))
+            val loaded = loadState(context)
+            renderNextClass(context, mgr, widgetId, loaded.snapshot, loaded.styles.resolve(widgetId))
         }
 
-        private fun loadSnapshot(context: Context): CampusWidgetSnapshot {
+        private fun loadState(context: Context): LoadedWidgetState {
             val repo = AppRepository.get(context)
             return runBlocking {
                 val courses = repo.courses.first()
@@ -199,13 +286,15 @@ class NextClassWidget : AppWidgetProvider() {
                 val term = repo.selectedTerm.first()
                 val periodTimes = repo.scheduleTiming.first().toPairs()
                 val adjustments = repo.scheduleAdjustments.first()
-                CampusWidgetSnapshot.build(
+                val styles = repo.widgetStyleStore.first()
+                val snapshot = CampusWidgetSnapshot.build(
                     courses = courses,
                     settings = settings,
                     termLabel = term.label,
                     periodTimes = periodTimes,
                     adjustments = adjustments
                 )
+                LoadedWidgetState(snapshot, styles)
             }
         }
 
@@ -231,45 +320,50 @@ class NextClassWidget : AppWidgetProvider() {
             context: Context,
             mgr: AppWidgetManager,
             widgetId: Int,
-            snapshot: CampusWidgetSnapshot
+            snapshot: CampusWidgetSnapshot,
+            style: WidgetStyleConfig
         ) = renderWithFallback(context, mgr, widgetId, snapshot, openToday = false) {
-            buildNextClassViews(context, snapshot)
+            buildNextClassViews(context, mgr, widgetId, snapshot, style)
         }
 
         private fun renderCompactNext(
             context: Context,
             mgr: AppWidgetManager,
             widgetId: Int,
-            snapshot: CampusWidgetSnapshot
+            snapshot: CampusWidgetSnapshot,
+            style: WidgetStyleConfig
         ) = renderWithFallback(context, mgr, widgetId, snapshot, openToday = false) {
-            buildCompactNextViews(context, snapshot)
+            buildCompactNextViews(context, mgr, widgetId, snapshot, style)
         }
 
         private fun renderTodaySchedule(
             context: Context,
             mgr: AppWidgetManager,
             widgetId: Int,
-            snapshot: CampusWidgetSnapshot
+            snapshot: CampusWidgetSnapshot,
+            style: WidgetStyleConfig
         ) = renderWithFallback(context, mgr, widgetId, snapshot, openToday = true) {
-            buildTodayScheduleViews(context, snapshot)
+            buildTodayScheduleViews(context, mgr, widgetId, snapshot, style)
         }
 
         private fun renderTodayVertical(
             context: Context,
             mgr: AppWidgetManager,
             widgetId: Int,
-            snapshot: CampusWidgetSnapshot
+            snapshot: CampusWidgetSnapshot,
+            style: WidgetStyleConfig
         ) = renderWithFallback(context, mgr, widgetId, snapshot, openToday = true) {
-            buildTodayVerticalViews(context, snapshot)
+            buildTodayVerticalViews(context, mgr, widgetId, snapshot, style)
         }
 
         private fun renderWeekSchedule(
             context: Context,
             mgr: AppWidgetManager,
             widgetId: Int,
-            snapshot: CampusWidgetSnapshot
+            snapshot: CampusWidgetSnapshot,
+            style: WidgetStyleConfig
         ) = renderWithFallback(context, mgr, widgetId, snapshot, openToday = false) {
-            buildWeekScheduleViews(context, snapshot)
+            buildWeekScheduleViews(context, mgr, widgetId, snapshot, style)
         }
 
         private fun validate(context: Context, views: RemoteViews): Boolean =
@@ -302,13 +396,143 @@ class NextClassWidget : AppWidgetProvider() {
             return views
         }
 
-        private fun buildNextClassViews(context: Context, snapshot: CampusWidgetSnapshot): RemoteViews {
+        private fun applyGlassBackdrop(
+            context: Context,
+            mgr: AppWidgetManager,
+            widgetId: Int,
+            kind: CampusWidgetKind,
+            style: WidgetStyleConfig,
+            views: RemoteViews,
+            bgImageId: Int
+        ): ResolvedWidgetPalette {
+            val (wDp, hDp) = WidgetGlassRenderer.resolveWidgetSizeDp(
+                mgr, widgetId, kind.defaultWidthDp, kind.defaultHeightDp
+            )
+            val rendered = WidgetGlassRenderer.renderBackdrop(context, style, wDp, hDp)
+            views.setImageViewBitmap(bgImageId, rendered.bitmap)
+            return rendered.palette
+        }
+
+        private fun applyPillStyle(
+            views: RemoteViews,
+            pillId: Int,
+            palette: ResolvedWidgetPalette,
+            style: WidgetStyleConfig
+        ) {
+            views.setTextColor(pillId, palette.accentText)
+            if (style.itemSurfaceOpacity < 0.04f) {
+                views.setInt(pillId, "setBackgroundResource", 0)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                views.setInt(pillId, "setBackgroundResource", R.drawable.widget_pill_mask)
+                views.setColorStateList(
+                    pillId,
+                    "setBackgroundTintList",
+                    ColorStateList.valueOf(palette.pillBgArgb)
+                )
+            } else {
+                views.setInt(
+                    pillId,
+                    "setBackgroundResource",
+                    if (palette.isDarkSurface) R.drawable.widget_pill_dark else R.drawable.widget_pill
+                )
+            }
+        }
+
+        private fun applyItemRowStyle(
+            views: RemoteViews,
+            rowId: Int,
+            isOngoing: Boolean,
+            palette: ResolvedWidgetPalette,
+            style: WidgetStyleConfig
+        ) {
+            if (!isOngoing && style.itemSurfaceOpacity < 0.04f) {
+                views.setInt(rowId, "setBackgroundResource", 0)
+                return
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                views.setInt(rowId, "setBackgroundResource", R.drawable.widget_item_mask)
+                views.setColorStateList(
+                    rowId,
+                    "setBackgroundTintList",
+                    ColorStateList.valueOf(if (isOngoing) palette.itemActiveBgArgb else palette.itemBgArgb)
+                )
+            } else {
+                val res = when {
+                    isOngoing && palette.isDarkSurface -> R.drawable.widget_item_active_dark
+                    isOngoing -> R.drawable.widget_item_active_bg
+                    palette.isDarkSurface -> R.drawable.widget_item_bg_dark
+                    else -> R.drawable.widget_item_bg
+                }
+                views.setInt(rowId, "setBackgroundResource", res)
+            }
+        }
+
+        private fun applyTodayColStyle(
+            views: RemoteViews,
+            colId: Int,
+            isToday: Boolean,
+            palette: ResolvedWidgetPalette
+        ) {
+            if (!isToday) {
+                views.setInt(colId, "setBackgroundResource", 0)
+                return
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                views.setInt(colId, "setBackgroundResource", R.drawable.widget_col_today_mask)
+                views.setColorStateList(
+                    colId,
+                    "setBackgroundTintList",
+                    ColorStateList.valueOf(palette.todayColBgArgb)
+                )
+            } else {
+                views.setInt(
+                    colId,
+                    "setBackgroundResource",
+                    if (palette.isDarkSurface) R.drawable.widget_col_today_dark else R.drawable.widget_col_today_bg
+                )
+            }
+        }
+
+        private fun bindRefreshButton(
+            context: Context,
+            views: RemoteViews,
+            refreshId: Int,
+            style: WidgetStyleConfig,
+            palette: ResolvedWidgetPalette
+        ) {
+            if (style.showRefreshButton) {
+                views.setViewVisibility(refreshId, View.VISIBLE)
+                views.setInt(refreshId, "setColorFilter", palette.secondaryText)
+                views.setOnClickPendingIntent(refreshId, manualRefreshIntent(context))
+            } else {
+                views.setViewVisibility(refreshId, View.GONE)
+            }
+        }
+
+        private fun setScaledTextSize(views: RemoteViews, id: Int, baseSp: Float, scale: Float) {
+            views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, baseSp * scale)
+        }
+
+        private fun buildNextClassViews(
+            context: Context,
+            mgr: AppWidgetManager,
+            widgetId: Int,
+            snapshot: CampusWidgetSnapshot,
+            style: WidgetStyleConfig
+        ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_next_class)
+            val palette = applyGlassBackdrop(
+                context, mgr, widgetId, CampusWidgetKind.NEXT_CLASS, style, views, R.id.widget_bg_image
+            )
             views.setOnClickPendingIntent(R.id.widget_root, launchIntent(context, openToday = false))
+            bindRefreshButton(context, views, R.id.widget_refresh, style, palette)
             bindNextClassContent(
                 context = context,
                 views = views,
                 snapshot = snapshot,
+                style = style,
+                palette = palette,
+                compact = false,
                 pillId = R.id.widget_pill,
                 countdownId = R.id.widget_countdown,
                 courseId = R.id.widget_course,
@@ -320,13 +544,26 @@ class NextClassWidget : AppWidgetProvider() {
             return views
         }
 
-        private fun buildCompactNextViews(context: Context, snapshot: CampusWidgetSnapshot): RemoteViews {
+        private fun buildCompactNextViews(
+            context: Context,
+            mgr: AppWidgetManager,
+            widgetId: Int,
+            snapshot: CampusWidgetSnapshot,
+            style: WidgetStyleConfig
+        ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_compact_next)
+            val palette = applyGlassBackdrop(
+                context, mgr, widgetId, CampusWidgetKind.COMPACT_NEXT, style, views, R.id.compact_bg_image
+            )
             views.setOnClickPendingIntent(R.id.compact_root, launchIntent(context, openToday = false))
+            bindRefreshButton(context, views, R.id.compact_refresh, style, palette)
             bindNextClassContent(
                 context = context,
                 views = views,
                 snapshot = snapshot,
+                style = style,
+                palette = palette,
+                compact = true,
                 pillId = R.id.compact_pill,
                 countdownId = R.id.compact_countdown,
                 courseId = R.id.compact_course,
@@ -342,6 +579,9 @@ class NextClassWidget : AppWidgetProvider() {
             context: Context,
             views: RemoteViews,
             snapshot: CampusWidgetSnapshot,
+            style: WidgetStyleConfig,
+            palette: ResolvedWidgetPalette,
+            compact: Boolean,
             pillId: Int,
             countdownId: Int,
             courseId: Int,
@@ -350,6 +590,23 @@ class NextClassWidget : AppWidgetProvider() {
             emptyTitleId: Int,
             emptyHintId: Int
         ) {
+            val scale = style.textScale
+            applyPillStyle(views, pillId, palette, style)
+            views.setTextColor(countdownId, palette.countdownText)
+            views.setTextColor(courseId, palette.primaryText)
+            views.setTextColor(whenId, palette.secondaryText)
+            views.setTextColor(placeId, palette.accentText)
+            views.setTextColor(emptyTitleId, palette.primaryText)
+            views.setTextColor(emptyHintId, palette.secondaryText)
+
+            setScaledTextSize(views, pillId, if (compact) 10f else 11f, scale)
+            setScaledTextSize(views, countdownId, if (compact) 10f else 11f, scale)
+            setScaledTextSize(views, courseId, if (compact) 14f else 16f, scale)
+            setScaledTextSize(views, whenId, if (compact) 10.5f else 11f, scale)
+            setScaledTextSize(views, placeId, if (compact) 10.5f else 11f, scale)
+            setScaledTextSize(views, emptyTitleId, if (compact) 14f else 16f, scale)
+            setScaledTextSize(views, emptyHintId, if (compact) 10.5f else 11f, scale)
+
             val info = snapshot.nextClass
             if (info == null) {
                 views.setViewVisibility(countdownId, View.GONE)
@@ -375,10 +632,13 @@ class NextClassWidget : AppWidgetProvider() {
             views.setViewVisibility(whenId, View.VISIBLE)
 
             views.setTextViewText(pillId, pillText(info))
+            if (info.ongoing) {
+                views.setTextColor(pillId, palette.ongoingText)
+            }
             views.setTextViewText(courseId, info.courseName)
             views.setTextViewText(whenId, info.periodText)
 
-            if (info.location.isNotBlank()) {
+            if (style.showLocation && info.location.isNotBlank()) {
                 views.setViewVisibility(placeId, View.VISIBLE)
                 views.setTextViewText(placeId, "@" + info.location)
             } else {
@@ -399,16 +659,42 @@ class NextClassWidget : AppWidgetProvider() {
             }
         }
 
-        private fun buildTodayScheduleViews(context: Context, snapshot: CampusWidgetSnapshot): RemoteViews {
+        private fun buildTodayScheduleViews(
+            context: Context,
+            mgr: AppWidgetManager,
+            widgetId: Int,
+            snapshot: CampusWidgetSnapshot,
+            style: WidgetStyleConfig
+        ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_today_schedule)
+            val palette = applyGlassBackdrop(
+                context, mgr, widgetId, CampusWidgetKind.TODAY_SCHEDULE, style, views, R.id.today_bg_image
+            )
             views.setOnClickPendingIntent(R.id.today_root, launchIntent(context, openToday = true))
+            bindRefreshButton(context, views, R.id.today_refresh, style, palette)
+
+            val scale = style.textScale
+            views.setTextColor(R.id.today_title, palette.primaryText)
+            setScaledTextSize(views, R.id.today_title, 13f, scale)
+            applyPillStyle(views, R.id.today_badge, palette, style)
+            setScaledTextSize(views, R.id.today_badge, 10.5f, scale)
+            views.setTextColor(R.id.today_more, palette.countdownText)
+            setScaledTextSize(views, R.id.today_more, 10f, scale)
+            views.setTextColor(R.id.today_empty_title, palette.primaryText)
+            setScaledTextSize(views, R.id.today_empty_title, 15f, scale)
+            views.setTextColor(R.id.today_empty_hint, palette.secondaryText)
+            setScaledTextSize(views, R.id.today_empty_hint, 11f, scale)
 
             views.setTextViewText(R.id.today_title, "今日课表 · ${snapshot.dateLabel}")
             val weekPart = if (snapshot.currentWeek > 0) "第${snapshot.currentWeek}周" else "未开课"
-            views.setTextViewText(R.id.today_badge, "$weekPart · ${snapshot.todayCourses.size}节")
+            val visibleList = if (style.hideFinishedToday) {
+                snapshot.todayCourses.filter { it.status != WidgetCourseStatus.FINISHED }
+            } else {
+                snapshot.todayCourses
+            }
+            views.setTextViewText(R.id.today_badge, "$weekPart · ${visibleList.size}节")
 
-            val list = snapshot.todayCourses
-            if (list.isEmpty()) {
+            if (visibleList.isEmpty()) {
                 TODAY_ROWS.forEach { views.setViewVisibility(it.root, View.GONE) }
                 views.setViewVisibility(R.id.today_more, View.GONE)
                 views.setViewVisibility(R.id.today_empty_title, View.VISIBLE)
@@ -417,10 +703,14 @@ class NextClassWidget : AppWidgetProvider() {
                     views.setTextViewText(R.id.today_empty_title, context.getString(R.string.widget_empty_no_data))
                     views.setTextViewText(R.id.today_empty_hint, context.getString(R.string.widget_empty_no_data_hint))
                 } else {
-                    views.setTextViewText(R.id.today_empty_title, "今日无课 · 放松一下")
+                    val allDone = snapshot.todayCourses.isNotEmpty()
+                    views.setTextViewText(
+                        R.id.today_empty_title,
+                        if (allDone) "今日课程已全部结束" else "今日无课 · 放松一下"
+                    )
                     val tomorrowHint = snapshot.tomorrowFirst?.let {
                         "明日首节：${it.courseName} ${it.startTime}" +
-                            if (it.location.isNotBlank()) " @${it.location}" else ""
+                            if (style.showLocation && it.location.isNotBlank()) " @${it.location}" else ""
                     } ?: "点这里查看完整课表"
                     views.setTextViewText(R.id.today_empty_hint, tomorrowHint)
                 }
@@ -431,43 +721,42 @@ class NextClassWidget : AppWidgetProvider() {
             views.setViewVisibility(R.id.today_empty_hint, View.GONE)
 
             TODAY_ROWS.forEachIndexed { idx, row ->
-                val item = list.getOrNull(idx)
+                val item = visibleList.getOrNull(idx)
                 if (item == null) {
                     views.setViewVisibility(row.root, View.GONE)
                 } else {
                     views.setViewVisibility(row.root, View.VISIBLE)
                     val isOngoing = item.status == WidgetCourseStatus.ONGOING
                     val isFinished = item.status == WidgetCourseStatus.FINISHED
-                    views.setInt(
-                        row.root,
-                        "setBackgroundResource",
-                        if (isOngoing) R.drawable.widget_item_active_bg else R.drawable.widget_item_bg
-                    )
+                    applyItemRowStyle(views, row.root, isOngoing, palette, style)
                     val timePrefix = if (isOngoing) "上课中 · " else ""
                     views.setTextViewText(row.time, "$timePrefix${item.startTime}")
                     views.setTextColor(
                         row.time,
                         when {
-                            isOngoing -> Color.parseColor("#1B8F3A")
-                            isFinished -> Color.parseColor("#8E95A2")
-                            else -> Color.parseColor("#0A84FF")
+                            isOngoing -> palette.ongoingText
+                            isFinished -> palette.mutedText
+                            else -> palette.accentText
                         }
                     )
+                    setScaledTextSize(views, row.time, 10.5f, scale)
+
                     views.setTextViewText(row.name, item.courseName)
-                    views.setTextColor(
-                        row.name,
-                        if (isFinished) Color.parseColor("#7A818E") else Color.parseColor("#16181D")
-                    )
-                    if (item.location.isNotBlank()) {
+                    views.setTextColor(row.name, if (isFinished) palette.mutedText else palette.primaryText)
+                    setScaledTextSize(views, row.name, 11.5f, scale)
+
+                    if (style.showLocation && item.location.isNotBlank()) {
                         views.setViewVisibility(row.place, View.VISIBLE)
                         views.setTextViewText(row.place, "@${item.location}")
+                        views.setTextColor(row.place, palette.secondaryText)
+                        setScaledTextSize(views, row.place, 10.5f, scale)
                     } else {
                         views.setViewVisibility(row.place, View.GONE)
                     }
                 }
             }
 
-            val extra = list.size - TODAY_ROWS.size
+            val extra = visibleList.size - TODAY_ROWS.size
             if (extra > 0) {
                 views.setViewVisibility(R.id.today_more, View.VISIBLE)
                 views.setTextViewText(R.id.today_more, "还有 $extra 节课 · 点此查看完整今日课表")
@@ -477,16 +766,43 @@ class NextClassWidget : AppWidgetProvider() {
             return views
         }
 
-        private fun buildTodayVerticalViews(context: Context, snapshot: CampusWidgetSnapshot): RemoteViews {
+        private fun buildTodayVerticalViews(
+            context: Context,
+            mgr: AppWidgetManager,
+            widgetId: Int,
+            snapshot: CampusWidgetSnapshot,
+            style: WidgetStyleConfig
+        ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_today_vertical)
+            val palette = applyGlassBackdrop(
+                context, mgr, widgetId, CampusWidgetKind.TODAY_VERTICAL, style, views, R.id.vtoday_bg_image
+            )
             views.setOnClickPendingIntent(R.id.vtoday_root, launchIntent(context, openToday = true))
+            bindRefreshButton(context, views, R.id.vtoday_refresh, style, palette)
+
+            val scale = style.textScale
+            views.setTextColor(R.id.vtoday_title, palette.primaryText)
+            setScaledTextSize(views, R.id.vtoday_title, 13.5f, scale)
+            applyPillStyle(views, R.id.vtoday_sub, palette, style)
+            setScaledTextSize(views, R.id.vtoday_sub, 10f, scale)
+            views.setTextColor(R.id.vtoday_more, palette.countdownText)
+            setScaledTextSize(views, R.id.vtoday_more, 10f, scale)
+            views.setTextColor(R.id.vtoday_empty_title, palette.primaryText)
+            setScaledTextSize(views, R.id.vtoday_empty_title, 14f, scale)
+            views.setTextColor(R.id.vtoday_empty_hint, palette.secondaryText)
+            setScaledTextSize(views, R.id.vtoday_empty_hint, 10.5f, scale)
 
             views.setTextViewText(R.id.vtoday_title, "今日课表")
             val weekPart = if (snapshot.currentWeek > 0) "第${snapshot.currentWeek}周" else "未开课"
             views.setTextViewText(R.id.vtoday_sub, "${snapshot.shortDateLabel} · $weekPart")
 
-            val list = snapshot.todayCourses
-            if (list.isEmpty()) {
+            val visibleList = if (style.hideFinishedToday) {
+                snapshot.todayCourses.filter { it.status != WidgetCourseStatus.FINISHED }
+            } else {
+                snapshot.todayCourses
+            }
+
+            if (visibleList.isEmpty()) {
                 VTODAY_ROWS.forEach { views.setViewVisibility(it.root, View.GONE) }
                 views.setViewVisibility(R.id.vtoday_more, View.GONE)
                 views.setViewVisibility(R.id.vtoday_empty_title, View.VISIBLE)
@@ -495,7 +811,11 @@ class NextClassWidget : AppWidgetProvider() {
                     views.setTextViewText(R.id.vtoday_empty_title, "还没有课表")
                     views.setTextViewText(R.id.vtoday_empty_hint, context.getString(R.string.widget_empty_no_data_hint))
                 } else {
-                    views.setTextViewText(R.id.vtoday_empty_title, "今日无课")
+                    val allDone = snapshot.todayCourses.isNotEmpty()
+                    views.setTextViewText(
+                        R.id.vtoday_empty_title,
+                        if (allDone) "今日课已结束" else "今日无课"
+                    )
                     val hint = snapshot.tomorrowFirst?.let {
                         "明日：${it.courseName} ${it.startTime}"
                     } ?: "点这里查看周课表"
@@ -508,18 +828,14 @@ class NextClassWidget : AppWidgetProvider() {
             views.setViewVisibility(R.id.vtoday_empty_hint, View.GONE)
 
             VTODAY_ROWS.forEachIndexed { idx, row ->
-                val item = list.getOrNull(idx)
+                val item = visibleList.getOrNull(idx)
                 if (item == null) {
                     views.setViewVisibility(row.root, View.GONE)
                 } else {
                     views.setViewVisibility(row.root, View.VISIBLE)
                     val isOngoing = item.status == WidgetCourseStatus.ONGOING
                     val isFinished = item.status == WidgetCourseStatus.FINISHED
-                    views.setInt(
-                        row.root,
-                        "setBackgroundResource",
-                        if (isOngoing) R.drawable.widget_item_active_bg else R.drawable.widget_item_bg
-                    )
+                    applyItemRowStyle(views, row.root, isOngoing, palette, style)
                     val tag = when (item.status) {
                         WidgetCourseStatus.ONGOING -> "正在上 · "
                         WidgetCourseStatus.FINISHED -> "已结束 · "
@@ -529,26 +845,29 @@ class NextClassWidget : AppWidgetProvider() {
                     views.setTextColor(
                         row.meta,
                         when {
-                            isOngoing -> Color.parseColor("#1B8F3A")
-                            isFinished -> Color.parseColor("#8E95A2")
-                            else -> Color.parseColor("#0A84FF")
+                            isOngoing -> palette.ongoingText
+                            isFinished -> palette.mutedText
+                            else -> palette.accentText
                         }
                     )
+                    setScaledTextSize(views, row.meta, 9.5f, scale)
+
                     views.setTextViewText(row.name, item.courseName)
-                    views.setTextColor(
-                        row.name,
-                        if (isFinished) Color.parseColor("#7A818E") else Color.parseColor("#16181D")
-                    )
-                    if (item.location.isNotBlank()) {
+                    views.setTextColor(row.name, if (isFinished) palette.mutedText else palette.primaryText)
+                    setScaledTextSize(views, row.name, 11.5f, scale)
+
+                    if (style.showLocation && item.location.isNotBlank()) {
                         views.setViewVisibility(row.place, View.VISIBLE)
                         views.setTextViewText(row.place, "@${item.location}")
+                        views.setTextColor(row.place, palette.secondaryText)
+                        setScaledTextSize(views, row.place, 9.5f, scale)
                     } else {
                         views.setViewVisibility(row.place, View.GONE)
                     }
                 }
             }
 
-            val extra = list.size - VTODAY_ROWS.size
+            val extra = visibleList.size - VTODAY_ROWS.size
             if (extra > 0) {
                 views.setViewVisibility(R.id.vtoday_more, View.VISIBLE)
                 views.setTextViewText(R.id.vtoday_more, "+ 还有 $extra 节课")
@@ -558,9 +877,29 @@ class NextClassWidget : AppWidgetProvider() {
             return views
         }
 
-        private fun buildWeekScheduleViews(context: Context, snapshot: CampusWidgetSnapshot): RemoteViews {
+        private fun buildWeekScheduleViews(
+            context: Context,
+            mgr: AppWidgetManager,
+            widgetId: Int,
+            snapshot: CampusWidgetSnapshot,
+            style: WidgetStyleConfig
+        ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_week_schedule)
+            val palette = applyGlassBackdrop(
+                context, mgr, widgetId, CampusWidgetKind.WEEK_SCHEDULE, style, views, R.id.week_bg_image
+            )
             views.setOnClickPendingIntent(R.id.week_root, launchIntent(context, openToday = false))
+            bindRefreshButton(context, views, R.id.week_refresh, style, palette)
+
+            val scale = style.textScale
+            applyPillStyle(views, R.id.week_title, palette, style)
+            setScaledTextSize(views, R.id.week_title, 10.5f, scale)
+            views.setTextColor(R.id.week_sub, palette.secondaryText)
+            setScaledTextSize(views, R.id.week_sub, 10.5f, scale)
+            views.setTextColor(R.id.week_empty, palette.secondaryText)
+            setScaledTextSize(views, R.id.week_empty, 11f, scale)
+            views.setTextColor(R.id.week_footer, palette.countdownText)
+            setScaledTextSize(views, R.id.week_footer, 10f, scale)
 
             val weekLabel = if (snapshot.currentWeek > 0) "第 ${snapshot.currentWeek} 周" else "本周课表"
             views.setTextViewText(R.id.week_title, weekLabel)
@@ -591,13 +930,10 @@ class NextClassWidget : AppWidgetProvider() {
                 views.setTextViewText(colIds.header, dayCol.dayLabel)
                 views.setTextColor(
                     colIds.header,
-                    if (dayCol.isToday) Color.parseColor("#0A84FF") else Color.parseColor("#60646C")
+                    if (dayCol.isToday) palette.accentText else palette.secondaryText
                 )
-                views.setInt(
-                    colIds.col,
-                    "setBackgroundResource",
-                    if (dayCol.isToday) R.drawable.widget_col_today_bg else 0
-                )
+                setScaledTextSize(views, colIds.header, 10f, scale)
+                applyTodayColStyle(views, colIds.col, dayCol.isToday, palette)
 
                 colIds.cards.forEachIndexed { cIdx, cardIds ->
                     val item = dayCol.items.getOrNull(cIdx)
@@ -610,9 +946,12 @@ class NextClassWidget : AppWidgetProvider() {
                         views.setInt(cardIds.card, "setBackgroundResource", bg)
                         views.setTextViewText(cardIds.period, item.periodText)
                         views.setTextViewText(cardIds.name, item.courseName)
-                        if (item.location.isNotBlank()) {
+                        setScaledTextSize(views, cardIds.period, 8.5f, scale)
+                        setScaledTextSize(views, cardIds.name, 9.5f, scale)
+                        if (style.showLocation && item.location.isNotBlank()) {
                             views.setViewVisibility(cardIds.room, View.VISIBLE)
                             views.setTextViewText(cardIds.room, "@${item.location}")
+                            setScaledTextSize(views, cardIds.room, 8f, scale)
                         } else {
                             views.setViewVisibility(cardIds.room, View.GONE)
                         }
@@ -623,6 +962,8 @@ class NextClassWidget : AppWidgetProvider() {
                 if (extra > 0) {
                     views.setViewVisibility(colIds.more, View.VISIBLE)
                     views.setTextViewText(colIds.more, "+$extra")
+                    views.setTextColor(colIds.more, palette.secondaryText)
+                    setScaledTextSize(views, colIds.more, 9f, scale)
                 } else {
                     views.setViewVisibility(colIds.more, View.GONE)
                 }
@@ -651,11 +992,22 @@ class NextClassWidget : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
         }
+
+        private fun manualRefreshIntent(context: Context): PendingIntent {
+            val intent = Intent(context, NextClassWidgetReceiver::class.java)
+                .setAction(WidgetScheduler.ACTION_MANUAL_REFRESH)
+            return PendingIntent.getBroadcast(
+                context,
+                7422,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
     }
 }
 
 /**
- * 上下课边界刷新。
+ * 上下课边界刷新与手动快捷刷新广播动作。
  *
  * Chronometer 自己能倒数，但**课本身会换**：8:30 那节上完，组件还挂着它。
  * 系统对组件的定时刷新下限是 30 分钟，等它太晚，所以我们在**下一个边界时刻**
@@ -665,6 +1017,7 @@ object WidgetScheduler {
 
     private const val REQUEST_BOUNDARY = 7421
     const val ACTION_BOUNDARY = "com.mju.campus.widget.BOUNDARY"
+    const val ACTION_MANUAL_REFRESH = "com.mju.campus.widget.MANUAL_REFRESH"
 
     fun scheduleNextBoundary(context: Context) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return

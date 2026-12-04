@@ -13,14 +13,14 @@
 
 ---
 
-## 本次更新 v0.19.5
+## 本次更新 v0.19.6
 
-<img src="docs/shots/release-0.19.5.png" width="860" alt="MjuCampus v0.19.5">
+<img src="docs/shots/release-0.19.6.png" width="860" alt="MjuCampus v0.19.6">
 
-- **宿舍电费补全楼层**：房间选择器不再截断 60 条，3区2A 等楼栋可以完整看到 1–6 楼，并支持按楼层筛选。
-- **地图 OriginOS 修复**：过滤 vivo/OriginOS WebView 的非致命 `touchmove` 警告，补充 MapLibre 触摸手势 CSS，不再弹出红色 JS 提示。
-- **电费会话自动保活**：每 6 小时自动访问一次电费页续期 `PHPSESSID`，减少闲置过期。
-- **应用内检查更新**：设置页可检查 GitHub Releases，自动下载 APK 并打开系统安装器，旧安装包下次启动自动清理。
+- **桌面小组件装扮工坊**：5 个组件统一支持液态玻璃自定义，7 套一键预设 + 底色/透明度/圆角/光斑/描边/内层通透度全可调。
+- **相册磨砂底图**：可选用自己的照片做组件背景，模糊强度与压暗蒙版可调，图片压缩后存应用私有目录。
+- **单组件独立换肤**：桌面长按组件进入配置，只改这一个；删除组件自动清理覆盖配置与背景图。
+- **组件内一键刷新**：右上角可选刷新按钮，点一下直接重画课表；缩放组件时按新宽高重新渲染底图。
 
 ---
 
@@ -42,6 +42,10 @@
   <tr>
     <td align="center" colspan="2"><img src="docs/shots/app/map.png" width="300"><br><sub>校园地图（2D 建筑分类 · 搜索 · 定位）</sub></td>
     <td align="center" colspan="2"><img src="docs/shots/app/update.png" width="300"><br><sub>检查更新（自动下载并安装）</sub></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><img src="docs/shots/app/widget-studio.png" width="300"><br><sub>桌面小组件装扮工坊</sub></td>
+    <td align="center" colspan="2"><img src="docs/shots/app/widget-home.png" width="300"><br><sub>桌面上的液态玻璃组件</sub></td>
   </tr>
 </table>
 
@@ -74,6 +78,7 @@
 - **应用内更新**：设置页「检查更新」直接读取 GitHub Releases，发现新版本自动下载 APK 并拉起系统安装器，安装包在下次启动时自动清理。
 - **校园地图**：112 栋建筑、472 个楼层、12,659 个真实房间、34,482 节点步行路网；支持 2D/3D、搜索、室内平面、A* 导航、深链分享与课表联动（周次由 Kotlin `Weeks.parse` 统一算好下发，单双周、全角连字符、13/14 节与周日课程都不会漏）。
 - **Liquid Glass UI**：动态渐变、毛玻璃卡片、胶囊按钮、浮动底栏与大标题排版，支持深色 / 浅色主题。
+- **桌面小组件**：5 种尺寸（下一节课 4×2 / 迷你 2×2 / 今日课表横版 4×2 / 竖版 2×4 / 本周课表 4×4），支持液态玻璃装扮：7 套预设、底色与透明度、圆角、光斑、相册磨砂底图、文字自适应反色、单组件独立换肤与组件内一键刷新。
 
 ## 快速开始
 

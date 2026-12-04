@@ -7,5 +7,7 @@
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/widget_loading"
     android:previewImage="@drawable/widget_preview"
+    android:configure="com.mju.campus.widget.WidgetConfigActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" />

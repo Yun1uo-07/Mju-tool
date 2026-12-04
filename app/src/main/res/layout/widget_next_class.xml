@@ -31,16 +31,28 @@
   背景走 drawable（widget_bg.xml 的 26dp 圆角）。Android 12+ 系统会按自己的
   半径再裁一刀，但 MIUI / ColorOS 大量仍按组件自身背景绘制 —— 两边都给才一致。
 -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_frame"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/widget_bg"
-    android:orientation="vertical"
-    android:paddingStart="15dp"
-    android:paddingEnd="15dp"
-    android:paddingTop="12dp"
-    android:paddingBottom="12dp">
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/widget_bg_image"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_bg" />
+
+    <LinearLayout
+        android:id="@+id/widget_root"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingStart="15dp"
+        android:paddingEnd="15dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="12dp">
 
     <!-- 顶部：胶囊标签 + 倒计时 -->
     <LinearLayout
@@ -79,6 +91,16 @@
             android:textColor="#5E5CE6"
             android:textSize="11sp"
             android:textStyle="bold"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/widget_refresh"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_marginStart="6dp"
+            android:contentDescription="刷新小组件"
+            android:padding="2dp"
+            android:src="@drawable/ic_widget_refresh"
             android:visibility="gone" />
     </LinearLayout>
 
@@ -144,4 +166,5 @@
         android:textSize="11sp"
         android:visibility="gone" />
 
-</LinearLayout>
+    </LinearLayout>
+</FrameLayout>

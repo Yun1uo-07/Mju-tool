@@ -86,6 +86,17 @@
             android:exported="false"
             android:theme="@style/Theme.MjuCampus" />
 
+        <!-- 桌面长按单个小组件进入的独立液态玻璃装扮页 -->
+        <activity
+            android:name=".widget.WidgetConfigActivity"
+            android:exported="true"
+            android:label="小组件装扮"
+            android:theme="@style/Theme.MjuCampus">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".widget.NextClassWidgetReceiver"
             android:exported="true"
@@ -93,6 +104,7 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.mju.campus.widget.BOUNDARY" />
+                <action android:name="com.mju.campus.widget.MANUAL_REFRESH" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

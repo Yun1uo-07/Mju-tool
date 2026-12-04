@@ -1,19 +1,29 @@
-# MjuCampus v0.19.5
+# MjuCampus v0.19.6
 
-<img src="https://raw.githubusercontent.com/Yun1uo-07/Mju-tool/main/docs/shots/release-0.19.5.png" width="820" alt="MjuCampus v0.19.5">
+<img src="https://raw.githubusercontent.com/Yun1uo-07/Mju-tool/main/docs/shots/release-0.19.6.png" width="820" alt="MjuCampus v0.19.6">
 
-> 本次更新相对 **v0.19.4**，只列出本次改动。
+> 本次更新相对 **v0.19.5**，只列出本次改动。
 
-## 修复
+## 新增：桌面小组件装扮工坊
 
-- **宿舍电费房间选择器补全楼层**：去掉 `limit = 60` 的截断，3区2A 等楼栋现在能完整显示 1–6 楼全部房间；选择楼栋后新增「全部楼层 / 1楼…6楼」筛选，并显示「共 N 间 / N 层」。
-- **地图在 OriginOS / vivo 上的红色 JS 提示**：过滤 Chromium 的 `Ignored attempt to cancel a touchmove event with cancelable=false` 等非致命控制台警告，真正的 JS 异常仍会显示；MapLibre 画布补充 `touch-action:none`，减少系统手势和地图拖动抢事件。
+五个桌面小组件全部支持自定义外观，入口在「我的 → 教务与课表 → 桌面小组件装扮」。
 
-## 新增
+- **7 套一键预设**：液态极光（App 同款）、深空曜石、冰透无界、跟随系统、冰川蓝雾、星云薰衣草、樱花柔雾。
+- **玻璃材质可调**：背景底色（9 色色板 + 自定义取色）、背景不透明度、卡片圆角（8–34dp）、液态极光折射光斑、玻璃白雾与高光扫光、玻璃高光描边、内层课程卡片通透度。
+- **相册底图**：选一张照片做磨砂背景，可调模糊强度与压暗蒙版；图片导入时压缩到 512px 并存在应用私有目录，重启后不失效。
+- **文字自适应**：按底图/底色亮度自动决定深色或浅色文字，也可强制指定；字号 85%–120% 可调。
+- **单组件独立换肤**：桌面长按某个小组件 → 设置/配置，只改这一个；删除组件时自动清理它的覆盖配置和背景图，不留垃圾文件。
 
-- **电费会话自动保活**：保存/导入 `PHPSESSID` 后，App 每 6 小时自动请求一次电费页续期；开机、App 启动和更换 Cookie 后自动排程，清除 Cookie 时自动停止。减少会话闲置一天就失效的情况。
-- **应用内检查更新**：入口在「我的 → 关于、开源与隐私 → 检查更新」。发现 GitHub Releases 有新版本后自动下载 APK，完成后直接打开系统安装器；安装包缓存在 `cacheDir/updates`，下次启动 App 会自动清理旧包。
+## 新增：组件内一键刷新
+
+- 五个组件右上角可选显示刷新图标，点一下直接重画桌面课表，不用打开 App。
+- 缩放组件尺寸时会立刻按新宽高比重绘液态玻璃底图，不再拉伸模糊。
+
+## 改进
+
+- 组件布局改为「底图 ImageView + 内容层」结构，底图由 Kotlin 侧离屏渲染（纯 StackBlur，不依赖 RenderScript），Android 8–15 全兼容。
+- 组件可配置：`widgetFeatures="reconfigurable|configuration_optional"`，首次拖到桌面不会弹窗打断。
 
 ## 安装
 
-下载 `MjuCampus-v0.19.5-debug.apk` 安装即可（Android 8.0+）。首次安装更新包时，系统会要求允许「安装未知应用」。
+下载 `MjuCampus-v0.19.6-debug.apk` 安装即可（Android 8.0+）。已装旧版可直接覆盖，桌面小组件配置保留。

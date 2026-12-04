@@ -61,6 +61,7 @@ import com.mju.campus.ui.map.NavigationIslandPill
 import com.mju.campus.ui.theme.LiquidBackground
 import com.mju.campus.ui.theme.LiquidBottomBar
 import com.mju.campus.ui.theme.LiquidTab
+import com.mju.campus.ui.widget.WidgetStudioScreen
 
 @Composable
 fun AppRoot(
@@ -207,7 +208,8 @@ fun AppRoot(
                             onOpenServices = { navController.navigate("services") },
                             onOpenComprehensive = { navController.navigate("comprehensive") },
                             onOpenClassroom = { navController.navigate("classroom") },
-                            onOpenElectricity = { navController.navigate("electricity") }
+                            onOpenElectricity = { navController.navigate("electricity") },
+                            onOpenWidgetStudio = { navController.navigate("widget_studio") }
                         )
                     }
                     composable("jiaowu") { JiaowuScreen(vm, onBack = { navController.popBackStack() }) }
@@ -234,6 +236,7 @@ fun AppRoot(
                     composable("comprehensive") { ComprehensiveScreen(vm, onBack = { navController.popBackStack() }) }
                     composable("classroom") { ClassroomScreen(vm, onBack = { navController.popBackStack() }) }
                     composable("electricity") { ElectricityScreen(vm, onBack = { navController.popBackStack() }) }
+                    composable("widget_studio") { WidgetStudioScreen(vm, onBack = { navController.popBackStack() }) }
                 }
             }
         }

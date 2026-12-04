@@ -53,6 +53,7 @@ import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.School
@@ -180,7 +181,8 @@ fun ProfileScreen(
     onOpenServices: () -> Unit,
     onOpenComprehensive: () -> Unit,
     onOpenClassroom: () -> Unit,
-    onOpenElectricity: () -> Unit
+    onOpenElectricity: () -> Unit,
+    onOpenWidgetStudio: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -518,8 +520,18 @@ fun ProfileScreen(
                                 valueColor = if (enabledReminderCount > 0) LiquidColors.Blue else MaterialTheme.colorScheme.onSurfaceVariant,
                                 icon = Icons.Outlined.NotificationsActive,
                                 iconTint = LiquidColors.Orange,
-                                divider = false,
+                                divider = true,
                                 onClick = { currentPage = ProfilePage.REMINDERS }
+                            )
+                            SettingsNavRow(
+                                title = "桌面小组件装扮",
+                                subtitle = "背景颜色 · 透明度 · 液态光斑 · 相册磨砂 · 单组件定制",
+                                value = "液态玻璃",
+                                valueColor = LiquidColors.Teal,
+                                icon = Icons.Outlined.Palette,
+                                iconTint = LiquidColors.Teal,
+                                divider = false,
+                                onClick = onOpenWidgetStudio
                             )
                         }
 
