@@ -35,6 +35,7 @@ import com.mju.campus.data.chaoxing.ChaoxingClient
 import com.mju.campus.data.chaoxing.ChaoxingStudyClient
 import com.mju.campus.data.chaoxing.SignClient
 import com.mju.campus.data.jwglxt.ClassroomClient
+import com.mju.campus.data.jwglxt.CourseFilterOption
 import com.mju.campus.data.jwglxt.CourseOffer
 import com.mju.campus.data.jwglxt.CourseScope
 import com.mju.campus.data.jwglxt.CourseSection
@@ -44,6 +45,9 @@ import com.mju.campus.data.jwglxt.JwglSessionManager
 import com.mju.campus.data.jwglxt.JwglxtClient
 import com.mju.campus.data.jwglxt.JwglxtStudyClient
 import com.mju.campus.data.jwglxt.MjuCasClient
+import com.mju.campus.data.jwglxt.TextbookClient
+import com.mju.campus.data.jwglxt.TextbookItem
+import com.mju.campus.data.jwglxt.TextbookPage
 import com.mju.campus.data.jwglxt.SelectedCourse
 import com.mju.campus.data.jwglxt.SelectionOutcome
 import com.mju.campus.data.whq.WhqConfig
@@ -117,6 +121,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         repo.comprehensive.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ComprehensiveRecord())
 
     private val selectionClient by lazy { CourseSelectionClient() }
+    private val textbookClient by lazy { TextbookClient() }
     val whqConfig: StateFlow<WhqConfig> =
         repo.whqConfig.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WhqConfig())
 
@@ -842,12 +847,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun listSelectionOffers(scope: CourseScope, keyword: String, onDone: (Boolean, List<CourseOffer>, String) -> Unit) {
+    fun listSelectionOffers(
+        scope: CourseScope,
+        keyword: String,
+        filters: Map<String, String> = emptyMap(),
+        onDone: (Boolean, List<CourseOffer>, String) -> Unit
+    ) {
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
                 runCatching {
                     JwglSessionManager.withReadCookie(repo) { cookie ->
-                        selectionClient.listAllOffers(cookie, scope, keyword)
+                        selectionClient.listAllOffers(cookie, scope, keyword, filters)
                     }
                 }
             }
@@ -855,6 +865,71 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 onSuccess = { list -> onDone(true, list, "") },
                 onFailure = { e -> onDone(false, emptyList(), e.message ?: "加载可选课程失败") }
             )
+        }
+    }
+
+    /** 选课筛选下拉项：开课学院 / 年级 / 学院 / 有无余量。 */
+    fun loadSelectionFilters(onDone: (Boolean, Map<String, List<CourseFilterOption>>, String) -> Unit) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    JwglSessionManager.withReadCookie(repo) { cookie ->
+                        selectionClient.loadFilterOptions(cookie)
+                    }
+                }
+            }
+            res.fold(
+                onSuccess = { map -> onDone(true, map, "") },
+                onFailure = { e -> onDone(false, emptyMap(), e.message ?: "加载筛选项失败") }
+            )
+        }
+    }
+
+    /** 教材预订：按学年学期拉列表。 */
+    fun loadTextbooks(
+        xnm: String,
+        xqm: String,
+        keyword: String,
+        onDone: (Boolean, TextbookPage, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    JwglSessionManager.withReadCookie(repo) { cookie ->
+                        textbookClient.load(cookie, xnm, xqm, keyword, keyword)
+                    }
+                }
+            }
+            res.fold(
+                onSuccess = { page -> onDone(true, page, "") },
+                onFailure = { e -> onDone(false, TextbookPage(emptyList(), 0), e.message ?: "加载教材失败") }
+            )
+        }
+    }
+
+    fun bookTextbook(item: TextbookItem, onDone: (SelectionOutcome) -> Unit) {
+        viewModelScope.launch {
+            val out = withContext(Dispatchers.IO) {
+                runCatching {
+                    JwglSessionManager.withReadCookie(repo) { cookie ->
+                        textbookClient.book(cookie, item, confirmed = true)
+                    }
+                }.getOrElse { e -> SelectionOutcome(false, true, "网络异常，结果未知：${e.message.orEmpty()}") }
+            }
+            onDone(out)
+        }
+    }
+
+    fun unbookTextbook(item: TextbookItem, onDone: (SelectionOutcome) -> Unit) {
+        viewModelScope.launch {
+            val out = withContext(Dispatchers.IO) {
+                runCatching {
+                    JwglSessionManager.withReadCookie(repo) { cookie ->
+                        textbookClient.unbook(cookie, item, confirmed = true)
+                    }
+                }.getOrElse { e -> SelectionOutcome(false, true, "网络异常，结果未知：${e.message.orEmpty()}") }
+            }
+            onDone(out)
         }
     }
 

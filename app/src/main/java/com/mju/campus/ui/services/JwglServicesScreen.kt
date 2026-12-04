@@ -94,13 +94,6 @@ private val webServiceItems = listOf(
         tint = LiquidColors.Teal
     ),
     JwglWebServiceItem(
-        title = "教材预订",
-        subtitle = "学期教材选购与退订",
-        url = "http://jwgl.mju.edu.cn/jwglxt/jcgl/xsjcyd_cxXsjcydIndex.html?gnmkdm=N254010&layout=default",
-        icon = Icons.AutoMirrored.Outlined.MenuBook,
-        tint = LiquidColors.Mint
-    ),
-    JwglWebServiceItem(
         title = "成绩单打印",
         subtitle = "官方电子成绩单",
         url = "http://jwgl.mju.edu.cn/jwglxt/bysxx/cjd_cxXscjdIndex.html?gnmkdm=N305015&layout=default",
@@ -114,7 +107,8 @@ fun JwglServicesScreen(
     onBack: () -> Unit,
     onOpenExams: () -> Unit,
     onOpenProgress: () -> Unit,
-    onOpenSelection: () -> Unit
+    onOpenSelection: () -> Unit,
+    onOpenTextbook: () -> Unit
 ) {
     val context = LocalContext.current
     val openWeb: (String, String) -> Unit = { title, url ->
@@ -153,6 +147,14 @@ fun JwglServicesScreen(
                     tint = LiquidColors.Blue,
                     divider = true,
                     onClick = onOpenSelection
+                )
+                ServiceRow(
+                    title = "教材预订",
+                    subtitle = "按学期查看教材、预订与退订",
+                    icon = Icons.AutoMirrored.Outlined.MenuBook,
+                    tint = LiquidColors.Mint,
+                    divider = true,
+                    onClick = onOpenTextbook
                 )
                 ServiceRow(
                     title = "考试安排",

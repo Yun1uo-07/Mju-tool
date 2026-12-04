@@ -53,6 +53,7 @@ import com.mju.campus.ui.profile.ProfileScreen
 import com.mju.campus.ui.schedule.ScheduleScreen
 import com.mju.campus.ui.services.CourseSelectionScreen
 import com.mju.campus.ui.services.JwglServicesScreen
+import com.mju.campus.ui.services.TextbookScreen
 import com.mju.campus.ui.map.MapScreen
 import com.mju.campus.ui.map.NavLiveState
 import com.mju.campus.ui.map.NavNotificationHelper
@@ -220,11 +221,15 @@ fun AppRoot(
                             onBack = { navController.popBackStack() },
                             onOpenExams = { navController.navigate("exams") },
                             onOpenProgress = { navController.navigate("grades_progress") },
-                            onOpenSelection = { navController.navigate("course_selection") }
+                            onOpenSelection = { navController.navigate("course_selection") },
+                            onOpenTextbook = { navController.navigate("textbook") }
                         )
                     }
                     composable("course_selection") {
                         CourseSelectionScreen(vm, onBack = { navController.popBackStack() })
+                    }
+                    composable("textbook") {
+                        TextbookScreen(vm, onBack = { navController.popBackStack() })
                     }
                     composable("comprehensive") { ComprehensiveScreen(vm, onBack = { navController.popBackStack() }) }
                     composable("classroom") { ClassroomScreen(vm, onBack = { navController.popBackStack() }) }

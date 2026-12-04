@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mju.campus.data.jwglxt.CourseFilterOption
 import com.mju.campus.data.jwglxt.CourseOffer
 import com.mju.campus.data.jwglxt.CourseScope
 import com.mju.campus.data.jwglxt.CourseSection
@@ -72,6 +73,9 @@ fun CourseSelectionScreen(vm: MainViewModel, onBack: () -> Unit) {
     var context by remember { mutableStateOf<CourseSelectionContext?>(null) }
     var activeScope by remember { mutableStateOf<CourseScope?>(null) }
     var keyword by remember { mutableStateOf("") }
+    var filters by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var filterOptions by remember { mutableStateOf<Map<String, List<CourseFilterOption>>>(emptyMap()) }
+    var showFilters by remember { mutableStateOf(false) }
     var offers by remember { mutableStateOf<List<CourseOffer>>(emptyList()) }
     var selectedCourses by remember { mutableStateOf<List<SelectedCourse>>(emptyList()) }
 
@@ -86,7 +90,7 @@ fun CourseSelectionScreen(vm: MainViewModel, onBack: () -> Unit) {
         loading = true
         status = ""
         isError = false
-        vm.listSelectionOffers(scope, keyword.trim()) { ok, list, msg ->
+        vm.listSelectionOffers(scope, keyword.trim(), filters) { ok, list, msg ->
             loading = false
             isError = !ok
             if (ok) offers = list else status = msg
@@ -131,7 +135,10 @@ fun CourseSelectionScreen(vm: MainViewModel, onBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(Unit) { loadAll() }
+    LaunchedEffect(Unit) {
+        loadAll()
+        vm.loadSelectionFilters { ok, map, _ -> if (ok) filterOptions = map }
+    }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -249,6 +256,11 @@ fun CourseSelectionScreen(vm: MainViewModel, onBack: () -> Unit) {
                         GlassIconButton(onClick = { activeScope?.let { reloadOffers(it) } }) {
                             Icon(Icons.Filled.Search, contentDescription = "搜索", tint = LiquidColors.Blue)
                         }
+                        GlassChip(
+                            label = if (filters.isEmpty()) "筛选" else "筛选 ${filters.size}",
+                            selected = filters.isNotEmpty(),
+                            onClick = { showFilters = true }
+                        )
                     }
 
                     if (offers.isEmpty() && !loading) {
@@ -497,5 +509,87 @@ fun CourseSelectionScreen(vm: MainViewModel, onBack: () -> Unit) {
                 TextButton(onClick = { confirmDrop = null }) { Text("取消") }
             }
         )
+    }
+
+    if (showFilters) {
+        ModalBottomSheet(
+            onDismissRequest = { showFilters = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text("筛选课程", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    "不选就是全部；选完点「应用」重新查询。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FilterGroup("开课学院", "kkbm", filterOptions["kkbm"].orEmpty(), filters) { filters = it }
+                FilterGroup("年级", "nj", filterOptions["nj"].orEmpty(), filters) { filters = it }
+                FilterGroup("学院", "xy", filterOptions["xy"].orEmpty(), filters) { filters = it }
+                FilterGroup("有无余量", "yl", filterOptions["yl"].orEmpty(), filters) { filters = it }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    GlassButton(
+                        text = "重置",
+                        onClick = {
+                            filters = emptyMap()
+                            showFilters = false
+                            activeScope?.let { reloadOffers(it) }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    GlassButton(
+                        text = "应用",
+                        primary = true,
+                        onClick = {
+                            showFilters = false
+                            activeScope?.let { reloadOffers(it) }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterGroup(
+    title: String,
+    key: String,
+    options: List<CourseFilterOption>,
+    filters: Map<String, String>,
+    onChange: (Map<String, String>) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            GlassChip(
+                label = "全部",
+                selected = filters[key].isNullOrBlank(),
+                onClick = { onChange(filters - key) }
+            )
+            options.forEach { o ->
+                GlassChip(
+                    label = o.label,
+                    selected = filters[key] == o.value,
+                    onClick = { onChange(filters + (key to o.value)) }
+                )
+            }
+        }
     }
 }

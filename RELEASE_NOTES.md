@@ -1,6 +1,20 @@
-# MjuCampus v0.18.5
+# MjuCampus v0.19.0
 
-> 自 **v0.16.3** 以来的累计更新（v0.17.0 → v0.18.5）。
+> 自 **v0.16.3** 以来的累计更新（v0.17.0 → v0.19.0）。
+
+## v0.19.0 新增
+
+### 选课筛选 + 全量列表
+- 新增 4 个筛选：**开课学院、年级、学院、有无余量**，选项来自教务
+  `common_queryKkbmPaged / common_queryNjPaged / common_queryXyPaged`；
+- 选课列表自动翻页（每页 10 条，最多 20 页），不需要关键词即可浏览全部课程；
+- PartDisplay 只发固定的 49 个字段，多传隐藏字段会「系统异常」。
+
+### 教材预订（原生）
+- 新增「教务服务 → 教材预订」原生页：按当前学年学期拉取教材列表，支持预订 / 退订；
+- 接口：`jwglxt/jcydgl/xsjcyd_cxXsjcydIndex.html?gnmkdm=N253545`（原入口误写成 `jcgl/...N254010`，已修正）；
+- 预订 / 退订带整行教材字段（jxb_id、kch_id、jcmc、jczz、cbs、bbh、isbn、price、zk）；
+- 显示教材预订/退订时间窗提示（`xsjcyd_cxJcydsjkztsxx`）。
 
 ## v0.18.5 修复（选课翻页）
 

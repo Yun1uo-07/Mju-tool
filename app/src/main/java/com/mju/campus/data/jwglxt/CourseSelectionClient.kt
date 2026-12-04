@@ -63,6 +63,9 @@ data class CourseSelectionContext(
     val baseParams: Map<String, String> = emptyMap()
 )
 
+/** 选课筛选下拉项（开课学院 / 年级 / 学院 / 有无余量）。 */
+data class CourseFilterOption(val value: String, val label: String)
+
 data class SelectionOutcome(
     val success: Boolean,
     val uncertain: Boolean = false,
@@ -170,6 +173,41 @@ class CourseSelectionClient(private val baseUrl: String = "http://jwgl.mju.edu.c
     }
 
     /**
+     * 拉取筛选项：开课学院（kkbm_id_list）、年级（njdm_id_list）、学院（jg_id_list）。
+     * 有无余量是固定选项（有/无）。
+     */
+    suspend fun loadFilterOptions(cookie: String): Map<String, List<CourseFilterOption>> = serialMutex.withLock {
+        val (c, _) = JwglSession.client(cookie)
+        val result = LinkedHashMap<String, List<CourseFilterOption>>()
+
+        fun query(path: String, sort: String, valueKey: String, labelKey: String): List<CourseFilterOption> {
+            val body = buildString {
+                append("queryModel.currentPage=1&queryModel.showCount=200&minNum=0&maxNum=200")
+                append("&queryModel.sortOrder=asc&queryModel.sortName=").append(JwglSession.enc(sort))
+                append("&rangeable=true")
+            }
+            val text = JwglSession.postForm(c, "$baseUrl/jwglxt/xkgl/$path", indexBase, body, baseUrl)
+            if (JwglSession.isLoginHtml(text)) error("教务会话已失效，请重新登录")
+            val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return emptyList()
+            val arr = (root["items"] as? JsonArray)
+                ?: (root["rows"] as? JsonArray)
+                ?: (root["data"] as? JsonArray)
+                ?: return emptyList()
+            return arr.mapNotNull { el ->
+                val o = el as? JsonObject ?: return@mapNotNull null
+                val v = o.str(valueKey)
+                if (v.isBlank()) null else CourseFilterOption(v, o.str(labelKey).ifBlank { v })
+            }.distinctBy { it.value }
+        }
+
+        result["kkbm"] = query("common_queryKkbmPaged.html?localeKey=zh_CN&gnmkdm=N253512", "jgxh", "jg_id", "jgmc")
+        result["nj"] = query("common_queryNjPaged.html?njdm_id=w&gnmkdm=N253512", "njxh", "njdm_id", "njmc")
+        result["xy"] = query("common_queryXyPaged.html?localeKey=zh_CN&jg_id=w&gnmkdm=N253512", "jgxh", "jg_id", "jgmc")
+        result["yl"] = listOf(CourseFilterOption("1", "有"), CourseFilterOption("0", "无"))
+        result
+    }
+
+    /**
      * 拉取全部可选课程（自动翻页）。
      *
      * 真实接口的 `kspage/jspage` 是 1-based 的记录区间：1-10、11-20……
@@ -179,6 +217,7 @@ class CourseSelectionClient(private val baseUrl: String = "http://jwgl.mju.edu.c
         cookie: String,
         scope: CourseScope,
         keyword: String = "",
+        filters: Map<String, String> = emptyMap(),
         pageSize: Int = 10,
         maxPages: Int = 20
     ): List<CourseOffer> = serialMutex.withLock {
@@ -190,6 +229,10 @@ class CourseSelectionClient(private val baseUrl: String = "http://jwgl.mju.edu.c
         while (page < maxPages) {
             val form = LinkedHashMap<String, String>(scope.params)
             if (keyword.isNotBlank()) form["filter_list[0]"] = keyword
+            filters["kkbm"]?.takeIf { it.isNotBlank() }?.let { form["kkbm_id_list"] = it }
+            filters["nj"]?.takeIf { it.isNotBlank() }?.let { form["njdm_id_list"] = it }
+            filters["xy"]?.takeIf { it.isNotBlank() }?.let { form["jg_id_list"] = it }
+            filters["yl"]?.takeIf { it.isNotBlank() }?.let { form["yl_list"] = it }
             form["kspage"] = (start + 1).toString()
             form["jspage"] = (start + pageSize).toString()
             val body = JwglSession.postForm(c, listUrl, indexBase, encodeForm(form), baseUrl)
