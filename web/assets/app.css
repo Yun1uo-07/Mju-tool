@@ -23,7 +23,7 @@ input{font:inherit;color:inherit;border:0;background:none;outline:none}
 svg{width:18px;height:18px;fill:currentColor;display:block}
 
 /* `inset` 是 Chrome 87+ 才有的简写。旧 WebView 上整条声明会被丢弃 → #map 高度为 0 → 地图一片空白。所以把 top/right/bottom/left/width/height 全都显式写一遍。 */
-#map{position:fixed;top:0;right:0;bottom:0;left:0;width:100%;height:100%;background:radial-gradient(ellipse at 52% 48%,#131f38 0%,#0b1324 62%,#070c18 100%)}
+#map{position:fixed;top:0;right:0;bottom:0;left:0;width:100%;height:100%;background:radial-gradient(ellipse at 52% 48%,#131f38 0%,#0b1324 62%,#070c18 100%);touch-action:none}#map .maplibregl-canvas-container,#map .maplibregl-canvas{touch-action:none}
 body.light #map{background:radial-gradient(ellipse at 52% 48%,#f4f7fc 0%,#e7eef7 70%,#dce5f2 100%)}
 .maplibregl-ctrl-attrib,.maplibregl-ctrl-bottom-right{opacity:.35;font-size:10px}
 

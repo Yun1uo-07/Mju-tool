@@ -39,6 +39,10 @@ class BootReceiver : BroadcastReceiver() {
                 NoteReminders.reschedule(app)
                 val whq = runCatching { AppRepository.get(app).whqConfig.first() }.getOrNull()
                 com.mju.campus.sync.ElectricityDailyCheck.rescheduleIfEnabled(app, whq?.dailyCheck == true)
+                com.mju.campus.sync.WhqSessionKeeper.reschedule(
+                    app,
+                    whq?.hasCookie == true || com.mju.campus.data.whq.WhqSharedSession.configured
+                )
                 NextClassWidget.refresh(app)
             } catch (e: Exception) {
                 Log.w("BootReceiver", "开机后恢复闹钟失败", e)

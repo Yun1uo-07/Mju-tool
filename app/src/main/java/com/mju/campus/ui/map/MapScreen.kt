@@ -1,4 +1,4 @@
-﻿package com.mju.campus.ui.map
+package com.mju.campus.ui.map
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -147,7 +147,7 @@ fun MapScreen(
 
                 // 升级或更新 Web 资产后清一次缓存：否则 WebView 会继续用旧 URL 下的旧 JS/CSS
                 val prefs = ctx.getSharedPreferences("mju_map", android.content.Context.MODE_PRIVATE)
-                val assetStamp = "${BuildConfig.VERSION_CODE}-5"
+                val assetStamp = "${BuildConfig.VERSION_CODE}-6"
                 val cachedStamp = prefs.getString("asset_stamp", "")
 
                 WebView(ctx).apply {
@@ -226,7 +226,9 @@ fun MapScreen(
 
                         override fun onConsoleMessage(cm: ConsoleMessage): Boolean {
                             val text = "${cm.message()} (${cm.sourceId()}:${cm.lineNumber()})"
-                            if (cm.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                            if (cm.messageLevel() == ConsoleMessage.MessageLevel.ERROR &&
+                                !isBenignConsoleError(cm.message())
+                            ) {
                                 post { errorText = "JS: " + cm.message() }
                             }
                             android.util.Log.d("MapWebView", text)
@@ -256,7 +258,7 @@ fun MapScreen(
                         }
                     }
 
-                    loadUrl("https://appassets.androidplatform.net/assets/web/index.html?v=${BuildConfig.VERSION_CODE}-5")
+                    loadUrl("https://appassets.androidplatform.net/assets/web/index.html?v=${BuildConfig.VERSION_CODE}-6")
                     webView = this
                 }
             },
@@ -302,6 +304,17 @@ fun MapScreen(
             onConsumePendingRoom()
         }
     }
+}
+
+/**
+ * Chromium / 部分 OEM WebView（vivo OriginOS 等）在页面滚动或系统手势期间会打这条
+ * 控制台错误：它是浏览器自己的“不能取消 touchmove”提示，不影响地图手势。
+ * 把这类已知噪音过滤掉，不能让它盖住真正的地图异常。
+ */
+private fun isBenignConsoleError(message: String): Boolean {
+    val lower = message.lowercase()
+    return lower.contains("ignored attempt to cancel a touchmove event") ||
+        lower.contains("unable to preventdefault inside passive event listener")
 }
 
 private suspend fun evalJs(wv: WebView, script: String): String =

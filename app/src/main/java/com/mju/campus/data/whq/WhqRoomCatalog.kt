@@ -12,6 +12,8 @@ import org.json.JSONObject
  */
 object WhqRoomCatalog {
 
+    private val floorRegex = Regex("""(\d{3,4})(?!.*\d)""")
+
     @Volatile
     private var cached: List<WhqRoom>? = null
 
@@ -71,17 +73,29 @@ object WhqRoomCatalog {
     /**
      * 模糊搜索：支持「1区1 101」「一区一 101」「1区/1区1/101」「1区1101」。
      * 可选按 [areaName] 和 [buildingName] 过滤。
+     *
+     * [limit] 默认不截断：一栋楼最多两百多间，宿舍选择器必须能完整列出所有楼层。
      */
     fun search(
         context: Context,
         query: String,
         areaName: String = "",
         buildingName: String = "",
-        limit: Int = 40
+        limit: Int = Int.MAX_VALUE
     ): List<WhqRoom> {
-        val rooms = load(context)
+        return searchIn(load(context), query, areaName, buildingName, limit)
+    }
+
+    /** 纯内存版本，方便单测；[limit] 小于等于 0 时不截断。 */
+    internal fun searchIn(
+        rooms: List<WhqRoom>,
+        query: String,
+        areaName: String = "",
+        buildingName: String = "",
+        limit: Int = Int.MAX_VALUE
+    ): List<WhqRoom> {
         val q = normalize(query)
-        val result = ArrayList<WhqRoom>(limit)
+        val result = ArrayList<WhqRoom>()
         for (room in rooms) {
             if (areaName.isNotBlank() && room.areaName != areaName) continue
             if (buildingName.isNotBlank() && room.buildingName != buildingName) continue
@@ -90,9 +104,22 @@ object WhqRoomCatalog {
                 if (!haystack.contains(q)) continue
             }
             result += room
-            if (result.size >= limit) break
+            if (limit > 0 && result.size >= limit) break
         }
         return result
+    }
+
+    /**
+     * 从房间名解析楼层：101 / 101卫 / 3#-101 → 1，1201 → 12。
+     * 空调、消防等非房号返回 null，界面归到「其他」。
+     */
+    internal fun floorOf(roomName: String): Int? {
+        val digits = floorRegex.find(roomName.trim())?.groupValues?.get(1) ?: return null
+        return when (digits.length) {
+            3 -> digits.first().digitToInt()
+            4 -> digits.take(2).toIntOrNull()
+            else -> null
+        }
     }
 
     internal fun normalize(value: String): String =

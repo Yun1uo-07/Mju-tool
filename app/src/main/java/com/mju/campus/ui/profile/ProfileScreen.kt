@@ -100,6 +100,7 @@ import com.mju.campus.data.Weeks
 import com.mju.campus.data.name
 import com.mju.campus.data.whq.WhqSharedSession
 import com.mju.campus.ui.MainViewModel
+import com.mju.campus.ui.update.UpdateActivity
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassChip
@@ -819,6 +820,23 @@ fun ProfileScreen(
                             }.onFailure {
                                 Toast.makeText(context, "没有可打开该链接的应用", Toast.LENGTH_SHORT).show()
                             }
+                        }
+
+                        SettingsGroup(title = "版本与更新") {
+                            SettingsNavRow(
+                                title = "检查更新",
+                                subtitle = "从 GitHub Releases 检查、下载并安装新版本",
+                                value = "检查",
+                                valueColor = LiquidColors.Blue,
+                                icon = Icons.Outlined.CloudDownload,
+                                iconTint = LiquidColors.Blue,
+                                divider = false,
+                                onClick = {
+                                    context.startActivity(
+                                        Intent(context, UpdateActivity::class.java)
+                                    )
+                                }
+                            )
                         }
 
                         SettingsGroup(title = "开源与反馈") {

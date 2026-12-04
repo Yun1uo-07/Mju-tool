@@ -60,6 +60,7 @@ import com.mju.campus.data.whq.WhqRoomCatalog
 import com.mju.campus.data.whq.WhqSharedSession
 import com.mju.campus.notify.ClassReminders
 import com.mju.campus.notify.NoteReminders
+import com.mju.campus.sync.WhqSessionKeeper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -202,12 +203,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return@launch
         }
         repo.saveWhqCookie(SecureStore.encrypt(parsed.cookieHeader))
+        WhqSessionKeeper.schedule(getApplication())
         onResult?.invoke(true, "已从${parsed.sourceHint}识别会话，正在查询…")
         refreshWhqBalance()
     }
 
     fun clearWhqCookie() = viewModelScope.launch {
         repo.clearWhqCookie()
+        WhqSessionKeeper.reschedule(getApplication(), WhqSharedSession.configured)
         _whqDays.value = emptyList()
         _whqQuery.value = WhqQueryState.Error("已清除会话，请重新导入")
     }

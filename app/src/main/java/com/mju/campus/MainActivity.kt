@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
         // 开机后/升级后把「后台检查课表」及上课/笔记提醒的闹钟重排回去。
         lifecycleScope.launch {
             runCatching {
+                com.mju.campus.data.update.UpdateManager.cleanup(applicationContext)
                 val repo = AppRepository.get(applicationContext)
                 val s = repo.settings.first()
                 ScheduleBackgroundSync.rescheduleIfEnabled(applicationContext, s.autoCheckSchedule)
@@ -52,6 +53,10 @@ class MainActivity : ComponentActivity() {
                 NoteReminders.reschedule(applicationContext)
                 val whq = repo.whqConfig.first()
                 com.mju.campus.sync.ElectricityDailyCheck.rescheduleIfEnabled(applicationContext, whq.dailyCheck)
+                com.mju.campus.sync.WhqSessionKeeper.reschedule(
+                    applicationContext,
+                    whq.hasCookie || com.mju.campus.data.whq.WhqSharedSession.configured
+                )
             }
         }
     }

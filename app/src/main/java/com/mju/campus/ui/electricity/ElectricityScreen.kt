@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -443,6 +445,11 @@ fun ElectricityScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            Text(
+                                "已开启每 6 小时自动保活，避免闲置过期",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                     if (config.hasCookie) {
@@ -843,6 +850,7 @@ private fun RoomPickerDialog(
     var keyword by remember { mutableStateOf("") }
     var selectedArea by remember { mutableStateOf(initialArea) }
     var selectedBuilding by remember { mutableStateOf("") }
+    var selectedFloor by remember { mutableStateOf<Int?>(null) }
     var areas by remember { mutableStateOf<List<String>>(emptyList()) }
     var buildings by remember { mutableStateOf<List<String>>(emptyList()) }
     var results by remember { mutableStateOf<List<WhqRoom>>(emptyList()) }
@@ -866,10 +874,26 @@ private fun RoomPickerDialog(
                 context = context,
                 query = keyword,
                 areaName = selectedArea,
-                buildingName = selectedBuilding,
-                limit = 60
+                buildingName = selectedBuilding
             )
         }
+        selectedFloor = null
+    }
+
+    val floors = remember(results, selectedBuilding) {
+        if (selectedBuilding.isBlank()) {
+            emptyList()
+        } else {
+            results.mapNotNull { WhqRoomCatalog.floorOf(it.roomName) }
+                .filter { it > 0 }
+                .distinct()
+                .sorted()
+        }
+    }
+    val shown = remember(results, selectedFloor) {
+        val floor = selectedFloor
+        if (floor == null) results
+        else results.filter { WhqRoomCatalog.floorOf(it.roomName) == floor }
     }
 
     AlertDialog(
@@ -932,44 +956,78 @@ private fun RoomPickerDialog(
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Column(
-                    Modifier
-                        .heightIn(max = 320.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    if (results.isEmpty()) {
-                        Text(
-                            "没有匹配的房间，试试清空筛选或直接输入房号（如 101）",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 12.dp)
+                if (selectedBuilding.isNotBlank() && floors.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        GlassChip(
+                            label = "全部楼层",
+                            selected = selectedFloor == null,
+                            accent = LiquidColors.Teal,
+                            onClick = { selectedFloor = null }
                         )
-                    }
-                    results.forEach { room ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelect(room) }
-                                .padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(room.label, style = MaterialTheme.typography.bodyLarge)
-                                Text(
-                                    room.areaName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Text(
-                                "选择",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = LiquidColors.Blue,
-                                fontWeight = FontWeight.SemiBold
+                        floors.forEach { floor ->
+                            GlassChip(
+                                label = "${floor}楼",
+                                selected = selectedFloor == floor,
+                                accent = LiquidColors.Teal,
+                                onClick = { selectedFloor = if (selectedFloor == floor) null else floor }
                             )
                         }
-                        GlassDivider(alpha = 0.18f)
+                    }
+                    Text(
+                        "共 ${results.size} 间 / ${floors.size} 层",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                if (shown.isEmpty()) {
+                    Text(
+                        "没有匹配的房间，试试清空筛选或直接输入房号（如 101）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+                } else {
+                    LazyColumn(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp)
+                    ) {
+                        items(
+                            items = shown,
+                            key = { "${it.areaId}-${it.buildingId}-${it.roomId}" }
+                        ) { room ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelect(room) }
+                                    .padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(room.label, style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        room.areaName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    "选择",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = LiquidColors.Blue,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            GlassDivider(alpha = 0.18f)
+                        }
                     }
                 }
             }

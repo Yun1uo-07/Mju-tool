@@ -55,6 +55,29 @@ object WhqElecClient {
         return WhqReading(balance = balance, raw = text)
     }
 
+    /**
+     * 只请求电费页，不查具体房间；用于后台保活 PHPSESSID。
+     * 页面能返回完整 `yd_roominfo` 说明会话仍有效，同时服务端会把它当作一次活动续期。
+     */
+    fun touch(cookie: String): Boolean {
+        val request = Request.Builder()
+            .url(PAGE_URL)
+            .get()
+            .header("User-Agent", UA)
+            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            .header("Referer", PAGE_URL)
+            .header("Cookie", cookie)
+            .build()
+        val client = MjuHttp.plain.newBuilder()
+            .readTimeout(20, TimeUnit.SECONDS)
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return false
+            val body = response.body?.string().orEmpty()
+            return body.length > 10_000 && body.contains("yd_roominfo")
+        }
+    }
+
     /** 查询某房间最近 30 天逐日用量；接口未配置时返回空列表。 */
     fun queryDays(cookie: String, room: WhqRoom): List<WhqDayUsage> {
         val body = postForm(cookie, DAYS_URL, room)

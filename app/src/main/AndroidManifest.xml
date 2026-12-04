@@ -11,6 +11,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="true"
@@ -60,6 +61,11 @@
 
         <activity
             android:name=".ui.electricity.WhqLoginActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MjuCampus" />
+
+        <activity
+            android:name=".ui.update.UpdateActivity"
             android:exported="false"
             android:theme="@style/Theme.MjuCampus" />
 
@@ -190,6 +196,15 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="com.mju.campus.electricity.CHECK" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 电费会话保活（每 6 小时续期 PHPSESSID） -->
+        <receiver
+            android:name=".sync.WhqSessionKeepAliveReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.mju.campus.electricity.KEEPALIVE" />
             </intent-filter>
         </receiver>
 
