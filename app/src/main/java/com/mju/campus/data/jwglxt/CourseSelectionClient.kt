@@ -204,6 +204,16 @@ class CourseSelectionClient(private val baseUrl: String = "http://jwgl.mju.edu.c
         result["kkbm"] = runCatching {
             query("common_queryKkbmPaged.html?localeKey=zh_CN&gnmkdm=N253512", "jgxh", "jg_id", "jgmc")
         }.getOrDefault(emptyList())
+            .ifEmpty {
+                // 接口异常时至少给出常用部门（ID 取自教务真实返回）
+                listOf(
+                    CourseFilterOption("57", "大学外语教学部"),
+                    CourseFilterOption("1009", "保卫处（人民武装部）"),
+                    CourseFilterOption("1042", "继续教育学院"),
+                    CourseFilterOption("65", "实验室与设备管理处"),
+                    CourseFilterOption("17", "新华都商学院")
+                )
+            }
         result["nj"] = runCatching {
             query("common_queryNjPaged.html?njdm_id=w&gnmkdm=N253512", "njxh", "njdm_id", "njmc")
         }.getOrDefault(emptyList())
@@ -211,6 +221,15 @@ class CourseSelectionClient(private val baseUrl: String = "http://jwgl.mju.edu.c
         result["xy"] = runCatching {
             query("common_queryXyPaged.html?localeKey=zh_CN&jg_id=w&gnmkdm=N253512", "jgxh", "jg_id", "jgmc")
         }.getOrDefault(emptyList())
+            .ifEmpty {
+                listOf(
+                    CourseFilterOption("503193D9651D625EE0639A14140AFC49", "网络空间安全学院"),
+                    CourseFilterOption("55ED4A7F38C46266E0639A14140A4FE6", "先进制造学院"),
+                    CourseFilterOption("1042", "继续教育学院"),
+                    CourseFilterOption("62", "马克思主义学院"),
+                    CourseFilterOption("17", "新华都商学院")
+                )
+            }
         result["yl"] = listOf(CourseFilterOption("1", "有"), CourseFilterOption("0", "无"))
         result
     }
