@@ -270,7 +270,6 @@ class CourseSelectionClient(private val baseUrl: String = "http://jwgl.mju.edu.c
             if (ids == prevIds) break
             prevIds = ids
             list.forEach { out[it.stableId] = it }
-            if (list.size < pageSize) break
             start += pageSize
             page++
         }
