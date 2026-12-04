@@ -191,7 +191,8 @@ fun ElectricityScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
 
     val hasSession = config.hasCookie || WhqSharedSession.configured
-    val sessionExpired = (query as? WhqQueryState.Error)?.message?.contains("过期") == true
+    val sessionExpired = config.sessionExpired ||
+        (query as? WhqQueryState.Error)?.message?.contains("过期") == true
     val sessionActive = hasSession && !sessionExpired
 
     val liveReading = (query as? WhqQueryState.Success)?.reading
@@ -446,9 +447,11 @@ fun ElectricityScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                "已开启每 6 小时自动保活，避免闲置过期",
+                                if (sessionExpired) "会话已失效，需要重新在微信里打开电费页抓一次"
+                                else "已开启每 6 小时自动保活，避免闲置过期",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (sessionExpired) LiquidColors.Red
+                                else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -480,6 +483,8 @@ fun ElectricityScreen(vm: MainViewModel, onBack: () -> Unit) {
                         StepHintRow("1", "在微信打开官方电费页（下方可一键复制链接发给自己）")
                         Spacer(Modifier.height(4.dp))
                         StepHintRow("2", "用 Reqable 等抓包后，直接导出 .har 或复制 Cookie / 请求头")
+                        Spacer(Modifier.height(4.dp))
+                        StepHintRow("3", "只复制 PHPSESSID 也行，App 会自动补齐 4581___multiid=289")
                         Spacer(Modifier.height(12.dp))
 
                         Row(

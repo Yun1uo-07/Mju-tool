@@ -31,6 +31,9 @@ import com.mju.campus.data.SignTask
 import com.mju.campus.data.StudentProfile
 import com.mju.campus.data.TermCalculator
 import com.mju.campus.data.TermSpec
+import com.mju.campus.data.WidgetStyleConfig
+import com.mju.campus.data.WidgetStyleStore
+import com.mju.campus.widget.WidgetRefresher
 import com.mju.campus.data.chaoxing.ChaoxingClient
 import com.mju.campus.data.chaoxing.ChaoxingStudyClient
 import com.mju.campus.data.chaoxing.SignClient
@@ -118,6 +121,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val scheduleTiming: StateFlow<ScheduleTiming> = repo.scheduleTiming.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScheduleTiming.mjuDefault())
     val schedulePresets: StateFlow<List<ScheduleTimePreset>> = repo.schedulePresets.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val canUndoTiming: StateFlow<Boolean> = repo.canUndoTiming.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val widgetStyleStore: StateFlow<WidgetStyleStore> =
+        repo.widgetStyleStore.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WidgetStyleStore())
     val comprehensive: StateFlow<ComprehensiveRecord> =
         repo.comprehensive.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ComprehensiveRecord())
 
@@ -263,6 +268,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         outcome.fold(
             onSuccess = { reading ->
                 repo.saveWhqReading(reading.balance, reading.checkedAt)
+                repo.markWhqSessionExpired(false)
                 _whqQuery.value = WhqQueryState.Success(reading)
                 // 顺便拉取最近 30 天用量（失败不影响余额展示）
                 val days = withContext(Dispatchers.IO) {
@@ -271,6 +277,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (days.isNotEmpty()) _whqDays.value = days
             },
             onFailure = { error ->
+                val expired = error is com.mju.campus.data.whq.WhqSessionExpiredException
+                if (expired) repo.markWhqSessionExpired(true)
                 _whqQuery.value = WhqQueryState.Error(error.message ?: "查询失败")
             }
         )
@@ -1479,6 +1487,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 本地「已掌握 / 仍需复习」。 */
     fun setQuestionMastered(id: String, mastered: Boolean) {
         viewModelScope.launch { repo.setQuestionMastered(id, mastered) }
+    }
+
+    fun saveGlobalWidgetStyle(config: WidgetStyleConfig, onDone: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            repo.saveGlobalWidgetStyle(config)
+            WidgetRefresher.refreshNow(getApplication())
+            onDone?.invoke()
+        }
+    }
+
+    fun saveWidgetOverride(widgetId: Int, config: WidgetStyleConfig, onDone: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            repo.saveWidgetOverride(widgetId, config)
+            WidgetRefresher.refreshNow(getApplication())
+            onDone?.invoke()
+        }
+    }
+
+    fun clearWidgetOverride(widgetId: Int, onDone: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            repo.clearWidgetOverride(widgetId)
+            WidgetRefresher.refreshNow(getApplication())
+            onDone?.invoke()
+        }
+    }
+
+    fun applyStyleToAllWidgets(config: WidgetStyleConfig, onDone: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            repo.applyStyleToAllWidgets(config)
+            WidgetRefresher.refreshNow(getApplication())
+            onDone?.invoke()
+        }
     }
 
     private fun queryOf(url: String, key: String): String {

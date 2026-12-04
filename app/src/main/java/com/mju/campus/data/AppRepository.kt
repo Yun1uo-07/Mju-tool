@@ -73,6 +73,7 @@ class AppRepository private constructor(private val context: Context) {
         val PERIOD_TIMES_JSON = stringPreferencesKey("period_times_json")
         val SCHEDULE_PRESETS_JSON = stringPreferencesKey("schedule_presets_json")
         val SCHEDULE_TIMING_UNDO_JSON = stringPreferencesKey("schedule_timing_undo_json")
+        val WIDGET_STYLE_JSON = stringPreferencesKey("widget_style_json")
         val COMPREHENSIVE = stringPreferencesKey("comprehensive_json")
         val REMEMBER_JW_PWD = booleanPreferencesKey("remember_jw_pwd")
         val AUTO_CHECK_SCHEDULE = booleanPreferencesKey("auto_check_schedule")
@@ -92,6 +93,7 @@ class AppRepository private constructor(private val context: Context) {
         val WHQ_LAST_BALANCE = stringPreferencesKey("whq_last_balance")
         val WHQ_LAST_CHECK = longPreferencesKey("whq_last_check")
         val WHQ_LAST_NOTIFIED = longPreferencesKey("whq_last_notified")
+        val WHQ_SESSION_EXPIRED = booleanPreferencesKey("whq_session_expired")
 
         /** 旧版本把凭据存在主 DataStore 里，迁移时要用这几个 key */
         val LEGACY_JW_PWD = stringPreferencesKey("jw_pwd_enc")
@@ -174,6 +176,11 @@ class AppRepository private constructor(private val context: Context) {
             ?: emptyList()
     }
 
+    /** 桌面小组件液态玻璃样式配置（全局默认 + 单组件覆盖）。 */
+    val widgetStyleStore: Flow<WidgetStyleStore> = context.dataStore.data.map { p ->
+        decodeWidgetStyleStore(p)
+    }
+
     /** 微后勤固定宿舍电费配置。Cookie 在独立的 secure store 里。 */
     val whqConfig: Flow<WhqConfig> = combine(
         context.dataStore.data,
@@ -191,7 +198,8 @@ class AppRepository private constructor(private val context: Context) {
             lastBalance = p[Keys.WHQ_LAST_BALANCE]?.toDoubleOrNull(),
             lastCheck = p[Keys.WHQ_LAST_CHECK] ?: 0L,
             lastNotifiedAt = p[Keys.WHQ_LAST_NOTIFIED] ?: 0L,
-            cookieEnc = cookieEnc
+            cookieEnc = cookieEnc,
+            sessionExpired = p[Keys.WHQ_SESSION_EXPIRED] ?: false
         )
     }
 
@@ -676,6 +684,13 @@ class AppRepository private constructor(private val context: Context) {
 
     suspend fun saveWhqCookie(cookieEnc: String) {
         secure.saveWhqCookie(cookieEnc)
+        // 换了会话就清掉过期标记，界面立即回到可查询状态
+        context.dataStore.edit { p -> p[Keys.WHQ_SESSION_EXPIRED] = false }
+    }
+
+    /** 记录「这次查询被判为会话过期」，让界面能一直提示到重新导入为止。 */
+    suspend fun markWhqSessionExpired(expired: Boolean) {
+        context.dataStore.edit { p -> p[Keys.WHQ_SESSION_EXPIRED] = expired }
     }
 
     suspend fun saveWhqReading(balance: Double, checkedAt: Long, notifiedAt: Long? = null) {
@@ -832,6 +847,106 @@ class AppRepository private constructor(private val context: Context) {
     suspend fun saveComprehensive(record: ComprehensiveRecord) {
         context.dataStore.edit { p ->
             p[Keys.COMPREHENSIVE] = json.encodeToString(record.copy(updatedAt = System.currentTimeMillis()))
+        }
+    }
+
+    suspend fun saveGlobalWidgetStyle(config: WidgetStyleConfig) {
+        val clean = config.normalized()
+        var stalePaths: List<String> = emptyList()
+        context.dataStore.edit { p ->
+            val current = decodeWidgetStyleStore(p)
+            val updated = current.copy(global = clean)
+            stalePaths = findOrphanedWidgetPhotos(current, updated)
+            p[Keys.WIDGET_STYLE_JSON] = json.encodeToString(updated)
+        }
+        deleteWidgetPhotos(stalePaths)
+    }
+
+    suspend fun saveWidgetOverride(widgetId: Int, config: WidgetStyleConfig) {
+        val clean = config.normalized()
+        var stalePaths: List<String> = emptyList()
+        context.dataStore.edit { p ->
+            val current = decodeWidgetStyleStore(p)
+            val nextOverrides = current.overrides.toMutableMap().apply { put(widgetId, clean) }
+            val updated = current.copy(overrides = nextOverrides)
+            stalePaths = findOrphanedWidgetPhotos(current, updated)
+            p[Keys.WIDGET_STYLE_JSON] = json.encodeToString(updated)
+        }
+        deleteWidgetPhotos(stalePaths)
+    }
+
+    suspend fun clearWidgetOverride(widgetId: Int) {
+        var stalePaths: List<String> = emptyList()
+        context.dataStore.edit { p ->
+            val current = decodeWidgetStyleStore(p)
+            if (!current.overrides.containsKey(widgetId)) return@edit
+            val updated = current.copy(overrides = current.overrides - widgetId)
+            stalePaths = findOrphanedWidgetPhotos(current, updated)
+            p[Keys.WIDGET_STYLE_JSON] = json.encodeToString(updated)
+        }
+        deleteWidgetPhotos(stalePaths)
+    }
+
+    /** 将样式设为全局默认，并清空全部单组件覆盖，让所有桌面小组件立刻统一。 */
+    suspend fun applyStyleToAllWidgets(config: WidgetStyleConfig) {
+        val clean = config.normalized()
+        var stalePaths: List<String> = emptyList()
+        context.dataStore.edit { p ->
+            val current = decodeWidgetStyleStore(p)
+            val updated = WidgetStyleStore(global = clean, overrides = emptyMap())
+            stalePaths = findOrphanedWidgetPhotos(current, updated)
+            p[Keys.WIDGET_STYLE_JSON] = json.encodeToString(updated)
+        }
+        deleteWidgetPhotos(stalePaths)
+    }
+
+    /** 启动器删除小组件实例时顺手清理它的独立样式与孤立背景图。 */
+    suspend fun pruneDeletedWidgets(deletedIds: IntArray) {
+        if (deletedIds.isEmpty()) return
+        var stalePaths: List<String> = emptyList()
+        context.dataStore.edit { p ->
+            val current = decodeWidgetStyleStore(p)
+            val nextOverrides = current.overrides.toMutableMap()
+            var changed = false
+            deletedIds.forEach { id ->
+                if (nextOverrides.remove(id) != null) changed = true
+            }
+            if (!changed) return@edit
+            val updated = current.copy(overrides = nextOverrides)
+            stalePaths = findOrphanedWidgetPhotos(current, updated)
+            p[Keys.WIDGET_STYLE_JSON] = json.encodeToString(updated)
+        }
+        deleteWidgetPhotos(stalePaths)
+    }
+
+    private fun decodeWidgetStyleStore(p: Preferences): WidgetStyleStore =
+        p[Keys.WIDGET_STYLE_JSON]?.let {
+            runCatching { json.decodeFromString<WidgetStyleStore>(it) }.getOrNull()
+        } ?: WidgetStyleStore()
+
+    private fun findOrphanedWidgetPhotos(
+        before: WidgetStyleStore,
+        after: WidgetStyleStore
+    ): List<String> {
+        val oldPaths = buildSet {
+            if (before.global.customPhotoPath.isNotBlank()) add(before.global.customPhotoPath)
+            before.overrides.values.forEach { if (it.customPhotoPath.isNotBlank()) add(it.customPhotoPath) }
+        }
+        val newPaths = buildSet {
+            if (after.global.customPhotoPath.isNotBlank()) add(after.global.customPhotoPath)
+            after.overrides.values.forEach { if (it.customPhotoPath.isNotBlank()) add(it.customPhotoPath) }
+        }
+        return (oldPaths - newPaths).toList()
+    }
+
+    private fun deleteWidgetPhotos(paths: List<String>) {
+        if (paths.isEmpty()) return
+        val dir = java.io.File(context.filesDir, "widget_bg").canonicalFile
+        paths.forEach { raw ->
+            runCatching {
+                val f = java.io.File(raw).canonicalFile
+                if (f.parentFile == dir && f.exists()) f.delete()
+            }
         }
     }
 

@@ -34,7 +34,9 @@ data class WhqConfig(
     val lastBalance: Double? = null,
     val lastCheck: Long = 0L,
     val lastNotifiedAt: Long = 0L,
-    val cookieEnc: String = ""
+    val cookieEnc: String = "",
+    /** 上次查询被判为「会话过期」；导入新 Cookie 时清零。 */
+    val sessionExpired: Boolean = false
 ) {
     val hasRoom: Boolean get() = roomId.isNotBlank()
     val roomLabel: String

@@ -56,7 +56,10 @@ object WhqSessionKeeper {
         val stored = runCatching { SecureStore.decrypt(config.cookieEnc) }.getOrDefault("")
         val cookie = stored.ifBlank { WhqSharedSession.cookie }
         if (cookie.isBlank()) return false
-        return runCatching { WhqElecClient.touch(cookie) }.getOrDefault(false)
+        val alive = runCatching { WhqElecClient.touch(cookie) }.getOrDefault(false)
+        // 保活失败就是会话真的过期了，写进配置让界面持续提示，而不是等用户自己发现
+        runCatching { repo.markWhqSessionExpired(!alive) }
+        return alive
     }
 
     private fun pendingIntent(context: Context): PendingIntent {

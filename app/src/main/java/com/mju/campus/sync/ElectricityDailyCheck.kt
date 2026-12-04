@@ -93,7 +93,16 @@ object ElectricityDailyCheck {
         if (room != configuredRoom) {
             repo.saveWhqRoom(room)
         }
-        val reading = runCatching { WhqElecClient.query(cookie, room) }.getOrNull() ?: return false
+        val outcome = runCatching { WhqElecClient.query(cookie, room) }
+        val reading = outcome.getOrNull()
+        if (reading == null) {
+            // 后台这一轮失败了：如果原因是会话过期，标记下来，界面会一直提示到重新导入。
+            if (outcome.exceptionOrNull() is com.mju.campus.data.whq.WhqSessionExpiredException) {
+                runCatching { repo.markWhqSessionExpired(true) }
+            }
+            return false
+        }
+        runCatching { repo.markWhqSessionExpired(false) }
         val now = System.currentTimeMillis()
         val low = reading.balance < config.threshold
         val alreadyNotifiedToday = sameDay(config.lastNotifiedAt, now)
