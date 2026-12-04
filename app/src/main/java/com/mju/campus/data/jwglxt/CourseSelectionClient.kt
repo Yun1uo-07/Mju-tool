@@ -103,28 +103,41 @@ class CourseSelectionClient(private val baseUrl: String = "http://jwgl.mju.edu.c
             return@withLock CourseSelectionContext(roundOpen = false, message = closedMsg)
         }
 
-        val tabs = extractCourseTabs(html, hidden)
+        // 新版选课页的 tab 不在 HTML 里，而是 hidden 的 firstKklxdm/firstXkkzId/firstXkkzXh。
+        // 不补这几个字段，列表请求会带空的 kklxdm/xkkz_id，永远查不到课。
+        val merged = LinkedHashMap(hidden)
+        if (merged["xkkz_id"].isNullOrBlank() && !merged["firstXkkzId"].isNullOrBlank()) {
+            merged["kklxdm"] = merged["firstKklxdm"].orEmpty()
+            merged["kklxmc"] = merged["firstKklxmc"].orEmpty()
+            merged["xkkz_id"] = merged["firstXkkzId"].orEmpty()
+            merged["njdm_id"] = merged["firstNjdmId"].orEmpty().ifBlank { merged["njdm_id"].orEmpty() }
+            merged["zyh_id"] = merged["firstZyhId"].orEmpty().ifBlank { merged["zyh_id"].orEmpty() }
+            merged["xkkz_xh"] = merged["firstXkkzXh"].orEmpty()
+        }
+        val baseParams = buildBaseParams(merged)
+
+        val tabs = extractCourseTabs(html, baseParams)
         val scopes = if (tabs.isEmpty()) {
             listOf(
                 CourseScope(
                     id = "default",
-                    name = hidden["kklxmc"].orEmpty().ifBlank { "可选课程" },
-                    xnm = hidden["xkxnm"].orEmpty(),
-                    xqm = hidden["xkxqm"].orEmpty(),
-                    params = hidden
+                    name = baseParams["kklxmc"].orEmpty().ifBlank { "可选课程" },
+                    xnm = baseParams["xkxnm"].orEmpty(),
+                    xqm = baseParams["xkxqm"].orEmpty(),
+                    params = baseParams
                 )
             )
         } else {
             tabs.mapIndexed { idx, tabParams ->
-                val merged = hidden + tabParams
-                val dispForm = buildDisplayForm(merged)
+                val mergedTab = baseParams + tabParams
+                val dispForm = buildDisplayForm(mergedTab)
                 val dispBody = runCatching {
                     JwglSession.postForm(c, displayUrl, url, dispForm, baseUrl)
                 }.getOrDefault("")
                 val dispHidden = if (dispBody.isNotBlank() && !dispBody.trimStart().startsWith("{")) {
                     extractHiddenInputs(dispBody)
                 } else emptyMap()
-                val full = merged + dispHidden
+                val full = mergedTab + dispHidden
                 val kklxdm = full["kklxdm"].orEmpty().ifBlank { "$idx" }
                 val label = full["kklxmc"].orEmpty().ifBlank { "类别 $kklxdm" }
                 CourseScope(
@@ -136,7 +149,7 @@ class CourseSelectionClient(private val baseUrl: String = "http://jwgl.mju.edu.c
                 )
             }
         }
-        CourseSelectionContext(roundOpen = true, scopes = scopes, baseParams = hidden)
+        CourseSelectionContext(roundOpen = true, scopes = scopes, baseParams = baseParams)
     }
 
     suspend fun listOffers(
@@ -167,10 +180,24 @@ class CourseSelectionClient(private val baseUrl: String = "http://jwgl.mju.edu.c
 
     suspend fun listSelected(cookie: String, context: CourseSelectionContext): List<SelectedCourse> = serialMutex.withLock {
         val (c, _) = JwglSession.client(cookie)
-        val params = context.scopes.firstOrNull()?.params ?: context.baseParams
-        val body = JwglSession.postForm(c, selectedUrl, indexBase, encodeForm(params), baseUrl)
+        val p = context.baseParams
+        // 已选列表接口要的是固定的一组身份参数，不是随便拿一个 scope 的 params 丢过去
+        val form = linkedMapOf(
+            "jg_id" to p["jg_id"].orEmpty().ifBlank { p["jg_id_1"].orEmpty() },
+            "zyh_id" to p["zyh_id"].orEmpty(),
+            "njdm_id" to p["njdm_id"].orEmpty(),
+            "zyfx_id" to p["zyfx_id"].orEmpty(),
+            "bh_id" to p["bh_id"].orEmpty(),
+            "xz" to p["xz"].orEmpty(),
+            "ccdm" to p["ccdm"].orEmpty(),
+            "xqh_id" to p["xqh_id"].orEmpty(),
+            "xkxnm" to p["xkxnm"].orEmpty(),
+            "xkxqm" to p["xkxqm"].orEmpty(),
+            "xkly" to "0"
+        )
+        val body = JwglSession.postForm(c, selectedUrl, indexBase, encodeForm(form), baseUrl)
         if (JwglSession.isLoginHtml(body)) error("教务会话已失效，请重新登录")
-        parseSelectedJson(body, params)
+        parseSelectedJson(body, form)
     }
 
     /** 选课提交：必须 confirmed=true，且不做自动重试。 */
@@ -209,13 +236,13 @@ class CourseSelectionClient(private val baseUrl: String = "http://jwgl.mju.edu.c
     ): SelectionOutcome = serialMutex.withLock {
         if (!confirmed) return@withLock SelectionOutcome(false, false, "需要二次确认后再提交退课")
         val (c, _) = JwglSession.client(cookie)
-        val form = linkedMapOf(
-            "kch_id" to course.courseId,
-            "jxb_ids" to course.sectionId,
-            "xkxnm" to course.xnm,
-            "xkxqm" to course.xqm,
-            "txbsfrl" to "0"
-        )
+        // 退课也要带完整的身份参数，只发 kch_id/jxb_ids 会被判「参数异常」
+        val form = LinkedHashMap<String, String>(course.raw)
+        form["kch_id"] = course.courseId
+        form["jxb_ids"] = course.sectionId
+        form["xkxnm"] = course.xnm
+        form["xkxqm"] = course.xqm
+        form["txbsfrl"] = "0"
         val body = runCatching {
             JwglSession.postForm(c, dropUrl, indexBase, encodeForm(form), baseUrl)
         }.getOrElse { e ->
@@ -335,6 +362,54 @@ class CourseSelectionClient(private val baseUrl: String = "http://jwgl.mju.edu.c
             for (k in keys) (d[k] as? JsonArray)?.let { return it }
         }
         return null
+    }
+
+    /**
+     * 选课列表接口的完整参数集。
+     *
+     * 只发 index 页 hidden input 不够：`cxZzxkYzbPartDisplay` 还要
+     * `rwlx/xklc/xkly/njdm_id_list[0]/jg_id/...` 这一整组，缺一个就回「系统异常」。
+     * 这里统一补齐，后面的 list / sections / select 都复用。
+     */
+    internal fun buildBaseParams(hidden: Map<String, String>): Map<String, String> {
+        val m = LinkedHashMap(hidden)
+        fun setIfBlank(k: String, v: String) {
+            if (m[k].isNullOrBlank()) m[k] = v
+        }
+        m["jg_id"] = hidden["jg_id"].orEmpty().ifBlank { hidden["jg_id_1"].orEmpty() }
+        setIfBlank("njdm_id_list[0]", hidden["njdm_id"].orEmpty())
+        setIfBlank("rwlx", "2")
+        setIfBlank("xklc", "1")
+        setIfBlank("xkly", "0")
+        setIfBlank("bklx_id", "0")
+        setIfBlank("sfkkjyxdxnxq", "0")
+        setIfBlank("kzkcgs", "0")
+        setIfBlank("xqh_id", "1")
+        setIfBlank("njdm_id_1", hidden["njdm_id"].orEmpty())
+        setIfBlank("zyh_id_1", hidden["zyh_id"].orEmpty())
+        setIfBlank("gnjkxdnj", "0")
+        setIfBlank("bjgkczxbbjwcx", "0")
+        setIfBlank("sfkknj", "0")
+        setIfBlank("sfkkzy", "0")
+        setIfBlank("kzybkxy", "0")
+        setIfBlank("sfznkx", "0")
+        setIfBlank("zdkxms", "0")
+        setIfBlank("sfkxq", "0")
+        setIfBlank("bhbcyxkjxb", "0")
+        setIfBlank("sfkcfx", "0")
+        setIfBlank("bbhzxjxb", "0")
+        setIfBlank("kkbk", "0")
+        setIfBlank("kkbkdj", "0")
+        setIfBlank("bklbkcj", "0")
+        setIfBlank("sfkgbcx", "0")
+        setIfBlank("sfrxtgkcxd", "0")
+        setIfBlank("tykczgxdcs", "0")
+        setIfBlank("zxgbxkkg", "0")
+        setIfBlank("xkzgbj", "0")
+        setIfBlank("rlkz", "0")
+        setIfBlank("jxbzb", "")
+        setIfBlank("xszxzt", "1")
+        return m
     }
 
     private fun buildDisplayForm(params: Map<String, String>): String {

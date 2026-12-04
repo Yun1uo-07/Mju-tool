@@ -1,6 +1,16 @@
-# MjuCampus v0.18.2
+# MjuCampus v0.18.3
 
-> 自 **v0.16.3** 以来的累计更新（v0.17.0 → v0.18.2）。
+> 自 **v0.16.3** 以来的累计更新（v0.17.0 → v0.18.3）。
+
+## v0.18.3 修复（选课）
+
+- 选课首页的类别参数实际在 `firstKklxdm / firstXkkzId / firstXkkzXh` 隐藏字段里，
+  之前只找 `queryCourse(...)`，解析不到就导致 `kklxdm`、`xkkz_id` 为空，**查课永远是空列表**；
+- `cxZzxkYzbPartDisplay` 补齐 `rwlx / xklc / xkly / njdm_id_list[0] / jg_id` 等整组参数，
+  缺一个就返回「系统异常」；
+- 已选课程接口改用固定身份参数（`jg_id / zyh_id / bh_id / xz / ccdm / xkxnm / xkxqm`），
+  不再拿第一个 scope 的参数硬套；
+- 退课请求带完整身份参数，避免「参数异常」。
 
 ## v0.18.2 修复
 
