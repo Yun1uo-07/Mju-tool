@@ -847,7 +847,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val res = withContext(Dispatchers.IO) {
                 runCatching {
                     JwglSessionManager.withReadCookie(repo) { cookie ->
-                        selectionClient.listOffers(cookie, scope, keyword)
+                        selectionClient.listAllOffers(cookie, scope, keyword)
                     }
                 }
             }

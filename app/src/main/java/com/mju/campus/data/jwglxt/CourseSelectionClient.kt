@@ -157,7 +157,7 @@ class CourseSelectionClient(private val baseUrl: String = "http://jwgl.mju.edu.c
         scope: CourseScope,
         keyword: String = "",
         start: Int = 0,
-        pageSize: Int = 30
+        pageSize: Int = 10
     ): List<CourseOffer> = serialMutex.withLock {
         val (c, _) = JwglSession.client(cookie)
         val form = LinkedHashMap<String, String>(scope.params)
@@ -167,6 +167,44 @@ class CourseSelectionClient(private val baseUrl: String = "http://jwgl.mju.edu.c
         val body = JwglSession.postForm(c, listUrl, indexBase, encodeForm(form), baseUrl)
         if (JwglSession.isLoginHtml(body)) error("教务会话已失效，请重新登录")
         parseOffersJson(body, scope)
+    }
+
+    /**
+     * 拉取全部可选课程（自动翻页）。
+     *
+     * 真实接口的 `kspage/jspage` 是 1-based 的记录区间：1-10、11-20……
+     * 只请求第一页会漏掉后面所有课程，看起来就像「没有课」。
+     */
+    suspend fun listAllOffers(
+        cookie: String,
+        scope: CourseScope,
+        keyword: String = "",
+        pageSize: Int = 10,
+        maxPages: Int = 20
+    ): List<CourseOffer> = serialMutex.withLock {
+        val (c, _) = JwglSession.client(cookie)
+        val out = LinkedHashMap<String, CourseOffer>()
+        var start = 0
+        var prevIds: Set<String> = emptySet()
+        var page = 0
+        while (page < maxPages) {
+            val form = LinkedHashMap<String, String>(scope.params)
+            if (keyword.isNotBlank()) form["filter_list[0]"] = keyword
+            form["kspage"] = (start + 1).toString()
+            form["jspage"] = (start + pageSize).toString()
+            val body = JwglSession.postForm(c, listUrl, indexBase, encodeForm(form), baseUrl)
+            if (JwglSession.isLoginHtml(body)) error("教务会话已失效，请重新登录")
+            val list = parseOffersJson(body, scope)
+            if (list.isEmpty()) break
+            val ids = list.map { it.stableId }.toSet()
+            if (ids == prevIds) break
+            prevIds = ids
+            list.forEach { out[it.stableId] = it }
+            if (list.size < pageSize) break
+            start += pageSize
+            page++
+        }
+        out.values.toList()
     }
 
     suspend fun listSections(cookie: String, offer: CourseOffer): List<CourseSection> = serialMutex.withLock {
