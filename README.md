@@ -41,7 +41,7 @@
   </tr>
   <tr>
     <td align="center" colspan="2"><img src="docs/shots/app/map.png" width="300"><br><sub>校园地图（2D 建筑分类 · 搜索 · 定位）</sub></td>
-    <td align="center" colspan="2"><img src="docs/shots/release-0.19.5.png" width="520"><br><sub>v0.19.5 更新一览</sub></td>
+    <td align="center" colspan="2"><img src="docs/shots/app/update.png" width="300"><br><sub>检查更新（自动下载并安装）</sub></td>
   </tr>
 </table>
 
