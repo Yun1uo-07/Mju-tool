@@ -259,7 +259,13 @@ fun CourseSelectionScreen(vm: MainViewModel, onBack: () -> Unit) {
                         GlassChip(
                             label = if (filters.isEmpty()) "筛选" else "筛选 ${filters.size}",
                             selected = filters.isNotEmpty(),
-                            onClick = { showFilters = true }
+                            onClick = {
+                                showFilters = true
+                                // 首次打开 / 上次拉取失败时补拉一次选项
+                                if (filterOptions["kkbm"].isNullOrEmpty() || filterOptions["xy"].isNullOrEmpty()) {
+                                    vm.loadSelectionFilters { ok, map, _ -> if (ok) filterOptions = map }
+                                }
+                            }
                         )
                     }
 

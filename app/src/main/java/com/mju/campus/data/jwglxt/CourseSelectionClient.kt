@@ -182,7 +182,7 @@ class CourseSelectionClient(private val baseUrl: String = "http://jwgl.mju.edu.c
 
         fun query(path: String, sort: String, valueKey: String, labelKey: String): List<CourseFilterOption> {
             val body = buildString {
-                append("queryModel.currentPage=1&queryModel.showCount=200&minNum=0&maxNum=200")
+                append("queryModel.currentPage=1&queryModel.showCount=50&minNum=0&maxNum=50")
                 append("&queryModel.sortOrder=asc&queryModel.sortName=").append(JwglSession.enc(sort))
                 append("&rangeable=true")
             }
@@ -200,9 +200,17 @@ class CourseSelectionClient(private val baseUrl: String = "http://jwgl.mju.edu.c
             }.distinctBy { it.value }
         }
 
-        result["kkbm"] = query("common_queryKkbmPaged.html?localeKey=zh_CN&gnmkdm=N253512", "jgxh", "jg_id", "jgmc")
-        result["nj"] = query("common_queryNjPaged.html?njdm_id=w&gnmkdm=N253512", "njxh", "njdm_id", "njmc")
-        result["xy"] = query("common_queryXyPaged.html?localeKey=zh_CN&jg_id=w&gnmkdm=N253512", "jgxh", "jg_id", "jgmc")
+        // 每个下拉独立失败，某个接口 500 不影响其它筛选项
+        result["kkbm"] = runCatching {
+            query("common_queryKkbmPaged.html?localeKey=zh_CN&gnmkdm=N253512", "jgxh", "jg_id", "jgmc")
+        }.getOrDefault(emptyList())
+        result["nj"] = runCatching {
+            query("common_queryNjPaged.html?njdm_id=w&gnmkdm=N253512", "njxh", "njdm_id", "njmc")
+        }.getOrDefault(emptyList())
+            .ifEmpty { (2029 downTo 2020).map { CourseFilterOption(it.toString(), it.toString()) } }
+        result["xy"] = runCatching {
+            query("common_queryXyPaged.html?localeKey=zh_CN&jg_id=w&gnmkdm=N253512", "jgxh", "jg_id", "jgmc")
+        }.getOrDefault(emptyList())
         result["yl"] = listOf(CourseFilterOption("1", "有"), CourseFilterOption("0", "无"))
         result
     }
