@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MjuCampus · 截图导航</title>
+<style>
+:root{
+  color-scheme: dark;
+  --bg:#070b14;
+  --panel:rgba(255,255,255,.055);
+  --line:rgba(150,195,255,.16);
+  --text:#eaf2ff;
+  --muted:#8ea3c4;
+  --blue:#4da3ff;
+  --purple:#9b7bff;
+  --mint:#5ee6a0;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;color:var(--text);min-height:100vh;
+  font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  background:
+    radial-gradient(1100px 720px at 8% -10%,rgba(61,120,220,.35),transparent 60%),
+    radial-gradient(900px 620px at 100% 0%,rgba(160,80,220,.22),transparent 55%),
+    linear-gradient(180deg,#0a1020 0%,#060a12 55%,#04070d 100%);
+}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:1180px;margin:0 auto;padding:30px 18px 64px}
+header{padding:18px 0 24px}
+.kicker{color:var(--mint);font-size:12px;letter-spacing:.16em;text-transform:uppercase;font-weight:700}
+h1{font-size:clamp(26px,4vw,44px);line-height:1.15;margin:8px 0 8px;letter-spacing:-.03em}
+.sub{color:var(--muted);max-width:760px;margin:0 0 18px}
+.nav{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.btn{
+  display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:11px;
+  border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--text);font-weight:600;font-size:14px
+}
+.btn.primary{background:linear-gradient(135deg,#2f7cf6,#6a5cff);border-color:transparent}
+.btn:hover{text-decoration:none;border-color:rgba(150,195,255,.42)}
+section{padding-top:34px}
+h2{font-size:22px;margin:0 0 4px;letter-spacing:-.01em}
+.hint{color:var(--muted);font-size:13px;margin:0 0 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:14px}
+.card{
+  background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden;
+  box-shadow:0 14px 38px rgba(0,0,0,.28);cursor:zoom-in;transition:transform .18s ease,border-color .18s ease
+}
+.card:hover{transform:translateY(-3px);border-color:rgba(120,180,255,.46)}
+.card .imgbox{background:linear-gradient(150deg,#111a2b,#080d16);height:250px;display:flex;align-items:center;justify-content:center;padding:8px}
+.card img{max-width:100%;max-height:100%;width:auto;height:auto;display:block;border-radius:9px}
+.card .cap{padding:9px 11px 11px;font-size:12.5px;color:#d7e5ff}
+.card .cap small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+.wide{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+.wide .card .imgbox{height:190px}
+.banner .card .imgbox{height:auto;padding:0}
+.banner .card img{width:100%;border-radius:0}
+footer{margin-top:48px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#lightbox{
+  position:fixed;inset:0;z-index:99;display:none;align-items:center;justify-content:center;padding:24px;
+  background:rgba(3,7,14,.92);backdrop-filter:blur(12px)
+}
+#lightbox.open{display:flex}
+#lightbox img{max-width:min(96vw,1200px);max-height:88vh;border-radius:12px;box-shadow:0 30px 90px rgba(0,0,0,.7)}
+#lightbox .close{position:absolute;top:16px;right:20px;font-size:34px;line-height:1;color:#eaf2ff;cursor:pointer;opacity:.8}
+#lightbox .label{position:absolute;bottom:18px;left:0;right:0;text-align:center;color:#cfe0ff;font-size:13px}
+@media(max-width:520px){.wrap{padding:20px 12px 40px}.card .imgbox{height:200px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="kicker">MjuCampus · Screenshot Index</div>
+    <h1>截图导航</h1>
+    <p class="sub">App 界面、校园地图、桌面小组件、版本更新图与验收联系表。点击任意图片可放大查看；图片按需懒加载，不再全部塞进 README。</p>
+    <nav class="nav">
+      <a class="btn primary" href="https://github.com/Yun1uo-07/Mju-tool">项目主页</a>
+      <a class="btn" href="https://github.com/Yun1uo-07/Mju-tool/releases/latest">最新 Release</a>
+      <a class="btn" href="../">校园地图网页版</a>
+      <a class="btn" href="#app">App 界面</a>
+    </nav>
+  </header>
+
+  <section id="app">
+    <h2>App 界面</h2>
+    <p class="hint">课表、通知、笔记、成绩、综测、电费、直饮水、小组件与设置。</p>
+    <div class="grid">
+      <div class="card" onclick="show('shots/app/schedule.webp','课表')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/schedule.webp" alt="课表"></div><div class="cap">课表<small>周课表 · 单双周 · 课程笔记</small></div></div>
+      <div class="card" onclick="show('shots/app/notices.webp','通知中心')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/notices.webp" alt="通知中心"></div><div class="cap">通知中心<small>学习通公告 / 作业 / 考试</small></div></div>
+      <div class="card" onclick="show('shots/app/notes.webp','笔记')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/notes.webp" alt="笔记"></div><div class="cap">笔记<small>课程笔记 · 待办</small></div></div>
+      <div class="card" onclick="show('shots/app/profile.webp','我的')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/profile.webp" alt="我的"></div><div class="cap">我的<small>学习与校园服务入口</small></div></div>
+      <div class="card" onclick="show('shots/app/grades.webp','成绩与绩点')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/grades.webp" alt="成绩与绩点"></div><div class="cap">成绩与绩点<small>学分绩点 · 加权平均</small></div></div>
+      <div class="card" onclick="show('shots/app/comprehensive.webp','综测计算')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/comprehensive.webp" alt="综测计算"></div><div class="cap">综测计算<small>德育 / 智育 / 体育 / 美育 / 劳育</small></div></div>
+      <div class="card" onclick="show('shots/app/electricity.webp','宿舍电费')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/electricity.webp" alt="宿舍电费"></div><div class="cap">宿舍电费<small>房间选择 · 余额 · 近 30 天用量</small></div></div>
+      <div class="card" onclick="show('shots/app/water.webp','直饮水余额')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/water.webp" alt="直饮水余额"></div><div class="cap">直饮水余额<small>手机号 / ID 查询 · 批量 · 补齐资料</small></div></div>
+      <div class="card" onclick="show('shots/app/map.webp','校园地图')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/map.webp" alt="校园地图"></div><div class="cap">校园地图<small>2D 建筑分类 · 搜索 · 定位</small></div></div>
+      <div class="card" onclick="show('shots/app/update.webp','检查更新')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/update.webp" alt="检查更新"></div><div class="cap">检查更新<small>GitHub Releases · 自动下载安装</small></div></div>
+      <div class="card" onclick="show('shots/app/widget-studio.webp','桌面小组件装扮工坊')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/widget-studio.webp" alt="桌面小组件装扮工坊"></div><div class="cap">桌面小组件装扮工坊<small>7 套预设 · 材质 · 相册底图</small></div></div>
+      <div class="card" onclick="show('shots/app/widget-home.webp','桌面上的液态玻璃组件')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/widget-home.webp" alt="桌面上的液态玻璃组件"></div><div class="cap">桌面上的液态玻璃组件<small>桌面实拍</small></div></div>
+      <div class="card" onclick="show('shots/app/about.webp','关于、开源与隐私')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/about.webp" alt="关于、开源与隐私"></div><div class="cap">关于、开源与隐私<small>版本 · 加密说明 · 反馈</small></div></div>
+    </div>
+  </section>
+
+  <section id="map">
+    <h2>校园地图</h2>
+    <p class="hint">3D 沙盘、室内楼层、步行导航、课表联动与球场标注。</p>
+    <div class="grid wide">
+      <div class="card" onclick="show('shots/campus-3d.webp','3D 校园沙盘')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/campus-3d.webp" alt="3D 校园沙盘"></div><div class="cap">3D 校园沙盘</div></div>
+      <div class="card" onclick="show('shots/indoor-3f.webp','室内楼层与房间')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/indoor-3f.webp" alt="室内楼层与房间"></div><div class="cap">室内楼层与房间</div></div>
+      <div class="card" onclick="show('shots/route.webp','步行导航')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/route.webp" alt="步行导航"></div><div class="cap">步行导航</div></div>
+      <div class="card" onclick="show('shots/schedule.webp','课表联动')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/schedule.webp" alt="课表联动"></div><div class="cap">课表联动</div></div>
+      <div class="card" onclick="show('shots/courts.webp','实验实训大楼球场')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/courts.webp" alt="实验实训大楼球场"></div><div class="cap">实验实训大楼球场<small>6 篮球 · 8 排球 · 12 羽毛球 · 5 网球</small></div></div>
+    </div>
+  </section>
+
+  <section id="release">
+    <h2>版本更新图</h2>
+    <p class="hint">Release 页使用的更新一览图。</p>
+    <div class="grid wide banner">
+      <div class="card" onclick="show('shots/release-0.19.6.webp','v0.19.6 更新一览')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/release-0.19.6.webp" alt="v0.19.6 更新一览"></div><div class="cap">v0.19.6 更新一览</div></div>
+      <div class="card" onclick="show('shots/release-0.19.5.webp','v0.19.5 更新一览')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/release-0.19.5.webp" alt="v0.19.5 更新一览"></div><div class="cap">v0.19.5 更新一览</div></div>
+    </div>
+  </section>
+
+  <section id="verify">
+    <h2>验收截图</h2>
+    <p class="hint">地图功能的完整验收联系表。</p>
+    <div class="grid wide">
+      <div class="card" onclick="show('shots/verify-contact-sheet.webp','验收联系表')"><div class="imgbox" style="height:220px"><img loading="lazy" decoding="async" src="shots/verify-contact-sheet.webp" alt="验收联系表"></div><div class="cap">验收联系表<small>3D 沙盘 · 室内 · 导航 · 课表联动</small></div></div>
+    </div>
+  </section>
+
+  <footer>
+    <span>MjuCampus · 截图导航</span>
+    <span><a href="https://github.com/Yun1uo-07/Mju-tool">GitHub</a> · <a href="../">校园地图</a></span>
+  </footer>
+</div>
+
+<div id="lightbox" onclick="if(event.target===this)closeBox()">
+  <span class="close" onclick="closeBox()">×</span>
+  <img id="lightbox-img" alt="">
+  <div class="label" id="lightbox-label"></div>
+</div>
+<script>
+function show(src, label){
+  document.getElementById('lightbox-img').src = src;
+  document.getElementById('lightbox-label').textContent = label || '';
+  document.getElementById('lightbox').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+function closeBox(){
+  document.getElementById('lightbox').classList.remove('open');
+  document.getElementById('lightbox-img').src = '';
+  document.body.style.overflow = '';
+}
+document.addEventListener('keydown', e => { if(e.key === 'Escape') closeBox(); });
+</script>
+</body>
+</html>

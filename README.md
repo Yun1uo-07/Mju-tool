@@ -1,6 +1,6 @@
 # MjuCampus · 闽江校园通
 
-> 面向闽江大学学生的校园生活 App：课表、成绩、综测、学习通通知、宿舍电费与 3D 校园地图，全部数据只留在本机。
+> 面向闽江大学学生的校园生活 App：课表、成绩、综测、学习通通知、宿舍电费、直饮水余额与 3D 校园地图，全部数据只留在本机。
 
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
@@ -15,8 +15,6 @@
 
 ## 本次更新 v0.19.6
 
-<img src="docs/shots/release-0.19.6.png" width="860" alt="MjuCampus v0.19.6">
-
 - **桌面小组件装扮工坊**：5 个组件统一支持液态玻璃自定义，7 套一键预设 + 底色/透明度/圆角/光斑/描边/内层通透度全可调。
 - **相册磨砂底图**：可选用自己的照片做组件背景，模糊强度与压暗蒙版可调，图片压缩后存应用私有目录。
 - **单组件独立换肤**：桌面长按组件进入配置，只改这一个；删除组件自动清理覆盖配置与背景图。
@@ -24,48 +22,13 @@
 
 ---
 
-## APP 界面
+## 截图导航
 
-<table>
-  <tr>
-    <td align="center"><img src="docs/shots/app/schedule.png" width="240"><br><sub>课表</sub></td>
-    <td align="center"><img src="docs/shots/app/notices.png" width="240"><br><sub>通知中心</sub></td>
-    <td align="center"><img src="docs/shots/app/notes.png" width="240"><br><sub>笔记</sub></td>
-    <td align="center"><img src="docs/shots/app/profile.png" width="240"><br><sub>我的</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/shots/app/grades.png" width="240"><br><sub>成绩与绩点</sub></td>
-    <td align="center"><img src="docs/shots/app/comprehensive.png" width="240"><br><sub>综测计算</sub></td>
-    <td align="center"><img src="docs/shots/app/electricity.png" width="240"><br><sub>宿舍电费</sub></td>
-    <td align="center"><img src="docs/shots/app/about.png" width="240"><br><sub>关于、开源与隐私</sub></td>
-  </tr>
-  <tr>
-    <td align="center" colspan="2"><img src="docs/shots/app/map.png" width="300"><br><sub>校园地图（2D 建筑分类 · 搜索 · 定位）</sub></td>
-    <td align="center" colspan="2"><img src="docs/shots/app/update.png" width="300"><br><sub>检查更新（自动下载并安装）</sub></td>
-  </tr>
-  <tr>
-    <td align="center" colspan="2"><img src="docs/shots/app/widget-studio.png" width="300"><br><sub>桌面小组件装扮工坊</sub></td>
-    <td align="center" colspan="2"><img src="docs/shots/app/widget-home.png" width="300"><br><sub>桌面上的液态玻璃组件</sub></td>
-  </tr>
-</table>
+截图数量较多，已从 README 移到独立页面，避免首页过长：
 
-## 校园地图
+**[打开 MjuCampus 截图导航](https://Yun1uo-07.github.io/Mju-tool/gallery/)**
 
-<table>
-  <tr>
-    <td align="center"><img src="docs/shots/campus-3d.png" width="420"><br><sub>3D 校园沙盘</sub></td>
-    <td align="center"><img src="docs/shots/indoor-3f.png" width="420"><br><sub>室内楼层与房间</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/shots/route.png" width="420"><br><sub>步行导航</sub></td>
-    <td align="center"><img src="docs/shots/schedule.png" width="420"><br><sub>课表联动</sub></td>
-  </tr>
-  <tr>
-    <td align="center" colspan="2"><img src="docs/shots/courts.png" width="860"><br><sub>实验实训大楼球场（6 片篮球场 · 8 片排球场 · 12 片羽毛球场 · 5 片网球场）</sub></td>
-  </tr>
-</table>
-
-更多验收截图可查看 [验收联系表](docs/shots/verify-contact-sheet.png)。
+页面按「App 界面 / 校园地图 / 桌面小组件 / 版本更新 / 验收联系表」分类，支持点击放大查看。源码和图片仍在仓库 `docs/shots/` 下。
 
 ## 功能
 
@@ -75,6 +38,7 @@
 - **综测计算**：按 2025 闽江口径（德育 20% / 智育 65% / 体育 5% / 美育 5% / 劳育 5%）录入 A–E 分项并实时折算。
 - **学习通**：登录后同步作业、考试、签到与公告；签到支持普通 / 签到码 / 定位直签，**扫码直接开相机实时解码**（动态二维码也能扫），手势与拍照走页内 WebView（已补文件上传、定位与相机权限）；作业按课程聚合、点开即作答，提交后自动回刷状态；考试列表保留已结束场次；**错题按「课程 · 哪次作业/考试」分组**，逐题带题号、题型、分值、我的答案、正确答案与解析，可标记「已掌握」。
 - **宿舍电费**：绑定房间、每日自动查询、低电量提醒；房间选择器列出全部 5,614 间房并支持按楼层筛选；支持导入自己的微信会话（默认不内置共享会话），导入后每 6 小时自动保活。
+- **直饮水**：手机号 / 用户 ID 查余额，批量查询手机号或 ID 段，查到 openid 后自动建立会话读取个人中心；资料缺失（手机号、学校、班级、性别、身份）可在页内补齐。
 - **应用内更新**：设置页「检查更新」直接读取 GitHub Releases，发现新版本自动下载 APK 并拉起系统安装器，安装包在下次启动时自动清理。
 - **校园地图**：112 栋建筑、472 个楼层、12,659 个真实房间、34,482 节点步行路网；支持 2D/3D、搜索、室内平面、A* 导航、深链分享与课表联动（周次由 Kotlin `Weeks.parse` 统一算好下发，单双周、全角连字符、13/14 节与周日课程都不会漏）。
 - **Liquid Glass UI**：动态渐变、毛玻璃卡片、胶囊按钮、浮动底栏与大标题排版，支持深色 / 浅色主题。

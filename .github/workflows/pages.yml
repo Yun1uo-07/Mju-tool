@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "web/**"
+      - "docs/shots/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -29,6 +30,13 @@ jobs:
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
+
+      # 截图素材仍放在 docs/shots（README/文档直接引用），部署时复制到
+      # Pages 的 gallery/shots 下，避免在仓库里维护两份图片。
+      - name: Copy screenshot assets
+        run: |
+          mkdir -p web/gallery/shots
+          cp -r docs/shots/. web/gallery/shots/
 
       - name: Upload static site
         uses: actions/upload-pages-artifact@v3

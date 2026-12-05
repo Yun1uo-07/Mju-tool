@@ -15,13 +15,13 @@
 
 ## 截图
 
-![3D 校园沙盘](shots/campus-3d.png)
+![3D 校园沙盘](shots/campus-3d.webp)
 
-![室内平面](shots/indoor-3f.png)
+![室内平面](shots/indoor-3f.webp)
 
-![步行导航](shots/route.png)
+![步行导航](shots/route.webp)
 
-![网球场](shots/courts.png)
+![网球场](shots/courts.webp)
 
 网球场使用绿色场地 + 紫红围网，和学校平面图一致（主区 5 片 + 北区 1 片，共 6 片）；`gnm` 数据中标记为 `kind=tennis`，由 `l-gnm` 单独着色。
 
