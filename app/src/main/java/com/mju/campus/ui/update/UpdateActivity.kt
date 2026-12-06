@@ -3,6 +3,7 @@ package com.mju.campus.ui.update
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mju.campus.BuildConfig
 import com.mju.campus.data.update.DownloadProgress
+import com.mju.campus.data.update.SignatureCheckResult
 import com.mju.campus.data.update.UpdateCheckResult
 import com.mju.campus.data.update.UpdateInfo
 import com.mju.campus.data.update.UpdateManager
@@ -86,6 +88,12 @@ private sealed interface UpdateUiState {
     ) : UpdateUiState
 
     data class Installing(val info: UpdateInfo, val file: File) : UpdateUiState
+    data class SignatureMismatch(
+        val info: UpdateInfo,
+        val file: File,
+        val installedSha: String,
+        val apkSha: String
+    ) : UpdateUiState
     data class Error(val message: String, val info: UpdateInfo? = null) : UpdateUiState
 }
 
@@ -161,8 +169,18 @@ private fun UpdateContent(onBack: () -> Unit) {
                         }
                     }
                 )
-                state = UpdateUiState.Installing(info, file)
-                UpdateManager.install(context, file)
+                val sigResult = UpdateManager.checkSignatureCompatibility(context, file)
+                if (sigResult is SignatureCheckResult.Mismatch) {
+                    state = UpdateUiState.SignatureMismatch(
+                        info = info,
+                        file = file,
+                        installedSha = sigResult.installedShortSha,
+                        apkSha = sigResult.apkShortSha
+                    )
+                } else {
+                    state = UpdateUiState.Installing(info, file)
+                    UpdateManager.install(context, file)
+                }
             } catch (e: CancellationException) {
                 // 用户主动取消或切换镜像，不显示错误页
             } catch (e: Exception) {
@@ -226,8 +244,8 @@ private fun UpdateContent(onBack: () -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 val chosenDesc = selectedMirrorId?.let { id ->
                     UpdateManager.MIRRORS.firstOrNull { it.id == id }
-                        ?.let { "当前优先使用：${it.name}（${it.subtitle}），不可用时仍会自动回退其他节点。" }
-                } ?: "当前模式：自动按序尝试 6 个国内/香港加速镜像与 GitHub 官方直连。"
+                        ?.let { "当前优先使用：${it.name}（${it.subtitle}），限速或不可用时自动切换其他更快节点。" }
+                } ?: "当前模式：并发竞速检查 + 下载前实测 8 个国内/香港节点吞吐，低速自动熔断切源。"
                 Text(
                     chosenDesc,
                     style = MaterialTheme.typography.labelSmall,
@@ -394,6 +412,37 @@ private fun UpdateContent(onBack: () -> Unit) {
                             modifier = Modifier.fillMaxWidth()
                         )
                         GlassButton(text = "完成", onClick = onBack, modifier = Modifier.fillMaxWidth())
+                    }
+
+                    is UpdateUiState.SignatureMismatch -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "检测到安装包签名不一致",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = LiquidColors.Orange
+                        )
+                        Text(
+                            "当前手机上已安装的版本（证书 ${current.installedSha}…）与新下载安装包（证书 ${current.apkSha}…）签名不同，直接覆盖会被系统拒绝。\n\n常见原因：旧版是测试/旧版随机签名包，新版已切换为统一正式签名。建议先在「我的 → 备份与数据」导出课表，卸载旧版后再安装新版，之后每次更新即可无痛覆盖。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        GlassButton(
+                            text = "打开应用信息（卸载旧版）",
+                            primary = true,
+                            onClick = {
+                                val intent = Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.fromParts("package", context.packageName, null)
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                runCatching { context.startActivity(intent) }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        GlassButton(
+                            text = "仍尝试直接打开安装器",
+                            onClick = { UpdateManager.install(context, current.file) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
 
                     is UpdateUiState.Error -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

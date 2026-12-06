@@ -22,15 +22,46 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Build debug APK
+      - name: Restore Release Keystore (from GitHub Secrets)
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            mkdir -p keystore
+            echo "$KEYSTORE_BASE64" | base64 --decode > keystore/mju-release.jks
+            cat > keystore.properties <<EOF
+          storeFile=keystore/mju-release.jks
+          storePassword=$KEYSTORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "已启用固定正式签名（mju-release.jks），后续版本可无痛覆盖更新。"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::未配置 KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD，将回退到 Debug 临时签名（会导致覆盖安装提示签名不一致）。"
+          fi
+
+      - name: Build APK
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon
-
-      - name: Rename APK
-        run: |
           mkdir -p artifacts
-          cp app/build/outputs/apk/debug/app-debug.apk "artifacts/MjuCampus-${GITHUB_REF_NAME:-dev}-debug.apk"
+          if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
+            ./gradlew :app:assembleRelease --no-daemon
+            cp app/build/outputs/apk/release/app-release.apk "artifacts/MjuCampus-${GITHUB_REF_NAME:-dev}-release.apk"
+          else
+            ./gradlew :app:assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk "artifacts/MjuCampus-${GITHUB_REF_NAME:-dev}-debug.apk"
+          fi
+
+      - name: Clean temporary keystore
+        if: always()
+        run: |
+          rm -f keystore.properties keystore/mju-release.jks
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4

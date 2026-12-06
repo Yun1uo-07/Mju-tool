@@ -1,15 +1,15 @@
 # MjuCampus · 闽江校园通
 
-> 面向闽江大学学生的开源校园生活 App：课表、成绩、综测、学习通、**宿舍洗浴、宿舍洗衣机、直饮水、免登录宿舍电费**、7 款液态玻璃小组件与 3D 校园地图——全部数据只留在本机。
+> 面向闽江大学学生的开源校园生活 App：课表、成绩、综测、学习通、**宿舍洗浴、双平台宿舍洗衣机（小依 × 乐爽）、直饮水、免登录宿舍电费**、7 款液态玻璃小组件与 3D 校园地图——全部数据只留在本机。
 
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack-Compose-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
-[![Version](https://img.shields.io/badge/Release-v0.19.7-0A84FF)](https://github.com/Yun1uo-07/Mju-tool/releases/latest)
+[![Version](https://img.shields.io/badge/Release-v0.19.8-0A84FF)](https://github.com/Yun1uo-07/Mju-tool/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 <p align="center">
-  <img src="docs/shots/release-0.19.7.png" width="880" alt="MjuCampus v0.19.7 概览">
+  <img src="docs/shots/release-0.19.8.png" width="880" alt="MjuCampus v0.19.8 概览">
 </p>
 
 **开源仓库**：<https://github.com/Yun1uo-07/Mju-tool>  
@@ -19,19 +19,17 @@
 
 ---
 
-## 本次更新 v0.19.7（对比 v0.19.6）
+## 本次更新 v0.19.8（对比 v0.19.7）
 
-本版本围绕**宿舍高频生活场景**完成一次大跨度升级，并与上一正式版 **v0.19.6** 的核心差异如下：
+本版本重点适配**乐爽宿舍洗衣机 / 烘干机（全校 107 台直连）**，并全面重构**中国区云端更新加速引擎与安装签名一致性保障**。与上一正式版 **v0.19.7** 的核心差异如下：
 
-| 维度 | 上个版本（v0.19.6） | 当前版本（v0.19.7） |
+| 维度 | 上个版本（v0.19.7） | 当前版本（v0.19.8） |
 | :--- | :--- | :--- |
-| **宿舍洗浴（趣智校园）** | 无 | **全新上线**：4G 云端 + BLE 蓝牙水表直连双通道自动分流、扫码（手电筒 + 相册识码）与蓝牙扫附近设备、一卡通/钱包余额卡、洗浴计时与防踩坑闭环 |
-| **宿舍洗衣机（小依）** | 无 | **全新上线**：小依账号绑定、实时状态与剩余分钟、月卡余额、联网/云端授信蓝牙启动、完成取衣提醒 |
-| **直饮水余额（亚都）** | 手机号/ID 批量探测 | **全面重构**：按真实 `uid` 精准关联本人账号，展示本金 + 赠送实时余额、实体水卡状态与分页流水 |
-| **宿舍电费（微后勤）** | 需导入微信 Cookie + 每 6 小时保活 | **免登录直连**：移除微信 Cookie 登录与共享会话保活，选定宿舍即可直查全校 5,614 间房电量与近 30 天用量 |
-| **桌面小组件** | 5 种尺寸 | **扩展至 7 种**：新增「今明课表」与「7 天全周课表」，进一步优化液态玻璃底图与装扮工坊 |
-| **应用内更新** | 仅直连 GitHub | **6 镜像自动加速**：内置 6 个国内镜像节点 + 官方直连自动轮询回退，下载校验 APK 魔数 |
-| **通用扫码页** | 仅支持学习通动态签到扫码 | 抽离通用 `QrScanActivity`，新增**手电筒**与**相册选图识码**（零存储权限） |
+| **宿舍洗衣机平台** | 仅支持小依洗衣机 | **双平台切换（小依 × 乐爽洗衣 / 烘干）**：完整收录全校 **107 台设备 / 47 个楼层**（含女生/男生 29 号大烘干机），支持常驻楼层置顶、分区浏览、扫码/输 6 位编号单查、本地内存快照秒开与一键预约取衣闹钟 |
+| **乐爽免登录与直连速度** | 无 | **国内直连免超时**：通过 8 路国内高速 GitHub 镜像同步只读配置并经 AES-GCM 加密保存在本机 `mju_secure`，随后所有查空闲请求直接直连国内 `applet.cooleasy.net`（约 50ms）；点机器弹官方二维码跳转微信完成付款与充值，同时保留可选个人 `userId` 绑定 |
+| **云端更新镜像速度** | 6 个镜像串行轮询，无下载测速，卡死不切换 | **8 路中国区优化镜像 + 并发竞速 + Range 测速 + 低速熔断**：新增 EdgeOne / 香港高速 / 多线 CDN / IPv6 双栈等 8 路节点；检查更新并发竞速秒回；下载前并发 64KB Range 吞吐测速择优；下载速度持续 `<40 KB/s` 自动熔断切下一最快节点 |
+| **更新「签名不一致」根治** | CI 每次运行 `assembleDebug` 生成随机临时签名，导致覆盖安装报签名冲突 | **双保险根治**：GitHub Actions 改为从 Secrets 还原固定正式签名构建 `assembleRelease`；App 安装前新增 **APK 证书 SHA-256 预检**，若检测到旧 Debug 包签名冲突提前清晰提示并支持一键跳应用信息页卸载重装 |
+| **数据与隐私边界** | 纯本地凭据加密（洗浴 / 小依 / 教务 / 学习通） | 继续坚持**零自建后端、零新增第三方依赖**；乐爽凭据同样经 Android Keystore AES-GCM 存独立 `mju_secure`（排除系统云备份） |
 
 > 完整更新说明与安装包下载见 [RELEASE_NOTES.md](RELEASE_NOTES.md) 或 [GitHub Releases](https://github.com/Yun1uo-07/Mju-tool/releases/latest)。
 
@@ -39,16 +37,22 @@
 
 ## 视觉亮点
 
-### 宿舍生活三件套：洗浴 · 直饮水 · 洗衣机
+### 双平台宿舍洗衣机：小依 × 乐爽 107 台国内直连
+
+<p align="center">
+  <img src="docs/shots/leshuang-hub-0.19.8.webp" width="880" alt="小依与乐爽双平台宿舍洗衣机与烘干机">
+</p>
+
+### 中国区 8 路高速竞速更新 · 64KB 测速熔断 · 安装前签名预检
+
+<p align="center">
+  <img src="docs/shots/fast-update-0.19.8.webp" width="880" alt="中国区 8 路高速竞速更新与签名一致性保护">
+</p>
+
+### 宿舍生活生态：洗浴 · 直饮水 · 7 款液态玻璃小组件
 
 <p align="center">
   <img src="docs/shots/life-hub-0.19.7.webp" width="880" alt="宿舍洗浴、直饮水与宿舍洗衣机">
-</p>
-
-### 7 款液态玻璃小组件 · 免登录电费 · 6 镜像更新
-
-<p align="center">
-  <img src="docs/shots/ecosystem-0.19.7.webp" width="880" alt="液态玻璃小组件、免登录电费与多镜像更新">
 </p>
 
 > 更多真机界面截图、3D 校园地图与验收联系表已归档在独立画廊页，避免 README 过长：  
@@ -60,7 +64,9 @@
 
 ### 宿舍与校园生活
 - **宿舍洗浴（趣智校园）**：支持密码 / 短信验证码登录；自动按设备类型分流 **4G 云端控阀**与 **BLE 蓝牙水表直连**（纯 Kotlin 签名与 `clData` AES 解密，零 `.so` 依赖）；支持扫设备码（带手电筒与相册识码）、蓝牙扫附近 `KLCXKJ-Water`、上次/常用设备收藏、轻量一卡通/钱包余额卡、洗浴沉浸计时、屏幕常亮开关、误返回拦截、25 秒前台挤号检测，以及僵尸订单恢复与蓝牙遗留自动补结算。
-- **宿舍洗衣机（小依）**：绑定小依账号查询机器状态、剩余分钟、月卡与记录；支持联网与云端授信蓝牙近场启动，并可自动设置取衣闹钟提醒。
+- **宿舍洗衣机（小依 × 乐爽双平台）**：
+  - **乐爽洗衣 / 烘干**：内置全校 **107 台设备 / 47 个楼层**（含 1区 / 2区 / 烘干机），支持常驻楼层置顶秒查、扫机器二维码（支持手电筒与相册选图）或输 6 位编号单查、本地内存快照秒开、本机生成机器付款二维码跳转微信支付与一键预约取衣闹钟；支持通过 8 路国内 GitHub 镜像同步只读配置后直连国内服务器查空闲，也支持可选绑定个人 `userId`。
+  - **小依洗衣机**：绑定小依账号查询机器状态、剩余分钟、月卡与记录；支持联网与云端授信蓝牙近场启动，并可自动设置取衣闹钟提醒。
 - **直饮水余额（亚都）**：按真实会员 `uid` 精准关联本人账号，实时查看钱包本金/赠送余额、水卡状态与分页消费流水，支持页内完善资料并引导至微信官方页充值。
 - **宿舍电费（微后勤）**：**免登录直连**查询全校 6 区 / 66 栋 / 5,614 间宿舍剩余电量、近 30 天逐日用量，支持每日自动检查与低电量提醒。
 
@@ -73,7 +79,7 @@
 ### 地图、组件与体验
 - **3D 校园地图**：112 栋建筑、472 个楼层、12,659 个真实房间、34,482 节点步行路网；支持 2D/3D 切换、搜索、室内平面、A* 步行导航、深链分享与课表联动。
 - **桌面小组件（7 种尺寸）**：下一节课 4×2 / 迷你 2×2 / 今日课表横版 4×2 / 竖版 2×4 / 今明课表 / 本周课表 4×4 / 7 天全周课表；均支持液态玻璃装扮工坊（7 套预设、底色/透明度/圆角/光斑、相册磨砂底图、文字自适应反色、单组件独立换肤与一键刷新）。
-- **多镜像应用内更新**：设置页「检查更新」自动轮询 6 个国内 GitHub 镜像 + 官方直连，校验 APK 完整性并自动拉起系统安装器。
+- **中国区 8 路高速应用内更新**：设置页「检查更新」并发竞速 8 个中国区优化 GitHub 镜像 + 官方直连，下载前 64KB Range 实测择优、低速（`<40 KB/s`）自动熔断切源，安装前自动预检 APK 证书 SHA-256 防签名冲突。
 - **Liquid Glass UI**：动态极光背景、毛玻璃卡片、胶囊按钮与浮动底栏，原生适配深色 / 浅色主题。
 
 ---
@@ -136,7 +142,7 @@ python tools/contact_sheet.py         # 拼接验收联系表
 
 ## 隐私与安全
 
-- 教务密码/会话、学习通 Cookie、趣智校园洗浴会话、小依洗衣机 Token 均经 **Android Keystore + AES-GCM** 加密后仅存本机独立文件 `mju_secure`（排除系统云备份），绝不上传任何第三方服务器。
+- 教务密码/会话、学习通 Cookie、趣智校园洗浴会话、小依洗衣机 Token、乐爽账号凭据均经 **Android Keystore + AES-GCM** 加密后仅存本机独立文件 `mju_secure`（排除系统云备份），绝不上传任何第三方服务器。
 - 备份导出仅包含课表与笔记，绝不含任何密码、Cookie、Token 或个人凭据。
 - 趣智洗浴解绑仅清理本机数据，不调用远端退出接口；发生挤号时绝不自动重登密码，避免触发账号风控锁号。
 - 详细说明见 [docs/PRIVACY.md](docs/PRIVACY.md)。
@@ -147,8 +153,9 @@ python tools/contact_sheet.py         # 拼接验收联系表
 
 ```text
 app/                 Android 客户端（Kotlin + Jetpack Compose）
-  src/main/java/     data（jwglxt / chaoxing / shower / washer / water / whq）/ ui / widget / sync / notify
+  src/main/java/     data（jwglxt / chaoxing / shower / washer / leshuang / water / whq）/ ui / widget / sync / notify
   src/main/assets/   内置 Web 地图、宿舍房间索引与离线数据
+config/              可选只读功能配置模板（如乐爽只读查询配置）
 web/                 校园地图静态站点（MapLibre GL）与独立截图画廊
 map-data/            地图原始数据
 tools/               构建、打包、验收与部署脚本

@@ -53,6 +53,8 @@ import com.mju.campus.data.jwglxt.TextbookItem
 import com.mju.campus.data.jwglxt.TextbookPage
 import com.mju.campus.data.jwglxt.SelectedCourse
 import com.mju.campus.data.jwglxt.SelectionOutcome
+import com.mju.campus.data.leshuang.LeshuangConfig
+import com.mju.campus.data.leshuang.LeshuangController
 import com.mju.campus.data.shower.ShowerConfig
 import com.mju.campus.data.shower.ShowerController
 import com.mju.campus.data.water.WaterConfig
@@ -150,6 +152,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val showerController: ShowerController by lazy {
         ShowerController(getApplication(), repo, viewModelScope)
+    }
+
+    val leshuangConfig: StateFlow<LeshuangConfig> =
+        repo.leshuangConfig.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LeshuangConfig())
+
+    val washerPlatform: StateFlow<String> =
+        repo.washerPlatform.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "xiaoyi")
+
+    val leshuangController: LeshuangController by lazy {
+        LeshuangController(repo)
+    }
+
+    fun setWasherPlatform(platform: String) {
+        viewModelScope.launch { repo.saveWasherPlatform(platform) }
     }
 
     private val _whqQuery = MutableStateFlow<WhqQueryState>(WhqQueryState.Idle)

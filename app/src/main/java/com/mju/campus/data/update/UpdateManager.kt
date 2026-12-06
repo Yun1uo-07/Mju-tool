@@ -2,19 +2,28 @@ package com.mju.campus.data.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.content.FileProvider
 import com.mju.campus.BuildConfig
 import com.mju.campus.data.net.MjuHttp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlin.math.max
 
@@ -37,7 +46,7 @@ data class UpdateInfo(
     val downloadUrl: String,
     val assetName: String,
     val notes: String = "",
-    /** 本次成功查到版本信息的镜像 ID，下载时可优先复用同一连通节点。 */
+    /** 本次竞速胜出的镜像 ID。 */
     val checkedMirrorId: String? = null
 )
 
@@ -50,18 +59,29 @@ data class DownloadProgress(
     val speedBytesPerSec: Long
 )
 
+data class MirrorProbeResult(
+    val mirror: UpdateMirror,
+    val elapsedMs: Long,
+    val ok: Boolean
+)
+
 sealed interface UpdateCheckResult {
     data class Available(val info: UpdateInfo) : UpdateCheckResult
     data object UpToDate : UpdateCheckResult
 }
 
+sealed interface SignatureCheckResult {
+    data object Compatible : SignatureCheckResult
+    data class Mismatch(val installedShortSha: String, val apkShortSha: String) : SignatureCheckResult
+    data object Unknown : SignatureCheckResult
+}
+
 /**
- * 从 GitHub Releases 检查更新、多镜像加速下载 APK 并交给系统安装器。
- *
- * 针对校园网 / 国内网络直连 GitHub 容易超时的问题：
- *  1. 内置多个常用 GitHub 镜像加速节点 + 官方直连兜底；
- *  2. 检查更新与 APK 下载均支持自动按序回退（单节点超时快速切下一个）以及用户手动指定镜像；
- *  3. 下载时校验 Content-Type 与 ZIP/APK 魔数（`PK`），防止镜像返回 HTML 错误页误当作安装包。
+ * 面向中国区网络深度优化的 GitHub Releases 更新引擎：
+ * 1. **并发竞速检查**：所有国内加速镜像同时发起检查，最快节点秒回后立刻取消其余请求；
+ * 2. **并发 Range 吞吐测速**：自动模式下下载前并行探测 64KB 数据包并校验 APK 魔数，实测选最快节点；
+ * 3. **低速熔断切源**：下载持续低速（<40 KB/s）自动熔断并无缝切换至下一最快镜像；
+ * 4. **安装前签名预检**：比对已安装 App 与新 APK 证书 SHA-256，签名冲突提前给出清晰处理指引。
  */
 object UpdateManager {
 
@@ -74,88 +94,164 @@ object UpdateManager {
     private const val API_URL = "https://api.github.com/repos/$REPO/releases/latest"
     private const val USER_AGENT = "MjuCampus/${BuildConfig.VERSION_NAME}"
     private const val MIN_VALID_APK_BYTES = 200L * 1024L
+    private const val LOW_SPEED_THRESHOLD_BPS = 40L * 1024L
+    private const val LOW_SPEED_WARMUP_MS = 6_000L
+    private const val LOW_SPEED_WINDOW_MS = 3_000L
 
     val MIRRORS: List<UpdateMirror> = listOf(
-        UpdateMirror("ghproxy_com", "镜像 1 · gh-proxy", "国内高速加速", "https://gh-proxy.com/"),
-        UpdateMirror("ghfast", "镜像 2 · ghfast", "稳定加速节点", "https://ghfast.top/"),
-        UpdateMirror("ghproxy_net", "镜像 3 · ghproxy.net", "经典加速节点", "https://ghproxy.net/"),
-        UpdateMirror("hk_ghproxy", "镜像 4 · 香港节点", "HK 加速线路", "https://hk.gh-proxy.com/"),
-        UpdateMirror("gh_llkk", "镜像 5 · llkk", "备用加速节点", "https://gh.llkk.cc/"),
-        UpdateMirror("ghproxy_cc", "镜像 6 · ghproxy.cc", "备用加速节点", "https://ghproxy.cc/"),
+        UpdateMirror("edgeone_org", "EdgeOne 国内加速", "腾讯边缘节点，国内推荐", "https://edgeone.gh-proxy.org/"),
+        UpdateMirror("hk_org", "香港高速节点", "HK 低延迟线路", "https://hk.gh-proxy.org/"),
+        UpdateMirror("ghproxy_org", "gh-proxy.org", "国内主干加速", "https://gh-proxy.org/"),
+        UpdateMirror("ghfast", "ghfast 加速", "国内稳定镜像", "https://ghfast.top/"),
+        UpdateMirror("cdn_org", "多线 CDN 节点", "国内 CDN 分流", "https://cdn.gh-proxy.org/"),
+        UpdateMirror("v6_org", "IPv6 双栈节点", "校园网 IPv6 直连加速", "https://v6.gh-proxy.org/"),
+        UpdateMirror("ghproxy_com", "gh-proxy.com", "经典备用线路", "https://gh-proxy.com/"),
         UpdateMirror("direct", "GitHub 直连", "官方原始源", "")
     )
 
     private val checkHttp by lazy {
         MjuHttp.plain.newBuilder()
-            .connectTimeout(7, TimeUnit.SECONDS)
-            .readTimeout(10, TimeUnit.SECONDS)
-            .callTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(6, TimeUnit.SECONDS)
+            .callTimeout(8, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .build()
+    }
+
+    private val probeHttp by lazy {
+        MjuHttp.plain.newBuilder()
+            .connectTimeout(3, TimeUnit.SECONDS)
+            .readTimeout(4, TimeUnit.SECONDS)
+            .callTimeout(5, TimeUnit.SECONDS)
             .followRedirects(true)
             .build()
     }
 
     private val downloadHttp by lazy {
         MjuHttp.plain.newBuilder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(25, TimeUnit.SECONDS)
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
             .followRedirects(true)
             .build()
     }
 
     /**
-     * 检查最新版本。
-     *
-     * @param preferredMirrorId null 表示自动依次尝试所有镜像；非 null 时优先尝试指定镜像，失败再回退其它节点。
-     * @param onStatus 实时回调当前尝试的节点，便于界面展示进度。
+     * 检查最新版本：
+     * - 自动模式（`preferredMirrorId == null`）：并发竞速所有国内镜像，首个有效响应即刻返回；
+     * - 手动模式：先尝试指定镜像，失败则并发竞速其余全部镜像。
      */
     suspend fun check(
         preferredMirrorId: String? = null,
         onStatus: (String) -> Unit = {}
     ): UpdateCheckResult = withContext(Dispatchers.IO) {
-        val candidates = orderedMirrors(preferredMirrorId = preferredMirrorId)
-        val errors = ArrayList<String>()
-
-        for (mirror in candidates) {
-            currentCoroutineContext().ensureActive()
-            onStatus("正在通过「${mirror.name}」检查最新版本…")
-            val info = runCatching {
-                checkViaMirrorHtml(mirror)
-                    ?: checkViaMirrorAtom(mirror)
-                    ?: if (mirror.id == "direct") checkViaApi(mirror) else null
-            }.onFailure { err ->
-                if (err is CancellationException) throw err
-                errors += "${mirror.name}: ${err.message ?: "连接超时"}"
-            }.getOrNull()
-
-            if (info != null) {
-                return@withContext if (isNewer(info.versionName, BuildConfig.VERSION_NAME)) {
-                    UpdateCheckResult.Available(info)
-                } else {
-                    UpdateCheckResult.UpToDate
+        if (!preferredMirrorId.isNullOrBlank()) {
+            val preferred = MIRRORS.firstOrNull { it.id == preferredMirrorId }
+            if (preferred != null) {
+                onStatus("正在通过「${preferred.name}」检查最新版本…")
+                val hit = runCatching { querySingleMirror(preferred) }.getOrNull()
+                if (hit != null) {
+                    return@withContext toCheckResult(hit)
                 }
+                onStatus("「${preferred.name}」响应失败，正在并发竞速其余国内节点…")
             }
+        } else {
+            onStatus("正在并发竞速 ${MIRRORS.size} 个加速节点，自动取最快响应…")
         }
 
-        // 兜底再尝试一次 GitHub API（部分网络仅放行 api.github.com）
+        val raceCandidates = MIRRORS.filter { it.id != preferredMirrorId }
+        val winner = raceCheckMirrors(raceCandidates)
+        if (winner != null) {
+            return@withContext toCheckResult(winner)
+        }
+
+        // 兜底直接查 GitHub API（部分校园网/代理环境仅放行 api.github.com）
         onStatus("正在尝试 GitHub API 兜底检查…")
         val apiFallback = runCatching { checkViaApi(MIRRORS.last()) }.getOrNull()
         if (apiFallback != null) {
-            return@withContext if (isNewer(apiFallback.versionName, BuildConfig.VERSION_NAME)) {
-                UpdateCheckResult.Available(apiFallback)
-            } else {
-                UpdateCheckResult.UpToDate
-            }
+            return@withContext toCheckResult(apiFallback)
         }
 
-        val detail = if (errors.isEmpty()) "" else "（已尝试 ${candidates.size} 个源均超时或不可用）"
-        throw IOException("所有镜像源均检查失败$detail，可稍后重试或点击下方用浏览器打开 Release 页")
+        throw IOException("所有 ${MIRRORS.size} 个镜像源均检查失败，请检查网络或点击下方用浏览器打开 Release 页")
+    }
+
+    private fun toCheckResult(info: UpdateInfo): UpdateCheckResult =
+        if (isNewer(info.versionName, BuildConfig.VERSION_NAME)) {
+            UpdateCheckResult.Available(info)
+        } else {
+            UpdateCheckResult.UpToDate
+        }
+
+    private suspend fun raceCheckMirrors(mirrors: List<UpdateMirror>): UpdateInfo? = coroutineScope {
+        val winner = CompletableDeferred<UpdateInfo?>()
+        val jobs = mirrors.map { mirror ->
+            launch(Dispatchers.IO) {
+                val info = runCatching { querySingleMirror(mirror) }.getOrNull()
+                if (info != null) {
+                    winner.complete(info)
+                }
+            }
+        }
+        val watcher = launch {
+            jobs.forEach { it.join() }
+            if (!winner.isCompleted) winner.complete(null)
+        }
+        val result = winner.await()
+        jobs.forEach { it.cancel() }
+        watcher.cancel()
+        result
+    }
+
+    private fun querySingleMirror(mirror: UpdateMirror): UpdateInfo? =
+        checkViaMirrorHtml(mirror)
+            ?: checkViaMirrorAtom(mirror)
+            ?: if (mirror.id == "direct") checkViaApi(mirror) else null
+
+    /**
+     * 并发向候选镜像发起 64KB Range 真实测速，校验返回 APK 文件头（PK），按真实耗时升序返回可用节点。
+     */
+    suspend fun probeFastestMirrors(
+        canonicalUrl: String,
+        candidates: List<UpdateMirror> = MIRRORS
+    ): List<MirrorProbeResult> = coroutineScope {
+        candidates.map { mirror ->
+            async(Dispatchers.IO) {
+                val t0 = System.currentTimeMillis()
+                val ok = runCatching {
+                    val req = Request.Builder()
+                        .url(mirror.wrap(canonicalUrl))
+                        .header("User-Agent", USER_AGENT)
+                        .header("Range", "bytes=0-65535")
+                        .header("Accept", "application/vnd.android.package-archive, application/octet-stream, */*")
+                        .build()
+                    probeHttp.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful && resp.code != 206) return@use false
+                        val ct = resp.header("Content-Type").orEmpty()
+                        if (ct.contains("text/html", ignoreCase = true)) return@use false
+                        val stream = resp.body?.byteStream() ?: return@use false
+                        val buf = ByteArray(16 * 1024)
+                        var headerOk = false
+                        var readTotal = 0
+                        while (readTotal < 65536) {
+                            val n = stream.read(buf)
+                            if (n <= 0) break
+                            if (!headerOk) {
+                                if (!isValidApkHeader(buf, n)) return@use false
+                                headerOk = true
+                            }
+                            readTotal += n
+                        }
+                        headerOk && readTotal >= 1024
+                    }
+                }.getOrDefault(false)
+                MirrorProbeResult(mirror, System.currentTimeMillis() - t0, ok)
+            }
+        }.awaitAll().sortedWith(compareBy({ !it.ok }, { it.elapsedMs }))
     }
 
     /**
-     * 下载 APK 安装包，支持多镜像自动回退与实时进度/网速回调。
-     *
-     * @param preferredMirrorId 用户手动选中的镜像；null 时优先复用检查成功的节点，再依次回退。
-     * @param autoFallback 为 true 时若当前镜像失败会自动切换下一个可用镜像。
+     * 下载 APK 安装包：
+     * - 自动模式先并发 Range 测速选出当前网络最快国内节点；
+     * - 下载过程启用低速熔断（持续 <40 KB/s 自动切下一最快节点）。
      */
     suspend fun download(
         context: Context,
@@ -166,7 +262,6 @@ object UpdateManager {
         onProgress: (DownloadProgress) -> Unit
     ): File = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        // 下载前清掉上一次的安装包/半成品，避免缓存目录越堆越大
         dir.listFiles()?.forEach { file ->
             if (file.isFile && (file.name.endsWith(".apk") || file.name.endsWith(".part"))) {
                 file.delete()
@@ -178,16 +273,25 @@ object UpdateManager {
         val target = File(dir, safeName)
         val temp = File(dir, "$safeName.part")
 
-        val allOrdered = orderedMirrors(
-            preferredMirrorId = preferredMirrorId,
-            checkedMirrorId = info.checkedMirrorId
-        )
+        val allOrdered: List<UpdateMirror> = if (preferredMirrorId.isNullOrBlank()) {
+            onStatus("正在并发测速 ${MIRRORS.size} 个国内加速节点，自动挑选最快线路…")
+            val probed = probeFastestMirrors(info.downloadUrl, MIRRORS)
+            val fastestOk = probed.firstOrNull { it.ok }
+            if (fastestOk != null) {
+                onStatus("测速完成：优先「${fastestOk.mirror.name}」（${fastestOk.elapsedMs}ms）")
+            }
+            probed.map { it.mirror }
+        } else {
+            orderedMirrors(preferredMirrorId = preferredMirrorId, checkedMirrorId = info.checkedMirrorId)
+        }
+
         val candidates = if (autoFallback) allOrdered else listOf(allOrdered.first())
         val failures = ArrayList<String>()
 
-        for (mirror in candidates) {
+        for ((idx, mirror) in candidates.withIndex()) {
             currentCoroutineContext().ensureActive()
             if (temp.exists()) temp.delete()
+            val hasNext = autoFallback && idx < candidates.lastIndex
             onStatus("正在连接「${mirror.name}」…")
 
             val downloadResult = runCatching {
@@ -195,6 +299,7 @@ object UpdateManager {
                     mirror = mirror,
                     canonicalUrl = info.downloadUrl,
                     tempFile = temp,
+                    abortOnLowSpeed = hasNext,
                     onProgress = onProgress
                 )
             }
@@ -214,16 +319,73 @@ object UpdateManager {
             temp.delete()
             val reason = err?.message ?: "连接失败"
             failures += "${mirror.name}：$reason"
-            if (autoFallback && mirror != candidates.last()) {
-                onStatus("「${mirror.name}」不可用，正在切换下一个镜像…")
+            if (hasNext) {
+                onStatus("「${mirror.name}」$reason，正在自动切换下一个更快节点…")
             }
         }
 
         val summary = failures.take(3).joinToString("；")
-        throw IOException("全部镜像下载失败（$summary）。可尝试切换其他镜像或使用浏览器下载。")
+        throw IOException("全部镜像下载失败（$summary）。可点击下方用浏览器下载或稍后重试。")
     }
 
-    /** 打开系统安装器。APK 通过 FileProvider 暴露，安装完成后由 [cleanup] 清理。 */
+    /**
+     * 安装前校验新 APK 与当前已安装 App 的签名证书是否一致，
+     * 避免拉起系统安装器后只弹出晦涩的「应用未安装 / 签名不一致」。
+     */
+    fun checkSignatureCompatibility(context: Context, apkFile: File): SignatureCheckResult {
+        return runCatching {
+            val pm = context.packageManager
+            val installedSig = installedSignaturesSha256(pm, context.packageName)
+            val apkSig = archiveSignaturesSha256(pm, apkFile.absolutePath)
+            if (installedSig.isEmpty() || apkSig.isEmpty()) {
+                return@runCatching SignatureCheckResult.Unknown
+            }
+            if (installedSig.any { it in apkSig }) {
+                SignatureCheckResult.Compatible
+            } else {
+                SignatureCheckResult.Mismatch(
+                    installedShortSha = installedSig.first().take(12),
+                    apkShortSha = apkSig.first().take(12)
+                )
+            }
+        }.getOrDefault(SignatureCheckResult.Unknown)
+    }
+
+    private fun installedSignaturesSha256(pm: PackageManager, pkg: String): Set<String> {
+        val info: PackageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES)
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(pkg, PackageManager.GET_SIGNATURES)
+        }
+        return extractSigHashes(info)
+    }
+
+    private fun archiveSignaturesSha256(pm: PackageManager, apkPath: String): Set<String> {
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            @Suppress("DEPRECATION")
+            PackageManager.GET_SIGNATURES
+        }
+        val info = pm.getPackageArchiveInfo(apkPath, flags) ?: return emptySet()
+        return extractSigHashes(info)
+    }
+
+    private fun extractSigHashes(info: PackageInfo): Set<String> {
+        val rawSigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val si = info.signingInfo ?: return emptySet()
+            if (si.hasMultipleSigners()) si.apkContentsSigners else si.signingCertificateHistory
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures
+        } ?: return emptySet()
+        val md = MessageDigest.getInstance("SHA-256")
+        return rawSigs.map { sig ->
+            md.digest(sig.toByteArray()).joinToString("") { "%02X".format(it) }
+        }.toSet()
+    }
+
     fun install(context: Context, file: File) {
         val uri = FileProvider.getUriForFile(
             context,
@@ -238,7 +400,6 @@ object UpdateManager {
         context.startActivity(intent)
     }
 
-    /** App 启动时清掉旧的更新安装包；保留刚下载的 10 分钟，避免安装器还没读完就删掉。 */
     fun cleanup(context: Context) {
         runCatching {
             val dir = File(context.cacheDir, "updates")
@@ -278,7 +439,6 @@ object UpdateManager {
         return false
     }
 
-    /** 将相对路径、直连路径或被镜像改写后的路径统一还原为规范 GitHub 原始 URL。 */
     internal fun normalizeGithubUrl(rawHref: String): String? {
         val trimmed = rawHref.trim()
         if (trimmed.isBlank()) return null
@@ -316,6 +476,7 @@ object UpdateManager {
         mirror: UpdateMirror,
         canonicalUrl: String,
         tempFile: File,
+        abortOnLowSpeed: Boolean,
         onProgress: (DownloadProgress) -> Unit
     ) {
         val url = mirror.wrap(canonicalUrl)
@@ -333,7 +494,7 @@ object UpdateManager {
                 }
                 val contentType = response.header("Content-Type").orEmpty()
                 if (contentType.contains("text/html", ignoreCase = true)) {
-                    throw IOException("镜像返回了网页而非安装包")
+                    throw IOException("返回网页而非安装包")
                 }
                 val body = response.body ?: throw IOException("响应体为空")
                 val total = body.contentLength()
@@ -348,6 +509,9 @@ object UpdateManager {
                         var headerChecked = false
                         val startTime = System.currentTimeMillis()
                         var lastEmitAt = 0L
+                        var windowStartMs = startTime
+                        var windowStartBytes = 0L
+                        var slowStreak = 0
 
                         while (true) {
                             currentCoroutineContext().ensureActive()
@@ -363,6 +527,23 @@ object UpdateManager {
                             done += read
 
                             val now = System.currentTimeMillis()
+                            // 低速熔断检查（仅在还有其他备用镜像时生效）
+                            if (abortOnLowSpeed && now - startTime >= LOW_SPEED_WARMUP_MS && now - windowStartMs >= LOW_SPEED_WINDOW_MS) {
+                                val winElapsed = (now - windowStartMs).coerceAtLeast(1L)
+                                val winSpeed = ((done - windowStartBytes) * 1000L) / winElapsed
+                                if (winSpeed < LOW_SPEED_THRESHOLD_BPS) {
+                                    slowStreak++
+                                    if (slowStreak >= 2) {
+                                        call.cancel()
+                                        throw IOException("节点限速过慢（${winSpeed / 1024} KB/s）")
+                                    }
+                                } else {
+                                    slowStreak = 0
+                                }
+                                windowStartMs = now
+                                windowStartBytes = done
+                            }
+
                             if (now - lastEmitAt >= 120L || (total > 0 && done >= total)) {
                                 lastEmitAt = now
                                 val elapsedMs = (now - startTime).coerceAtLeast(1L)

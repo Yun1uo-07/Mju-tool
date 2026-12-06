@@ -198,6 +198,8 @@ fun ProfileScreen(
     val whqConfig by vm.whqConfig.collectAsState()
     val waterConfig by vm.waterConfig.collectAsState()
     val washerConfig by vm.washerConfig.collectAsState()
+    val leshuangConfig by vm.leshuangConfig.collectAsState()
+    val washerPlatform by vm.washerPlatform.collectAsState()
     val showerConfig by vm.showerConfig.collectAsState()
     val grades by vm.grades.collectAsState()
     val exams by vm.exams.collectAsState()
@@ -507,27 +509,49 @@ fun ProfileScreen(
                                 divider = true,
                                 onClick = onOpenWater
                             )
-                            val washerBadge = when {
-                                !washerConfig.isLoggedIn -> "未登录"
-                                washerConfig.lastStatusCode == 2 && washerConfig.lastLeftMinutes > 0 ->
-                                    "剩 ${washerConfig.lastLeftMinutes} 分"
-                                washerConfig.lastRemainDays > 0 -> "月卡 ${washerConfig.lastRemainDays} 天"
-                                washerConfig.hasDevice -> "待机"
-                                else -> "已登录"
+                            val useLeshuang = washerPlatform == "leshuang" || (!washerConfig.isLoggedIn && leshuangConfig.isBound)
+                            val washerBadge = if (useLeshuang) {
+                                when {
+                                    leshuangConfig.activeOrder != null -> "运行中"
+                                    leshuangConfig.isBound -> "¥${fmtBalance(leshuangConfig.totalBalance)}"
+                                    leshuangConfig.pinnedFloor.isNotBlank() -> leshuangConfig.pinnedFloor
+                                    leshuangConfig.hasSharedQueryCred -> "免登录查空闲"
+                                    else -> "双平台"
+                                }
+                            } else {
+                                when {
+                                    !washerConfig.isLoggedIn -> "未登录"
+                                    washerConfig.lastStatusCode == 2 && washerConfig.lastLeftMinutes > 0 ->
+                                        "剩 ${washerConfig.lastLeftMinutes} 分"
+                                    washerConfig.lastRemainDays > 0 -> "月卡 ${washerConfig.lastRemainDays} 天"
+                                    washerConfig.hasDevice -> "待机"
+                                    else -> "已登录"
+                                }
                             }
                             SettingsNavRow(
                                 title = "宿舍洗衣机",
-                                subtitle = if (washerConfig.isLoggedIn) {
+                                subtitle = if (useLeshuang) {
+                                    when {
+                                        leshuangConfig.isBound -> {
+                                            val floorText = leshuangConfig.pinnedFloor.ifBlank { "乐爽 107 台设备" }
+                                            "$floorText · 乐爽 / 小依双平台控机与取衣提醒"
+                                        }
+                                        leshuangConfig.hasSharedQueryCred -> "乐爽免登录直连查全校 107 台空闲，点机直跳微信付款"
+                                        else -> "支持小依 & 乐爽双平台，查空闲、跳微信付款与取衣提醒"
+                                    }
+                                } else if (washerConfig.isLoggedIn) {
                                     val devText = washerConfig.deviceName.ifBlank { "小依账号" }
                                     "$devText · 实时状态、联网/蓝牙控制与取衣提醒"
                                 } else {
-                                    "登录小依账号，查洗衣机状态、月卡余额与记录"
+                                    "支持小依 & 乐爽双平台，查空闲、月卡/余额与启动"
                                 },
                                 value = washerBadge,
                                 valueColor = when {
-                                    washerConfig.lastStatusCode == 2 -> LiquidColors.Blue
-                                    washerConfig.lastRemainDays > 0 -> LiquidColors.Mint
-                                    washerConfig.isLoggedIn -> LiquidColors.Indigo
+                                    useLeshuang && leshuangConfig.activeOrder != null -> LiquidColors.Blue
+                                    useLeshuang && (leshuangConfig.isBound || leshuangConfig.hasSharedQueryCred) -> LiquidColors.Teal
+                                    !useLeshuang && washerConfig.lastStatusCode == 2 -> LiquidColors.Blue
+                                    !useLeshuang && washerConfig.lastRemainDays > 0 -> LiquidColors.Mint
+                                    !useLeshuang && washerConfig.isLoggedIn -> LiquidColors.Indigo
                                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 },
                                 icon = Icons.Outlined.LocalLaundryService,

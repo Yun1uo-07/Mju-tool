@@ -14,6 +14,7 @@ import com.mju.campus.data.local.ScheduleCache
 import com.mju.campus.data.water.WaterConfig
 import com.mju.campus.data.water.WaterUser
 import com.mju.campus.data.washer.WasherBalance
+import com.mju.campus.data.leshuang.LeshuangConfig
 import com.mju.campus.data.shower.ShowerConfig
 import com.mju.campus.data.washer.WasherConfig
 import com.mju.campus.data.washer.WasherDevice
@@ -127,6 +128,11 @@ class AppRepository private constructor(private val context: Context) {
 
         // 趣智校园宿舍洗浴（登录会话密文存在 SecurePrefsStore，不入云备份）
         val SHOWER_CONFIG_JSON = stringPreferencesKey("shower_config_json")
+
+        // 乐爽洗衣机（userId/token 密文存在 SecurePrefsStore，不入云备份）
+        val LESHUANG_CONFIG_JSON = stringPreferencesKey("leshuang_config_json")
+        /** 宿舍洗衣机上次选中的平台："xiaoyi" 或 "leshuang" */
+        val WASHER_PLATFORM = stringPreferencesKey("washer_platform")
 
         /** 旧版本把凭据存在主 DataStore 里，迁移时要用这几个 key */
         val LEGACY_JW_PWD = stringPreferencesKey("jw_pwd_enc")
@@ -277,6 +283,21 @@ class AppRepository private constructor(private val context: Context) {
 
     /** 趣智校园登录会话密文（Keystore 加密存储在独立的 mju_secure）。 */
     val qzxySessionEnc: Flow<String> = secure.qzxySessionEnc
+
+    /** 乐爽洗衣配置与非敏感快照。 */
+    val leshuangConfig: Flow<LeshuangConfig> = context.dataStore.data.map { p ->
+        p[Keys.LESHUANG_CONFIG_JSON]?.let {
+            runCatching { json.decodeFromString<LeshuangConfig>(it) }.getOrNull()
+        } ?: LeshuangConfig()
+    }
+
+    /** 乐爽凭据密文（userId + cachedToken，独立存在 mju_secure）。 */
+    val leshuangCredEnc: Flow<String> = secure.leshuangCredEnc
+
+    /** 宿舍洗衣机上次选择的平台（默认小依）。 */
+    val washerPlatform: Flow<String> = context.dataStore.data.map { p ->
+        p[Keys.WASHER_PLATFORM] ?: "xiaoyi"
+    }
 
     /** 学习通签到任务列表。 */
     val signTasks: Flow<List<SignTask>> = context.dataStore.data.map { p ->
@@ -1138,6 +1159,28 @@ class AppRepository private constructor(private val context: Context) {
     suspend fun clearShowerLocalData() {
         secure.saveQzxySession("")
         context.dataStore.edit { p -> p.remove(Keys.SHOWER_CONFIG_JSON) }
+    }
+
+    suspend fun saveLeshuangCredEnc(enc: String) {
+        secure.saveLeshuangCred(enc)
+    }
+
+    suspend fun updateLeshuangConfig(transform: (LeshuangConfig) -> LeshuangConfig) {
+        context.dataStore.edit { p ->
+            val current = p[Keys.LESHUANG_CONFIG_JSON]?.let {
+                runCatching { json.decodeFromString<LeshuangConfig>(it) }.getOrNull()
+            } ?: LeshuangConfig()
+            p[Keys.LESHUANG_CONFIG_JSON] = json.encodeToString(transform(current))
+        }
+    }
+
+    suspend fun clearLeshuangLocalData() {
+        secure.saveLeshuangCred("")
+        context.dataStore.edit { p -> p.remove(Keys.LESHUANG_CONFIG_JSON) }
+    }
+
+    suspend fun saveWasherPlatform(platform: String) {
+        context.dataStore.edit { p -> p[Keys.WASHER_PLATFORM] = platform }
     }
 
     companion object {

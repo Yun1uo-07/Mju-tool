@@ -128,6 +128,8 @@ fun WasherScreen(vm: MainViewModel, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val config by vm.washerConfig.collectAsState()
     val tokenEnc by vm.washerTokenEnc.collectAsState()
+    val platform by vm.washerPlatform.collectAsState()
+    val leshuangConfig by vm.leshuangConfig.collectAsState()
     val token = remember(tokenEnc) {
         if (tokenEnc.isBlank()) "" else runCatching { SecureStore.decrypt(tokenEnc) }.getOrDefault("")
     }
@@ -414,11 +416,20 @@ fun WasherScreen(vm: MainViewModel, onBack: () -> Unit) {
         topBar = {
             LiquidTopBar(
                 title = "宿舍洗衣机",
-                subtitle = if (loggedIn) {
+                subtitle = if (platform == "leshuang") {
+                    if (leshuangConfig.isBound) {
+                        listOf(
+                            leshuangConfig.pinnedFloor.ifBlank { "乐爽洗衣" },
+                            String.format(Locale.US, "余额 ¥%.2f", leshuangConfig.totalBalance)
+                        ).joinToString(" · ")
+                    } else {
+                        "乐爽洗衣机 & 烘干机 · 107 台设备实时空闲与余额下单"
+                    }
+                } else if (loggedIn) {
                     val devLabel = device?.name?.ifBlank { config.deviceName } ?: config.deviceName
                     if (devLabel.isNotBlank()) "小依 · 设备 $devLabel" else "小依账号已登录"
                 } else {
-                    "登录小依账号，查看设备状态、月卡余额与洗衣记录"
+                    "支持小依与乐爽双平台洗衣机，查状态与一键启动"
                 },
                 onBack = onBack
             )
@@ -433,7 +444,31 @@ fun WasherScreen(vm: MainViewModel, onBack: () -> Unit) {
                 .padding(bottom = 30.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            if (!loggedIn) {
+            GlassCard(contentPadding = PaddingValues(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    GlassChip(
+                        label = "小依洗衣机",
+                        selected = platform != "leshuang",
+                        accent = LiquidColors.Blue,
+                        modifier = Modifier.weight(1f),
+                        onClick = { vm.setWasherPlatform("xiaoyi") }
+                    )
+                    GlassChip(
+                        label = "乐爽洗衣 / 烘干",
+                        selected = platform == "leshuang",
+                        accent = LiquidColors.Teal,
+                        modifier = Modifier.weight(1f),
+                        onClick = { vm.setWasherPlatform("leshuang") }
+                    )
+                }
+            }
+
+            if (platform == "leshuang") {
+                LeshuangWasherPanel(vm = vm)
+            } else if (!loggedIn) {
                 // ==================== 未登录：小依账号登录卡 ====================
                 GlassCard(tint = LiquidColors.Blue, contentPadding = PaddingValues(18.dp)) {
                     Text("登录小依洗衣机账号", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)

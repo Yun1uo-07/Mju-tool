@@ -10,6 +10,7 @@
 | 学习通 Cookie | Android Keystore + AES-GCM（`mju_secure`，排除云备份） | 否 |
 | 趣智校园洗浴会话（`loginCode`） | Android Keystore + AES-GCM（`mju_secure`，排除云备份） | 否 |
 | 小依洗衣机会话 Token | Android Keystore + AES-GCM（`mju_secure`，排除云备份） | 否 |
+| 乐爽洗衣账号凭据（`userId` / 缓存令牌） | Android Keystore + AES-GCM（`mju_secure`，排除云备份） | 否 |
 | 课表、成绩、笔记、综测与设备收藏 | 本机 DataStore / 应用私有目录 | 否 |
 | 备份文件 | 用户手动选择的本地导出文件（不含任何凭据） | 否 |
 
@@ -21,6 +22,7 @@ App 只直连完成对应校园功能所必需的官方服务域名，不经过�
 - `passport2.chaoxing.com` / `notice.chaoxing.com` / `i.chaoxing.com` 等：学习通
 - `v3-api.china-qzxy.cn`：趣智校园宿舍洗浴（登录、余额、设备信息、开关阀与结算）
 - `qtx2015.com`：小依宿舍洗衣机（登录、设备状态、联网与云端授信蓝牙启动）
+- `applet.cooleasy.net`：乐爽宿舍洗衣机 / 烘干机国内直连空闲查询（可选经内置 GitHub 加速镜像同步只读查询配置后加密保存在本机 `mju_secure`，随后直连乐爽官方服务器查空闲，付款与充值统一在微信官方完成）
 - `water.admin.yadujingshui.com`：亚都直饮水个人账号只读查询（余额与流水；充值统一跳转微信官方页）
 - `www.weihouqin.cn`：微后勤宿舍电费免登录只读查询（仅查电量与用量，不涉及登录或充值）
 - `github.com` 及内置 GitHub Release 加速镜像：仅在用户点击「检查更新」时获取最新版本信息与 APK
