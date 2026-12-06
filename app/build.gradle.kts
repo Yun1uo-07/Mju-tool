@@ -7,32 +7,20 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
-// 可选：给同学用的「共享授权会话」。
-// 默认关闭，保证 Release / 日常构建使用每个人自己的会话。
-// 只有显式设置 whq.useShared=true（或环境变量 WHQ_USE_SHARED=true）时，
-// 才会把 local.properties 里的 whq.sharedCookie 写入 APK。
-val localProperties = Properties().apply {
-    val file = rootProject.file("local.properties")
-    if (file.exists()) file.inputStream().use { load(it) }
-}
-val useSharedWhq = localProperties.getProperty("whq.useShared", "false").toBoolean() ||
-    System.getenv("WHQ_USE_SHARED")?.toBoolean() == true
-val whqSharedCookie = if (useSharedWhq) {
-    localProperties.getProperty("whq.sharedCookie")
-        ?: System.getenv("WHQ_SHARED_COOKIE")
-        ?: ""
-} else {
-    ""
-}
-val whqSharedCookieEscaped = whqSharedCookie
-    .replace("\\", "\\\\")
-    .replace("\"", "\\\"")
-
 // 可选：release 签名。存在 keystore.properties 时自动启用。
 val keystoreProperties = Properties().apply {
     val file = rootProject.file("keystore.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
+
+// 直饮水查询服务地址。默认使用亚都直饮水后台；可在 local.properties 用
+// water.baseUrl=http://... 覆盖（不要提交 local.properties）。
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val waterBase = localProperties.getProperty("water.baseUrl", "http://water.admin.yadujingshui.com")
+val waterBaseEscaped = waterBase.replace("\\", "\\\\").replace("\"", "\\\"")
 
 android {
     namespace = "com.mju.campus"
@@ -42,10 +30,10 @@ android {
         applicationId = "com.mju.campus"
         minSdk = 26
         targetSdk = 35
-        versionCode = 45
-        versionName = "0.19.6"
+        versionCode = 46
+        versionName = "0.19.7"
         vectorDrawables { useSupportLibrary = true }
-        buildConfigField("String", "WHQ_SHARED_COOKIE", "\"$whqSharedCookieEscaped\"")
+        buildConfigField("String", "WATER_BASE", "\"$waterBaseEscaped\"")
     }
 
     signingConfigs {

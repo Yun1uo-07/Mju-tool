@@ -1,16 +1,15 @@
 package com.mju.campus.ui
 
-import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
@@ -61,6 +60,9 @@ import com.mju.campus.ui.map.NavigationIslandPill
 import com.mju.campus.ui.theme.LiquidBackground
 import com.mju.campus.ui.theme.LiquidBottomBar
 import com.mju.campus.ui.theme.LiquidTab
+import com.mju.campus.ui.water.WaterScreen
+import com.mju.campus.ui.washer.WasherScreen
+import com.mju.campus.ui.shower.ShowerScreen
 import com.mju.campus.ui.widget.WidgetStudioScreen
 
 @Composable
@@ -119,11 +121,13 @@ fun AppRoot(
     val context = LocalContext.current
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
-    val showBottomBar = currentDestination?.route in setOf("schedule", "map", "chaoxing", "notes", "profile")
+    val mainTabs = remember { setOf("schedule", "map", "chaoxing", "notes", "profile") }
+    val showBottomBar = currentDestination?.route in mainTabs
 
     LiquidBackground(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = Color.Transparent,
+            contentWindowInsets = if (showBottomBar) WindowInsets(0, 0, 0, 0) else WindowInsets.navigationBars,
             bottomBar = {
                 if (showBottomBar) {
                     LiquidBottomBar(
@@ -146,29 +150,52 @@ fun AppRoot(
                     startDestination = "schedule",
                     modifier = Modifier.fillMaxSize(),
                     enterTransition = {
-                        fadeIn(tween(280, easing = FastOutSlowInEasing)) +
-                            scaleIn(
-                                initialScale = 0.96f,
-                                animationSpec = tween(320, easing = FastOutSlowInEasing)
-                            ) +
-                            slideInHorizontally(
-                                animationSpec = tween(320, easing = FastOutSlowInEasing),
-                                initialOffsetX = { it / 24 }
-                            )
+                        val isTabSwitch = initialState.destination.route in mainTabs &&
+                            targetState.destination.route in mainTabs
+                        if (isTabSwitch) {
+                            fadeIn(tween(130, easing = FastOutSlowInEasing))
+                        } else {
+                            fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                                slideInHorizontally(
+                                    animationSpec = tween(210, easing = FastOutSlowInEasing),
+                                    initialOffsetX = { it / 16 }
+                                )
+                        }
                     },
                     exitTransition = {
-                        fadeOut(tween(200)) +
-                            scaleOut(targetScale = 0.98f, animationSpec = tween(220))
+                        val isTabSwitch = initialState.destination.route in mainTabs &&
+                            targetState.destination.route in mainTabs
+                        if (isTabSwitch) {
+                            fadeOut(tween(100))
+                        } else {
+                            fadeOut(tween(140))
+                        }
                     },
                     popEnterTransition = {
-                        fadeIn(tween(260)) + scaleIn(initialScale = 0.98f, animationSpec = tween(280))
+                        val isTabSwitch = initialState.destination.route in mainTabs &&
+                            targetState.destination.route in mainTabs
+                        if (isTabSwitch) {
+                            fadeIn(tween(130))
+                        } else {
+                            fadeIn(tween(170)) +
+                                slideInHorizontally(
+                                    animationSpec = tween(190, easing = FastOutSlowInEasing),
+                                    initialOffsetX = { -it / 18 }
+                                )
+                        }
                     },
                     popExitTransition = {
-                        fadeOut(tween(180)) +
-                            slideOutHorizontally(
-                                animationSpec = tween(220),
-                                targetOffsetX = { it / 24 }
-                            )
+                        val isTabSwitch = initialState.destination.route in mainTabs &&
+                            targetState.destination.route in mainTabs
+                        if (isTabSwitch) {
+                            fadeOut(tween(100))
+                        } else {
+                            fadeOut(tween(140)) +
+                                slideOutHorizontally(
+                                    animationSpec = tween(180, easing = FastOutSlowInEasing),
+                                    targetOffsetX = { it / 16 }
+                                )
+                        }
                     }
                 ) {
                     composable("schedule") {
@@ -209,6 +236,9 @@ fun AppRoot(
                             onOpenComprehensive = { navController.navigate("comprehensive") },
                             onOpenClassroom = { navController.navigate("classroom") },
                             onOpenElectricity = { navController.navigate("electricity") },
+                            onOpenWater = { navController.navigate("water") },
+                            onOpenWasher = { navController.navigate("washer") },
+                            onOpenShower = { navController.navigate("shower") },
                             onOpenWidgetStudio = { navController.navigate("widget_studio") }
                         )
                     }
@@ -236,6 +266,9 @@ fun AppRoot(
                     composable("comprehensive") { ComprehensiveScreen(vm, onBack = { navController.popBackStack() }) }
                     composable("classroom") { ClassroomScreen(vm, onBack = { navController.popBackStack() }) }
                     composable("electricity") { ElectricityScreen(vm, onBack = { navController.popBackStack() }) }
+                    composable("water") { WaterScreen(vm = vm, onBack = { navController.popBackStack() }) }
+                    composable("washer") { WasherScreen(vm = vm, onBack = { navController.popBackStack() }) }
+                    composable("shower") { ShowerScreen(vm = vm, onBack = { navController.popBackStack() }) }
                     composable("widget_studio") { WidgetStudioScreen(vm, onBack = { navController.popBackStack() }) }
                 }
             }

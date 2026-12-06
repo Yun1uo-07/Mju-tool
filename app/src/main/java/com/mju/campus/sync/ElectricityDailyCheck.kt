@@ -12,11 +12,9 @@ import androidx.core.app.NotificationManagerCompat
 import com.mju.campus.MainActivity
 import com.mju.campus.R
 import com.mju.campus.data.AppRepository
-import com.mju.campus.data.SecureStore
 import com.mju.campus.data.whq.WhqElecClient
 import com.mju.campus.data.whq.WhqRoom
 import com.mju.campus.data.whq.WhqRoomCatalog
-import com.mju.campus.data.whq.WhqSharedSession
 import kotlinx.coroutines.flow.first
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
@@ -28,7 +26,7 @@ import java.util.concurrent.TimeUnit
  *  - 每天只查一次（低电量不是秒级事件，学校电量本身也是小时级更新）；
  *  - 用 AlarmManager 的重复闹钟，不引入 WorkManager 的整套依赖（和课表后台检查同一套思路）；
  *  - 只在「余额低于阈值」时发通知，平时完全静默；
- *  - 会话失效不反复轰炸，界面里会显示明确的“重新导入 PHPSESSID”提示。
+ *  - 接口免登录免 Cookie，直接按房间三级 ID 查询。
  */
 object ElectricityDailyCheck {
 
@@ -66,13 +64,7 @@ object ElectricityDailyCheck {
     suspend fun runOnce(context: Context): Boolean {
         val repo = AppRepository.get(context)
         val config = repo.whqConfig.first()
-        if (!config.dailyCheck || !config.hasRoom ||
-            (!config.hasCookie && !WhqSharedSession.configured)
-        ) return false
-
-        val storedCookie = runCatching { SecureStore.decrypt(config.cookieEnc) }.getOrDefault("")
-        val cookie = storedCookie.ifBlank { WhqSharedSession.cookie }
-        if (cookie.isBlank()) return false
+        if (!config.dailyCheck || !config.hasRoom) return false
 
         val configuredRoom = WhqRoom(
             areaId = config.areaId,
@@ -93,16 +85,7 @@ object ElectricityDailyCheck {
         if (room != configuredRoom) {
             repo.saveWhqRoom(room)
         }
-        val outcome = runCatching { WhqElecClient.query(cookie, room) }
-        val reading = outcome.getOrNull()
-        if (reading == null) {
-            // 后台这一轮失败了：如果原因是会话过期，标记下来，界面会一直提示到重新导入。
-            if (outcome.exceptionOrNull() is com.mju.campus.data.whq.WhqSessionExpiredException) {
-                runCatching { repo.markWhqSessionExpired(true) }
-            }
-            return false
-        }
-        runCatching { repo.markWhqSessionExpired(false) }
+        val reading = runCatching { WhqElecClient.query(room) }.getOrNull() ?: return false
         val now = System.currentTimeMillis()
         val low = reading.balance < config.threshold
         val alreadyNotifiedToday = sameDay(config.lastNotifiedAt, now)

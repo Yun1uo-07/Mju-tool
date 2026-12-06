@@ -59,7 +59,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -241,11 +240,11 @@ fun GlassCard(
         )
     }
     val borderBrush = remember(dark) {
-        Brush.linearGradient(
+        Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = if (dark) 0.34f else 0.98f),
-                Color.White.copy(alpha = if (dark) 0.06f else 0.18f),
-                Color.White.copy(alpha = if (dark) 0.22f else 0.72f)
+                Color.White.copy(alpha = if (dark) 0.24f else 0.70f),
+                Color.White.copy(alpha = if (dark) 0.05f else 0.14f),
+                Color.White.copy(alpha = if (dark) 0.08f else 0.18f)
             )
         )
     }
@@ -273,13 +272,6 @@ fun GlassCard(
                 val p = it.localToRoot(Offset.Zero)
                 if (originState.value != p) originState.value = p
             }
-            .shadow(
-                elevation = 26.dp,
-                shape = shape,
-                clip = false,
-                ambientColor = Color.Black.copy(alpha = 0.20f),
-                spotColor = Color.Black.copy(alpha = 0.14f)
-            )
             .clip(shape)
             .background(cardBgBrush)
             .then(
@@ -339,7 +331,7 @@ fun GlassCard(
                     drawRect(brush = tintBrush)
                 }
             }
-            .border(width = 1.2.dp, brush = borderBrush, shape = shape)
+            .border(width = 0.75.dp, brush = borderBrush, shape = shape)
     ) {
         Column(Modifier.padding(contentPadding), content = content)
     }
@@ -387,9 +379,8 @@ fun GlassButton(
     Box(
         modifier
             .pressScale(scale)
-            .alpha(if (enabled) 1f else 0.48f)
+            .alpha(if (enabled) 1f else 0.50f)
             .height(50.dp)
-            .shadow(if (primary && enabled) 16.dp else 6.dp, shape, clip = false)
             .clip(shape)
             .background(btnBg)
             .drawBehind {
@@ -402,7 +393,16 @@ fun GlassButton(
                     )
                 )
             }
-            .border(1.dp, Color.White.copy(alpha = if (primary) 0.45f else if (dark) 0.20f else 0.85f), shape)
+            .border(
+                width = 0.75.dp,
+                brush = Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (primary) 0.42f else if (dark) 0.20f else 0.62f),
+                        Color.White.copy(alpha = if (primary) 0.10f else if (dark) 0.04f else 0.12f)
+                    )
+                ),
+                shape = shape
+            )
             .clickable(
                 enabled = enabled,
                 interactionSource = interaction,
@@ -412,7 +412,7 @@ fun GlassButton(
         contentAlignment = Alignment.Center
     ) {
         Row(
-            Modifier.padding(horizontal = 20.dp),
+            Modifier.padding(horizontal = 14.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -421,14 +421,14 @@ fun GlassButton(
                     icon,
                     contentDescription = null,
                     tint = if (primary) Color.White else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(17.dp)
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
             }
             Text(
                 text,
                 color = if (primary) Color.White else MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -500,10 +500,13 @@ fun LiquidTopBar(
                 title,
                 style = MaterialTheme.typography.headlineLarge.copy(
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.8).sp
-                )
+                    letterSpacing = 0.2.sp
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             if (subtitle != null) {
+                Spacer(Modifier.height(2.dp))
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.bodySmall,
@@ -640,11 +643,11 @@ fun GlassSectionLabel(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun GlassDivider(modifier: Modifier = Modifier, alpha: Float = 0.28f) {
+fun GlassDivider(modifier: Modifier = Modifier, alpha: Float = 0.16f) {
     Box(
         modifier
             .fillMaxWidth()
-            .height(0.7.dp)
+            .height(0.5.dp)
             .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = alpha))
     )
 }
@@ -662,107 +665,89 @@ fun LiquidBottomBar(
     onSelect: (String) -> Unit
 ) {
     val dark = androidx.compose.foundation.isSystemInDarkTheme()
-    val motion = LocalLiquidMotion.current
     val selectedIndex = tabs.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
-    val innerPadding = 6.dp
+    val innerPadding = 4.dp
+    val capsuleShape = RoundedCornerShape(50)
     val barBg = remember(dark) {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = if (dark) 0.16f else 0.62f),
-                Color.White.copy(alpha = if (dark) 0.05f else 0.30f)
+                if (dark) Color(0xFF1C2030).copy(alpha = 0.76f) else Color.White.copy(alpha = 0.68f),
+                if (dark) Color(0xFF121521).copy(alpha = 0.64f) else Color.White.copy(alpha = 0.54f)
+            )
+        )
+    }
+    val barRim = remember(dark) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (dark) 0.18f else 0.48f),
+                Color.Transparent,
+                Color.White.copy(alpha = if (dark) 0.04f else 0.08f)
             )
         )
     }
     val pillBg = remember(dark) {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = if (dark) 0.26f else 0.92f),
-                Color.White.copy(alpha = if (dark) 0.12f else 0.62f)
+        if (dark) {
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.18f),
+                    Color.White.copy(alpha = 0.11f)
+                )
             )
-        )
+        } else {
+            Brush.verticalGradient(
+                listOf(
+                    Color(0xFFEAF3FF).copy(alpha = 0.88f),
+                    Color(0xFFDCEBFF).copy(alpha = 0.72f)
+                )
+            )
+        }
     }
 
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(horizontal = 18.dp, vertical = 6.dp)
     ) {
         // 与 Row 内每个 tab 的实际宽度完全一致，避免选中胶囊「落点偏了」
         val cellWidth: Dp = (maxWidth - innerPadding * 2) / tabs.size
         val indicatorX by animateDpAsState(
             targetValue = cellWidth * selectedIndex,
-            animationSpec = spring(dampingRatio = 0.78f, stiffness = 380f),
+            animationSpec = spring(dampingRatio = 0.90f, stiffness = 600f),
             label = "tab-indicator"
         )
 
         Box(
             Modifier
                 .fillMaxWidth()
-                .shadow(28.dp, RoundedCornerShape(32.dp), clip = false)
-                .clip(RoundedCornerShape(32.dp))
+                .clip(capsuleShape)
                 .background(barBg)
-                .drawBehind {
-                    if (motion != null) {
-                        val blobs = computeBlobs(
-                            motion.widthPx.floatValue,
-                            motion.heightPx.floatValue,
-                            motion.t.value,
-                            dark
-                        )
-                        blobs.forEachIndexed { i, blob ->
-                            val local = Offset((i * 0.33f + 0.1f) * size.width, size.height * 0.5f)
-                            val r = size.width * 0.55f
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        blob.color.copy(alpha = (blob.alpha * 0.55f).coerceAtMost(0.5f)),
-                                        Color.Transparent
-                                    ),
-                                    center = local,
-                                    radius = r
-                                ),
-                                radius = r,
-                                center = local
-                            )
-                        }
-                    }
-                    val sheen = motion?.sheen?.value ?: 0f
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            listOf(Color.Transparent, Color.White.copy(alpha = if (dark) 0.10f else 0.22f), Color.Transparent),
-                            start = Offset(-200f + sheen * 1200f, 0f),
-                            end = Offset(100f + sheen * 1200f, 90f)
-                        )
-                    )
-                }
-                .border(1.2.dp, Color.White.copy(alpha = if (dark) 0.24f else 0.92f), RoundedCornerShape(32.dp))
+                .border(0.6.dp, barRim, capsuleShape)
         ) {
             Box(Modifier.padding(innerPadding)) {
-                // 选中胶囊：与 tab 同宽、同起点
+                // iOS 26 液态玻璃无框选中胶囊：通透柔和、无多余白线
                 Box(
                     Modifier
                         .offset(x = indicatorX)
                         .width(cellWidth)
-                        .height(56.dp)
-                        .clip(RoundedCornerShape(26.dp))
+                        .height(48.dp)
+                        .clip(capsuleShape)
                         .background(pillBg)
-                        .border(1.dp, Color.White.copy(alpha = if (dark) 0.30f else 0.95f), RoundedCornerShape(26.dp))
                 )
 
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     tabs.forEach { tab ->
                         val selected = tab.route == currentRoute
                         val iconScale by animateFloatAsState(
-                            targetValue = if (selected) 1.14f else 1f,
-                            animationSpec = spring(dampingRatio = 0.5f, stiffness = 520f),
+                            targetValue = if (selected) 1.06f else 1f,
+                            animationSpec = spring(dampingRatio = 0.85f, stiffness = 700f),
                             label = "tab-icon"
                         )
                         Box(
                             Modifier
                                 .width(cellWidth)
-                                .height(56.dp)
-                                .clip(RoundedCornerShape(26.dp))
+                                .height(48.dp)
+                                .clip(capsuleShape)
                                 .clickable { onSelect(tab.route) },
                             contentAlignment = Alignment.Center
                         ) {
@@ -772,13 +757,13 @@ fun LiquidBottomBar(
                                     contentDescription = tab.label,
                                     tint = if (selected) LiquidColors.Blue else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier
-                                        .size(22.dp)
+                                        .size(20.dp)
                                         .pressScale(iconScale)
                                 )
-                                Spacer(Modifier.height(2.dp))
+                                Spacer(Modifier.height(1.dp))
                                 Text(
                                     tab.label,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                                     color = if (selected) LiquidColors.Blue else MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                                 )

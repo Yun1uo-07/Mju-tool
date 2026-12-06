@@ -13,6 +13,8 @@ import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.os.Build
+import android.util.SizeF
 import com.mju.campus.data.ResolvedWidgetPalette
 import com.mju.campus.data.WidgetPaletteResolver
 import com.mju.campus.data.WidgetStyleConfig
@@ -27,13 +29,19 @@ import kotlin.math.roundToInt
  * 圆角裁切 -> 可选相册模糊底图 -> 双段半透玻璃底色 -> 极光径向光斑 ->
  * 顶部白雾 + 斜向高光扫光 -> 左上到右下的高光玻璃描边。
  *
- * 产物 Bitmap 长边上限 360px（约 200~340KB），安全避开 RemoteViews 的 Binder 1MB 限制，
+ * 产物 Bitmap 按像素预算自适应分辨率（严格控制在 ~750KB 内），安全避开 RemoteViews 的 Binder 1MB 限制，
  * 且同时供桌面 RemoteViews 与 App 内装扮工坊实时预览复用，确保「所见即所得」。
  */
 object WidgetGlassRenderer {
 
-    private const val MAX_LONG_EDGE_PX = 360
-    private const val MIN_EDGE_PX = 96
+    /**
+     * 按总像素预算自适应分辨率：宽条组件（如 4×1 / 4×2）长边可达 ~640px，
+     * 方形组件（4×4）约 430×430px，单张 ARGB_8888 严格控制在 ~750KB 内，
+     * 既确保桌面高分屏圆角与玻璃描边丝滑清晰，又绝不触碰 Binder 1MB IPC 上限。
+     */
+    private const val MAX_PIXEL_BUDGET = 190_000.0
+    private const val MAX_LONG_EDGE_PX = 680
+    private const val MIN_EDGE_PX = 120
 
     data class RenderedGlassBackdrop(
         val bitmap: Bitmap,
@@ -45,7 +53,8 @@ object WidgetGlassRenderer {
         return uiMode == Configuration.UI_MODE_NIGHT_YES
     }
 
-    /** 读取启动器上报的小组件尺寸（dp），失败时回退到组件类型的默认尺寸。 */
+    /** 读取启动器上报的小组件尺寸（dp），优先读取 Android 12+ 精确尺寸列表，失败时回退到默认尺寸。 */
+    @Suppress("DEPRECATION")
     fun resolveWidgetSizeDp(
         mgr: AppWidgetManager,
         widgetId: Int,
@@ -53,10 +62,21 @@ object WidgetGlassRenderer {
         defaultHeightDp: Int
     ): Pair<Int, Int> {
         val opts = runCatching { mgr.getAppWidgetOptions(widgetId) }.getOrNull()
+        if (opts != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val sizes: ArrayList<SizeF>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                opts.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)
+            } else {
+                opts.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+            }
+            val exact = sizes?.firstOrNull { it.width >= 48f && it.height >= 40f }
+            if (exact != null) {
+                return exact.width.roundToInt() to exact.height.roundToInt()
+            }
+        }
         val w = opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
         val h = opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) ?: 0
-        val safeW = if (w >= 60) w else defaultWidthDp
-        val safeH = if (h >= 60) h else defaultHeightDp
+        val safeW = if (w >= 48) w else defaultWidthDp
+        val safeH = if (h >= 40) h else defaultHeightDp
         return safeW to safeH
     }
 
@@ -69,12 +89,15 @@ object WidgetGlassRenderer {
     ): RenderedGlassBackdrop {
         val style = rawStyle.normalized()
         val safeWdp = widthDp.coerceIn(72, 600)
-        val safeHdp = heightDp.coerceIn(72, 600)
+        val safeHdp = heightDp.coerceIn(56, 600)
 
-        val longDp = max(safeWdp, safeHdp).toFloat()
-        val pxPerDp = MAX_LONG_EDGE_PX.toFloat() / longDp
-        val bmpW = (safeWdp * pxPerDp).roundToInt().coerceIn(MIN_EDGE_PX, MAX_LONG_EDGE_PX)
-        val bmpH = (safeHdp * pxPerDp).roundToInt().coerceIn(MIN_EDGE_PX, MAX_LONG_EDGE_PX)
+        val aspect = safeWdp.toDouble() / safeHdp.toDouble()
+        val idealW = kotlin.math.sqrt(MAX_PIXEL_BUDGET * aspect)
+        val idealH = idealW / aspect
+        val clampScale = min(1.0, MAX_LONG_EDGE_PX.toDouble() / max(idealW, idealH))
+        val bmpW = (idealW * clampScale).roundToInt().coerceIn(MIN_EDGE_PX, MAX_LONG_EDGE_PX)
+        val bmpH = (idealH * clampScale).roundToInt().coerceIn(MIN_EDGE_PX, MAX_LONG_EDGE_PX)
+        val pxPerDp = bmpW.toFloat() / safeWdp.toFloat()
 
         // 读取可选自定义相册图并计算亮度，供 AUTO 文字反色判断
         val loadedPhoto = if (style.customPhotoPath.isNotBlank()) {
@@ -121,7 +144,7 @@ object WidgetGlassRenderer {
                 palette.effectiveBgRgb,
                 effectiveBaseOpacity * 0.80f
             )
-            val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val basePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
                 shader = LinearGradient(0f, 0f, 0f, h, topColor, bottomColor, Shader.TileMode.CLAMP)
             }
             canvas.drawRect(rect, basePaint)
@@ -145,7 +168,7 @@ object WidgetGlassRenderer {
             val inset = strokePx / 2f
             val borderRect = RectF(inset, inset, w - inset, h - inset)
             val borderRadius = (radiusPx - inset).coerceAtLeast(0f)
-            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
                 this.style = Paint.Style.STROKE
                 strokeWidth = strokePx
                 shader = LinearGradient(

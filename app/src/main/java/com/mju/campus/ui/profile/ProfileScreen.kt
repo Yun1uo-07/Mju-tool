@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,6 +52,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.LocalLaundryService
 import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Palette
@@ -58,7 +60,9 @@ import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Shower
 import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
@@ -99,7 +103,6 @@ import com.mju.campus.data.PeriodTime
 import com.mju.campus.data.ScheduleTiming
 import com.mju.campus.data.Weeks
 import com.mju.campus.data.name
-import com.mju.campus.data.whq.WhqSharedSession
 import com.mju.campus.ui.MainViewModel
 import com.mju.campus.ui.update.UpdateActivity
 import com.mju.campus.ui.theme.GlassButton
@@ -182,6 +185,9 @@ fun ProfileScreen(
     onOpenComprehensive: () -> Unit,
     onOpenClassroom: () -> Unit,
     onOpenElectricity: () -> Unit,
+    onOpenWater: () -> Unit,
+    onOpenWasher: () -> Unit,
+    onOpenShower: () -> Unit,
     onOpenWidgetStudio: () -> Unit
 ) {
     val context = LocalContext.current
@@ -190,6 +196,9 @@ fun ProfileScreen(
     val settings by vm.settings.collectAsState()
     val jwglConfig by vm.jwglConfig.collectAsState()
     val whqConfig by vm.whqConfig.collectAsState()
+    val waterConfig by vm.waterConfig.collectAsState()
+    val washerConfig by vm.washerConfig.collectAsState()
+    val showerConfig by vm.showerConfig.collectAsState()
     val grades by vm.grades.collectAsState()
     val exams by vm.exams.collectAsState()
     val studentProfile by vm.studentProfile.collectAsState()
@@ -201,6 +210,8 @@ fun ProfileScreen(
     val selectedTerm by vm.selectedTerm.collectAsState()
 
     var currentPage by rememberSaveable { mutableStateOf(ProfilePage.HOME) }
+    val homeScrollState = rememberScrollState()
+    val scheduleScrollState = rememberScrollState()
     var confirmClear by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
@@ -275,6 +286,7 @@ fun ProfileScreen(
 
     Scaffold(
         containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             LiquidTopBar(
                 title = currentPage.title,
@@ -299,24 +311,29 @@ fun ProfileScreen(
             transitionSpec = {
                 val forward = targetState != ProfilePage.HOME
                 if (forward) {
-                    (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                        slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 10 })
-                        .togetherWith(fadeOut(tween(150)))
+                    (fadeIn(tween(170, easing = FastOutSlowInEasing)) +
+                        slideInHorizontally(tween(190, easing = FastOutSlowInEasing)) { it / 14 })
+                        .togetherWith(fadeOut(tween(120)))
                 } else {
-                    (fadeIn(tween(220)) +
-                        slideInHorizontally(tween(220)) { -it / 12 })
+                    (fadeIn(tween(160)) +
+                        slideInHorizontally(tween(170)) { -it / 16 })
                         .togetherWith(
-                            fadeOut(tween(150)) +
-                                slideOutHorizontally(tween(200)) { it / 10 }
+                            fadeOut(tween(120)) +
+                                slideOutHorizontally(tween(160)) { it / 14 }
                         )
                 }
             },
             label = "profile-page"
         ) { page ->
+            val pageScrollState = when (page) {
+                ProfilePage.HOME -> homeScrollState
+                ProfilePage.SCHEDULE -> scheduleScrollState
+                else -> rememberScrollState()
+            }
             Column(
                 Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(pageScrollState)
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 30.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -465,9 +482,9 @@ fun ProfileScreen(
                             val elecLow = whqConfig.lastBalance != null && whqConfig.lastBalance!! < whqConfig.threshold
                             SettingsNavRow(
                                 title = "宿舍电费",
-                                subtitle = if (whqConfig.hasRoom) "${whqConfig.roomLabel} · 每日自动检查"
-                                else "绑定固定宿舍与低电量预警",
-                                value = elecBadge ?: if (whqConfig.hasCookie) "待查询" else "未配置",
+                                subtitle = if (whqConfig.hasRoom) "${whqConfig.roomLabel} · 免登录直连查询"
+                                else "选定宿舍即可查电量与低电预警",
+                                value = elecBadge ?: if (whqConfig.hasRoom) "待查询" else "未选宿舍",
                                 valueColor = when {
                                     elecLow -> LiquidColors.Red
                                     elecBadge != null -> LiquidColors.Mint
@@ -477,6 +494,75 @@ fun ProfileScreen(
                                 iconTint = LiquidColors.Orange,
                                 divider = true,
                                 onClick = onOpenElectricity
+                            )
+                            val waterBadge = waterConfig.lastBalance?.let { "${fmtBalance(it)} 元" }
+                            SettingsNavRow(
+                                title = "直饮水余额",
+                                subtitle = if (waterConfig.isBound) "${waterConfig.displayTitle} · 余额、水卡状态与流水"
+                                else "绑定本人直饮水账号，查余额与用水流水",
+                                value = waterBadge ?: if (waterConfig.isBound) "待刷新" else "未绑定",
+                                valueColor = if (waterBadge != null) LiquidColors.Teal else MaterialTheme.colorScheme.onSurfaceVariant,
+                                icon = Icons.Outlined.WaterDrop,
+                                iconTint = LiquidColors.Teal,
+                                divider = true,
+                                onClick = onOpenWater
+                            )
+                            val washerBadge = when {
+                                !washerConfig.isLoggedIn -> "未登录"
+                                washerConfig.lastStatusCode == 2 && washerConfig.lastLeftMinutes > 0 ->
+                                    "剩 ${washerConfig.lastLeftMinutes} 分"
+                                washerConfig.lastRemainDays > 0 -> "月卡 ${washerConfig.lastRemainDays} 天"
+                                washerConfig.hasDevice -> "待机"
+                                else -> "已登录"
+                            }
+                            SettingsNavRow(
+                                title = "宿舍洗衣机",
+                                subtitle = if (washerConfig.isLoggedIn) {
+                                    val devText = washerConfig.deviceName.ifBlank { "小依账号" }
+                                    "$devText · 实时状态、联网/蓝牙控制与取衣提醒"
+                                } else {
+                                    "登录小依账号，查洗衣机状态、月卡余额与记录"
+                                },
+                                value = washerBadge,
+                                valueColor = when {
+                                    washerConfig.lastStatusCode == 2 -> LiquidColors.Blue
+                                    washerConfig.lastRemainDays > 0 -> LiquidColors.Mint
+                                    washerConfig.isLoggedIn -> LiquidColors.Indigo
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                icon = Icons.Outlined.LocalLaundryService,
+                                iconTint = LiquidColors.Blue,
+                                divider = true,
+                                onClick = onOpenWasher
+                            )
+                            val showerRunning = showerConfig.activeOrder != null
+                            val showerBadge = when {
+                                showerRunning -> "使用中"
+                                !showerConfig.isBound -> "未绑定"
+                                else -> showerConfig.displayBalanceText ?: "已绑定"
+                            }
+                            SettingsNavRow(
+                                title = "宿舍洗浴",
+                                subtitle = when {
+                                    showerRunning -> "${showerConfig.activeOrder?.deviceName.orEmpty()} · 热水使用中，点击管理或关水"
+                                    showerConfig.isBound -> {
+                                        val devText = showerConfig.lastDevice?.name
+                                            ?: showerConfig.projectName.ifBlank { "趣智校园账号" }
+                                        "$devText · 扫码/蓝牙开水、双通道控阀与结算"
+                                    }
+                                    else -> "绑定趣智校园账号，支持 4G / 蓝牙直连控水"
+                                },
+                                value = showerBadge,
+                                valueColor = when {
+                                    showerRunning -> LiquidColors.Orange
+                                    showerConfig.displayBalanceText != null -> LiquidColors.Teal
+                                    showerConfig.isBound -> LiquidColors.Blue
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                icon = Icons.Outlined.Shower,
+                                iconTint = LiquidColors.Teal,
+                                divider = true,
+                                onClick = onOpenShower
                             )
                             SettingsNavRow(
                                 title = "教务服务",
@@ -817,13 +903,12 @@ fun ProfileScreen(
                         SettingsGroup(title = "数据与隐私") {
                             SettingsNavRow(
                                 title = "凭据本地加密",
-                                subtitle = "教务密码/会话、学习通与微后勤 Cookie 均通过 Android Keystore AES-GCM 加密存在独立 mju_secure 存储，不上传服务器、不进云备份",
+                                subtitle = "教务密码/会话与学习通 Cookie 均通过 Android Keystore AES-GCM 加密存在独立 mju_secure 存储，不上传服务器、不进云备份",
                                 icon = Icons.Outlined.Security,
                                 iconTint = LiquidColors.Mint,
                                 divider = true
                             )
-                            SettingsValueRow(label = "已接入服务", value = "教务 · 学习通 · 校园地图 · 电费", divider = true)
-                            SettingsValueRow(label = "后续计划", value = "饮水 · 洗澡（待抓包）", divider = false)
+                            SettingsValueRow(label = "已接入服务", value = "教务 · 学习通 · 校园地图 · 电费 · 直饮水", divider = false)
                         }
 
                         val openLink: (String) -> Unit = { url ->
@@ -872,12 +957,7 @@ fun ProfileScreen(
                                 divider = true,
                                 onClick = { openLink("mailto:$FEEDBACK_EMAIL") }
                             )
-                            SettingsValueRow(label = "开源许可", value = "MIT License", divider = true)
-                            SettingsValueRow(
-                                label = "电费会话",
-                                value = if (WhqSharedSession.configured) "内置共享会话（可选）" else "个人会话（默认）",
-                                divider = false
-                            )
+                            SettingsValueRow(label = "开源许可", value = "MIT License", divider = false)
                         }
 
                         Text(

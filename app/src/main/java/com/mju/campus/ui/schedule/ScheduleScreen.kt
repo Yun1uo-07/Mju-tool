@@ -6,22 +6,26 @@ import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -29,8 +33,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -61,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -134,9 +142,12 @@ fun ScheduleScreen(
     val periodTimes = remember(scheduleTiming) { scheduleTiming.toPairs() }
     val days = if (settings.showWeekend) (1..7).toList() else (1..5).toList()
     val periodCount = scheduleTiming.count.coerceIn(8, 16)
-    val cellHeight = 52.dp
+    val cellHeight = 56.dp
+    val timeColWidth = 38.dp
     val dayNames = listOf("一", "二", "三", "四", "五", "六", "日")
     val scroll = rememberScrollState()
+    val dark = isSystemInDarkTheme()
+    var weekBarExpanded by remember { mutableStateOf(false) }
 
     // 前台秒级心跳：让"现在几点"参与重组，于是倒计时/当前节次高亮/跨天切周都自动跟上。
     // 只在本页可见时走（repeatOnLifecycle），进后台立刻停，不耗电。
@@ -214,134 +225,280 @@ fun ScheduleScreen(
         if (jwgl.lastSync > 0L) syncFmt.format(java.util.Date(jwgl.lastSync)) + " 更新" else ""
     }
 
+    val weekDates = remember(viewWeek, settings.weekStartMillis, days) {
+        if (settings.weekStartMillis <= 0L) emptyMap()
+        else days.associateWith { d -> ScheduleOccurrences.dateOfWeekDay(settings.weekStartMillis, viewWeek, d) }
+    }
+    val headerMonthText = remember(weekDates) {
+        weekDates.values.firstOrNull()?.let { "${it.monthValue}月" } ?: "节次"
+    }
+
     Scaffold(
         containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            LiquidTopBar(
-                title = "课表",
-                subtitle = buildString {
-                    append("第 $viewWeek 周 / 共 ${settings.totalWeeks} 周")
-                    if (weekRangeText.isNotBlank()) append(" · $weekRangeText")
-                    if (todayWeek > 0 && todayWeek != viewWeek) append(" · 本周第 $todayWeek 周")
-                    if (conflictDays > 0) append(" · $conflictDays 天有冲突")
-                    if (syncText.isNotBlank()) append(" · $syncText")
-                },
-                trailing = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        GlassIconButton(onClick = { showShareDialog = true }) {
-                            Icon(
-                                Icons.Filled.Share,
-                                contentDescription = "分享或导入课表",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        GlassIconButton(onClick = { newSlot = 1 to 1 }) {
-                            Icon(
-                                Icons.Filled.Add,
-                                contentDescription = "添加课程",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // 左侧：周次主入口（点击展开/收起周次与视图快捷栏，把屏幕空间还给课表网格）
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { weekBarExpanded = !weekBarExpanded }
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "第 $viewWeek 周",
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.sp
+                            ),
+                            maxLines = 1
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        Icon(
+                            if (weekBarExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                            contentDescription = "切换周次",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        if (todayWeek > 0 && todayWeek != viewWeek) {
+                            Spacer(Modifier.width(6.dp))
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(LiquidColors.Blue.copy(alpha = 0.16f))
+                                    .clickable {
+                                        userPickedWeek = false
+                                        viewWeek = todayWeek
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    "回本周",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LiquidColors.Blue,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
+                    Text(
+                        buildString {
+                            append(selectedTerm.label)
+                            if (weekRangeText.isNotBlank()) append(" · $weekRangeText")
+                            if (conflictDays > 0) append(" · $conflictDays 天冲突")
+                            else if (syncText.isNotBlank()) append(" · $syncText")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (conflictDays > 0) LiquidColors.Orange else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-            )
+
+                // 右侧：今日 / 分享导入 / 添加课程 三个紧凑玻璃图标按钮
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GlassIconButton(
+                        onClick = { showTodayDialog = true },
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            Icons.Outlined.Today,
+                            contentDescription = "今日课表",
+                            tint = LiquidColors.Blue,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    GlassIconButton(
+                        onClick = { showShareDialog = true },
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.Share,
+                            contentDescription = "分享或导入课表",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    GlassIconButton(
+                        onClick = { newSlot = 1 to 1 },
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.Add,
+                            contentDescription = "添加课程",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
         }
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            // 实时状态条：正在上什么 / 下一节还有多久（每秒自刷，只重绘这一条）
+            // 可折叠周次与视图快捷栏（默认收起，点左上角「第 X 周 ▾」展开）
+            AnimatedVisibility(visible = weekBarExpanded) {
+                WeekSelector(
+                    current = viewWeek,
+                    total = settings.totalWeeks,
+                    todayWeek = todayWeek,
+                    filterOn = settings.filterByWeek,
+                    showWeekend = settings.showWeekend,
+                    courseCount = shownCourses.size,
+                    termLabel = selectedTerm.label,
+                    showTermPicker = availableTerms.size > 1,
+                    onOpenTermPicker = { showTermPicker = true },
+                    onSelect = { w ->
+                        userPickedWeek = w != todayWeek
+                        viewWeek = w
+                    },
+                    onToggleFilter = {
+                        vm.saveSettings(settings.copy(filterByWeek = !settings.filterByWeek))
+                    },
+                    onToggleWeekend = {
+                        vm.saveSettings(settings.copy(showWeekend = !settings.showWeekend))
+                    }
+                )
+            }
+
+            // 紧凑实时状态条：正在上 / 下一节倒计时（点击打开今日课表弹窗）
             LiveClassStrip(
                 courses = courses,
                 settings = settings,
                 periodTimes = periodTimes,
-                adjustments = scheduleAdjustments
+                adjustments = scheduleAdjustments,
+                onClick = { showTodayDialog = true }
             )
 
-            // 周次选择条
-            WeekSelector(
-                current = viewWeek,
-                total = settings.totalWeeks,
-                todayWeek = todayWeek,
-                filterOn = settings.filterByWeek,
-                courseCount = shownCourses.size,
-                termLabel = selectedTerm.label,
-                showTermPicker = availableTerms.size > 1,
-                onOpenTermPicker = { showTermPicker = true },
-                onSelect = { w ->
-                    userPickedWeek = w != todayWeek
-                    viewWeek = w
-                },
-                onToggleFilter = {
-                    vm.saveSettings(settings.copy(filterByWeek = !settings.filterByWeek))
-                }
-            )
-
+            // 主课表网格卡片：收窄外边距，最大化 5 天 / 7 天列宽与可读性
             GlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(horizontal = 16.dp),
-                shape = RoundedCornerShape(26.dp),
-                contentPadding = PaddingValues(vertical = 12.dp)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(22.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 6.dp)
             ) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-                    Spacer(Modifier.width(34.dp))
+                // 星期 + 真实日期表头
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier
+                            .width(timeColWidth)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                vm.saveSettings(settings.copy(showWeekend = !settings.showWeekend))
+                            }
+                            .padding(vertical = 3.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                headerMonthText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = LiquidColors.Blue,
+                                fontSize = 10.5.sp
+                            )
+                            Text(
+                                if (settings.showWeekend) "7天" else "5天",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 8.5.sp
+                            )
+                        }
+                    }
                     days.forEach { d ->
                         val isToday = d == todayIdx && viewWeek == todayWeek
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        val date = weekDates[d]
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .padding(horizontal = 1.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (isToday) LiquidColors.Blue.copy(alpha = if (dark) 0.24f else 0.14f)
+                                    else Color.Transparent
+                                )
+                                .padding(vertical = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
-                                    "周" + dayNames[d - 1],
+                                    dayNames[d - 1],
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (isToday) FontWeight.Bold else FontWeight.SemiBold,
                                     color = if (isToday) LiquidColors.Blue
-                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                    else MaterialTheme.colorScheme.onSurface
                                 )
-                                if (isToday) {
-                                    Spacer(Modifier.height(2.dp))
-                                    Box(
-                                        Modifier
-                                            .size(4.dp)
-                                            .clip(CircleShape)
-                                            .background(LiquidColors.Blue)
+                                if (date != null) {
+                                    Text(
+                                        if (date.dayOfMonth == 1) "${date.monthValue}/1" else "${date.dayOfMonth}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 9.5.sp,
+                                        fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (isToday) LiquidColors.Blue
+                                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
                                     )
                                 }
                             }
                         }
                     }
                 }
-                GlassDivider(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), alpha = 0.5f)
+                GlassDivider(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), alpha = 0.14f)
                 Column(
                     Modifier
                         .fillMaxWidth()
                         .weight(1f)
                         .verticalScroll(scroll)
-                        .padding(horizontal = 4.dp)
+                        .padding(horizontal = 3.dp)
                 ) {
+                    val isSevenDay = days.size > 5
                     Row(Modifier.fillMaxWidth()) {
-                        Column(Modifier.width(34.dp)) {
+                        // 左侧节次与时间轴
+                        Column(Modifier.width(timeColWidth)) {
                             for (p in 1..periodCount) {
-                                // 当前正在上的节次（只在「看本周 + 今天」时高亮）
                                 val isNow = p == currentPeriod &&
                                     viewWeek == todayWeek && todayWeek > 0
                                 Box(
-                                    Modifier.height(cellHeight).fillMaxWidth(),
+                                    Modifier
+                                        .height(cellHeight)
+                                        .fillMaxWidth()
+                                        .padding(vertical = 1.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(
+                                            if (isNow) LiquidColors.Blue.copy(alpha = if (dark) 0.22f else 0.12f)
+                                            else Color.Transparent
+                                        ),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text(
                                             "$p",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (isNow) FontWeight.Bold else FontWeight.Normal,
+                                            fontSize = 11.sp,
+                                            fontWeight = if (isNow) FontWeight.Bold else FontWeight.SemiBold,
                                             color = if (isNow) LiquidColors.Blue
-                                            else MaterialTheme.colorScheme.onSurfaceVariant
+                                            else MaterialTheme.colorScheme.onSurface
                                         )
                                         val t = periodTimes.getOrNull(p - 1)?.first.orEmpty()
                                         if (t.isNotBlank()) {
                                             Text(
                                                 t,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (isNow) LiquidColors.Blue.copy(alpha = 0.9f)
-                                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                                fontSize = 8.5.sp,
+                                                color = if (isNow) LiquidColors.Blue.copy(alpha = 0.92f)
+                                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                                maxLines = 1
                                             )
                                         }
                                     }
@@ -349,18 +506,30 @@ fun ScheduleScreen(
                             }
                         }
                         days.forEach { d ->
-                            // 复用预计算的逐节切段结果
+                            val isToday = d == todayIdx && viewWeek == todayWeek
                             val blocks = blocksByDay[d].orEmpty()
-                            Box(Modifier.weight(1f).height(cellHeight * periodCount.toFloat())) {
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .height(cellHeight * periodCount.toFloat())
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        if (isToday) LiquidColors.Blue.copy(alpha = if (dark) 0.08f else 0.05f)
+                                        else Color.Transparent
+                                    )
+                            ) {
                                 Column {
                                     for (p in 1..periodCount) {
                                         Box(
                                             Modifier
                                                 .fillMaxWidth()
                                                 .height(cellHeight)
-                                                .padding(1.dp)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(Color.White.copy(alpha = 0.16f))
+                                                .padding(horizontal = 1.dp, vertical = 1.dp)
+                                                .clip(RoundedCornerShape(7.dp))
+                                                .background(
+                                                    if (dark) Color.White.copy(alpha = 0.045f)
+                                                    else Color.White.copy(alpha = 0.24f)
+                                                )
                                                 .clickable { newSlot = d to p }
                                         )
                                     }
@@ -370,24 +539,24 @@ fun ScheduleScreen(
                                     val color = if (block.isConflict) {
                                         conflictColor
                                     } else {
-                                        courseColors[c.colorIndex % courseColors.size]
+                                        courseColors[c.colorIndex.coerceAtLeast(0) % courseColors.size]
                                     }
                                     Box(
                                         Modifier
                                             .fillMaxWidth()
                                             .height(cellHeight * block.periodCount.toFloat())
                                             .offset(y = cellHeight * (block.startPeriod - 1).toFloat())
-                                            .padding(2.dp)
+                                            .padding(horizontal = 1.5.dp, vertical = 1.5.dp)
                                             .clip(RoundedCornerShape(10.dp))
                                             .background(
-                                                Brush.linearGradient(
-                                                    listOf(color, color.copy(alpha = 0.78f))
+                                                Brush.verticalGradient(
+                                                    listOf(color.copy(alpha = 0.94f), color.copy(alpha = 0.78f))
                                                 )
                                             )
                                             .border(
-                                                if (block.isConflict) 1.5.dp else 1.dp,
-                                                if (block.isConflict) Color.White.copy(alpha = 0.9f)
-                                                else Color.White.copy(alpha = 0.45f),
+                                                if (block.isConflict) 1.5.dp else 0.8.dp,
+                                                if (block.isConflict) Color.White.copy(alpha = 0.92f)
+                                                else Color.White.copy(alpha = 0.42f),
                                                 RoundedCornerShape(10.dp)
                                             )
                                             .clickable {
@@ -402,34 +571,42 @@ fun ScheduleScreen(
                                                     detailCourseDate = clickedDate
                                                 }
                                             }
-                                            .padding(5.dp)
+                                            .padding(horizontal = if (isSevenDay) 3.dp else 5.dp, vertical = 4.dp)
                                     ) {
-                                        Column {
-                                            if (block.isConflict) {
-                                                Text(
-                                                    "冲突 ${block.courses.size} 门",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = Color.White,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                            block.courses.forEach { each ->
-                                                Text(
-                                                    each.name,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = Color.White,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    maxLines = if (block.isConflict) 1 else 3,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
+                                        Column(
+                                            Modifier.fillMaxSize(),
+                                            verticalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column {
+                                                if (block.isConflict) {
+                                                    Text(
+                                                        "冲突${block.courses.size}",
+                                                        fontSize = 8.5.sp,
+                                                        lineHeight = 10.sp,
+                                                        color = Color.White,
+                                                        fontWeight = FontWeight.Bold,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                                block.courses.forEach { each ->
+                                                    Text(
+                                                        each.name,
+                                                        fontSize = if (isSevenDay) 10.sp else 11.sp,
+                                                        lineHeight = if (isSevenDay) 12.sp else 13.5.sp,
+                                                        color = Color.White,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = if (block.isConflict) 1 else (block.periodCount * 2).coerceIn(2, 5),
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
                                             }
                                             if (!block.isConflict && c.location.isNotBlank()) {
                                                 Text(
                                                     "@${c.location}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = Color.White.copy(alpha = 0.85f),
-                                                    maxLines = 1,
+                                                    fontSize = if (isSevenDay) 8.5.sp else 9.5.sp,
+                                                    lineHeight = 10.5.sp,
+                                                    color = Color.White.copy(alpha = 0.90f),
+                                                    maxLines = if (block.periodCount >= 2) 2 else 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                             }
@@ -443,7 +620,7 @@ fun ScheduleScreen(
                         Spacer(Modifier.height(12.dp))
                         PracticeCoursesSection(practiceCourses)
                     }
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(14.dp))
                 }
             }
         }
@@ -659,17 +836,19 @@ private fun WeekSelector(
     total: Int,
     todayWeek: Int,
     filterOn: Boolean,
+    showWeekend: Boolean,
     courseCount: Int,
     termLabel: String,
     showTermPicker: Boolean,
     onOpenTermPicker: () -> Unit,
     onSelect: (Int) -> Unit,
-    onToggleFilter: () -> Unit
+    onToggleFilter: () -> Unit,
+    onToggleWeekend: () -> Unit
 ) {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .padding(horizontal = 12.dp, vertical = 4.dp)
     ) {
         Row(
             Modifier
@@ -730,9 +909,16 @@ private fun WeekSelector(
             verticalAlignment = Alignment.CenterVertically
         ) {
             GlassChip(
-                label = if (filterOn) "按周筛选 · $courseCount 门" else "显示全部课程 · $courseCount 门",
+                label = if (filterOn) "按周筛选 · $courseCount 门" else "全部课程 · $courseCount 门",
                 selected = filterOn,
                 onClick = onToggleFilter
+            )
+            Spacer(Modifier.width(8.dp))
+            GlassChip(
+                label = if (showWeekend) "7天视图（含周末）" else "5天视图（工作日）",
+                selected = showWeekend,
+                accent = LiquidColors.Teal,
+                onClick = onToggleWeekend
             )
             if (showTermPicker) {
                 Spacer(Modifier.width(8.dp))
@@ -896,7 +1082,8 @@ private fun LiveClassStrip(
     courses: List<Course>,
     settings: AppSettings,
     periodTimes: List<Pair<String, String>> = Semester.periodTimes,
-    adjustments: ScheduleAdjustments = ScheduleAdjustments()
+    adjustments: ScheduleAdjustments = ScheduleAdjustments(),
+    onClick: () -> Unit = {}
 ) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -931,16 +1118,23 @@ private fun LiveClassStrip(
     val clock = if (h > 0) String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, s)
     else String.format(java.util.Locale.US, "%02d:%02d", m, s)
 
+    val dark = isSystemInDarkTheme()
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 2.dp)
+            .padding(horizontal = 10.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(
-                if (info.ongoing) LiquidColors.Blue.copy(alpha = 0.14f)
-                else Color.White.copy(alpha = 0.45f)
+                if (info.ongoing) LiquidColors.Blue.copy(alpha = if (dark) 0.22f else 0.14f)
+                else Color.White.copy(alpha = if (dark) 0.10f else 0.48f)
             )
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .border(
+                0.8.dp,
+                Color.White.copy(alpha = if (dark) 0.16f else 0.72f),
+                RoundedCornerShape(14.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(

@@ -52,8 +52,11 @@ data class CampusWidgetSnapshot(
     val shortDateLabel: String,
     val nextClass: NextClassInfo?,
     val todayCourses: List<WidgetTodayItem>,
+    val tomorrowDateLabel: String,
+    val tomorrowCourses: List<WidgetTodayItem>,
     val tomorrowFirst: WidgetTodayItem?,
     val weekColumns: List<WidgetDayColumn>,
+    val fullWeekColumns: List<WidgetDayColumn>,
     val weekendCount: Int,
     val weekTotalCount: Int
 ) {
@@ -108,13 +111,16 @@ data class CampusWidgetSnapshot(
                 .map { c -> toTodayItem(c, nowMinutes, forceUpcoming = false, periodTimes = periodTimes) }
 
             val tomorrowIdx = (todayIdx % 7) + 1
-            val tomorrowFirst = dayCourses(1, tomorrowIdx)
-                .firstOrNull()
-                ?.let { toTodayItem(it, nowMinutes, forceUpcoming = true, periodTimes = periodTimes) }
+            val tomorrowDate = todayDate.plusDays(1)
+            val tomorrowName = "周${dayNames.getOrElse(tomorrowIdx - 1) { "一" }}"
+            val tomorrowDateLabel = "${tomorrowDate.monthValue}/${tomorrowDate.dayOfMonth} $tomorrowName"
+            val tomorrowItems = dayCourses(1, tomorrowIdx)
+                .map { toTodayItem(it, nowMinutes, forceUpcoming = true, periodTimes = periodTimes) }
+            val tomorrowFirst = tomorrowItems.firstOrNull()
 
             val maxPeriods = periodTimes.size.coerceIn(12, 16)
             val weekMonday = todayDate.minusDays((todayIdx - 1).toLong())
-            val columns = (1..5).map { d ->
+            val fullColumns = (1..7).map { d ->
                 val dayList = if (settings.weekStartMillis > 0L && !adjustments.isEmpty) {
                     ScheduleOccurrences.coursesOnDate(
                         courses = courses,
@@ -150,17 +156,9 @@ data class CampusWidgetSnapshot(
                     totalBlockCount = blocks.size
                 )
             }
-
-            val weekendCount = ScheduleBlocks.ofDay(
-                if (settings.weekStartMillis > 0L && !adjustments.isEmpty) dayCourses(6 - todayIdx, 6) else active,
-                6,
-                maxPeriods
-            ).size + ScheduleBlocks.ofDay(
-                if (settings.weekStartMillis > 0L && !adjustments.isEmpty) dayCourses(7 - todayIdx, 7) else active,
-                7,
-                maxPeriods
-            ).size
-            val weekTotal = columns.sumOf { it.totalBlockCount } + weekendCount
+            val columns = fullColumns.take(5)
+            val weekendCount = fullColumns.drop(5).sumOf { it.totalBlockCount }
+            val weekTotal = fullColumns.sumOf { it.totalBlockCount }
 
             val next = NextClassCalculator.compute(
                 courses = courses,
@@ -181,8 +179,11 @@ data class CampusWidgetSnapshot(
                 shortDateLabel = shortDateLabel,
                 nextClass = next,
                 todayCourses = todayItems,
+                tomorrowDateLabel = tomorrowDateLabel,
+                tomorrowCourses = tomorrowItems,
                 tomorrowFirst = tomorrowFirst,
                 weekColumns = columns,
+                fullWeekColumns = fullColumns,
                 weekendCount = weekendCount,
                 weekTotalCount = weekTotal
             )

@@ -1,35 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  「下一节课」2×2 小组件。
-
-  ## RemoteViews 的硬限制（这是「载入小组件时出现问题」的根因）
-
-  组件布局**不是普通布局**：它由启动器在**它自己的进程**里 inflate，
-  只允许带 @RemoteView 注解的控件。放一个不认识的控件进去，启动器直接抛
-
-      InflateException: Class not allowed to be inflated android.view.Xxx
-
-  表现就是桌面弹「载入小组件时出现问题」，或者转圈加不出来。
-
-  ✅ 允许：LinearLayout / FrameLayout / RelativeLayout / TextView / ImageView /
-          Button / ImageButton / ProgressBar / Chronometer / Space（API 14+）
-  ❌ 禁止：View、ConstraintLayout、任何 androidx.* / material.* 控件
-
-  所以这里只用 LinearLayout + TextView + Chronometer，**一个 `<View>` 都不用**。
-
-  ## 倒计时为什么用 Chronometer
-
-  上一版是用 Text 显示"37 分钟后"这种算好的字符串，但系统对组件的定时刷新
-  下限是 30 分钟 —— 数字一挂上去就是错的。Chronometer 是系统自己每秒重绘的，
-  给一次 base 就自己倒数，不需要我们刷新。
-
-  ⚠️ base 用的是 SystemClock.elapsedRealtime() 时基，不是墙上时间。
-  ⚠️ format 里必须带 %s，否则数字会被 String.format 吞掉。
-
-  ## 圆角
-
-  背景走 drawable（widget_bg.xml 的 26dp 圆角）。Android 12+ 系统会按自己的
-  半径再裁一刀，但 MIUI / ColorOS 大量仍按组件自身背景绘制 —— 两边都给才一致。
+  「下一节课」4×1 紧凑横条小组件（支持自由拉伸为 4×2，内容自动垂直居中无底部留白）。
+  仅使用 @RemoteView 原生控件：FrameLayout / LinearLayout / ImageView / TextView / Chronometer。
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_frame"
@@ -48,123 +20,130 @@
         android:id="@+id/widget_root"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:paddingStart="15dp"
-        android:paddingEnd="15dp"
-        android:paddingTop="12dp"
-        android:paddingBottom="12dp">
-
-    <!-- 顶部：胶囊标签 + 倒计时 -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="vertical"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
 
-        <TextView
-            android:id="@+id/widget_pill"
-            android:layout_width="wrap_content"
+        <!-- 第一行：胶囊状态标签 + 课名 + 倒计时 + 快捷刷新 -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/widget_pill"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:paddingTop="2dp"
-            android:paddingBottom="2dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/widget_pill"
+                android:includeFontPadding="false"
+                android:paddingStart="7dp"
+                android:paddingEnd="7dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:text="@string/widget_label_next"
+                android:textColor="#0A84FF"
+                android:textSize="10.5sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1"
+                android:orientation="horizontal" />
+
+            <Chronometer
+                android:id="@+id/widget_countdown"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:textColor="#5E5CE6"
+                android:textSize="10.5sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <ImageView
+                android:id="@+id/widget_refresh"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_marginStart="6dp"
+                android:contentDescription="刷新小组件"
+                android:padding="2dp"
+                android:src="@drawable/ic_widget_refresh"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- 第二行：课程名 -->
+        <TextView
+            android:id="@+id/widget_course"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
             android:includeFontPadding="false"
-            android:text="@string/widget_label_next"
-            android:textColor="#0A84FF"
-            android:textSize="11sp"
+            android:maxLines="1"
+            android:textColor="#16181D"
+            android:textSize="15sp"
             android:textStyle="bold" />
 
-        <!-- 弹性空白：用空 LinearLayout，不用 <View>（View 不带 @RemoteView） -->
+        <!-- 第三行：时间节次 + 上课地点并排，紧凑不占高度 -->
         <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1"
-            android:orientation="horizontal" />
-
-        <Chronometer
-            android:id="@+id/widget_countdown"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_when"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="#60646C"
+                android:textSize="10.5sp" />
+
+            <TextView
+                android:id="@+id/widget_place"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="#0A84FF"
+                android:textSize="10.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- 无课：状态与提示（与有课互斥） -->
+        <TextView
+            android:id="@+id/widget_empty_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
             android:includeFontPadding="false"
-            android:textColor="#5E5CE6"
-            android:textSize="11sp"
+            android:maxLines="1"
+            android:textColor="#16181D"
+            android:textSize="14.5sp"
             android:textStyle="bold"
             android:visibility="gone" />
 
-        <ImageView
-            android:id="@+id/widget_refresh"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:layout_marginStart="6dp"
-            android:contentDescription="刷新小组件"
-            android:padding="2dp"
-            android:src="@drawable/ic_widget_refresh"
+        <TextView
+            android:id="@+id/widget_empty_hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="#60646C"
+            android:textSize="10.5sp"
             android:visibility="gone" />
-    </LinearLayout>
-
-    <!-- 有课：课名 -->
-    <TextView
-        android:id="@+id/widget_course"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:ellipsize="end"
-        android:includeFontPadding="false"
-        android:maxLines="2"
-        android:textColor="#16181D"
-        android:textSize="16sp"
-        android:textStyle="bold" />
-
-    <!-- 有课：时间 · 节次 -->
-    <TextView
-        android:id="@+id/widget_when"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:ellipsize="end"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:textColor="#60646C"
-        android:textSize="11sp" />
-
-    <!-- 有课：地点 -->
-    <TextView
-        android:id="@+id/widget_place"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:ellipsize="end"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:textColor="#0A84FF"
-        android:textSize="11sp"
-        android:textStyle="bold" />
-
-    <!-- 无课：一句状态（与有课那组互斥） -->
-    <TextView
-        android:id="@+id/widget_empty_title"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:textColor="#16181D"
-        android:textSize="16sp"
-        android:textStyle="bold"
-        android:visibility="gone" />
-
-    <TextView
-        android:id="@+id/widget_empty_hint"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:textColor="#60646C"
-        android:textSize="11sp"
-        android:visibility="gone" />
-
     </LinearLayout>
 </FrameLayout>

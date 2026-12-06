@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Mju</string>
-    <string name="widget_next_class">下一节课 (4×2)</string>
+    <string name="widget_next_class">下一节课 (4×1)</string>
     <string name="widget_compact_next">下一节课 (2×2)</string>
     <string name="widget_today_schedule">今日课表 (4×2)</string>
     <string name="widget_today_vertical">今日课表竖版 (2×4)</string>
+    <string name="widget_today_tomorrow">今明课表 (4×3)</string>
     <string name="widget_week_schedule">本周课表 (4×4)</string>
+    <string name="widget_week7_schedule">七天周课表 (4×4)</string>
 
     <!-- 小组件 -->
     <string name="widget_label_next">下一节课</string>

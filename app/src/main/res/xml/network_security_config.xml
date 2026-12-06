@@ -13,5 +13,6 @@
 
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="true">jwgl.mju.edu.cn</domain>
+        <domain includeSubdomains="true">water.admin.yadujingshui.com</domain>
     </domain-config>
 </network-security-config>

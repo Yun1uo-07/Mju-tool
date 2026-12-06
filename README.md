@@ -1,52 +1,86 @@
 # MjuCampus · 闽江校园通
 
-> 面向闽江大学学生的校园生活 App：课表、成绩、综测、学习通通知、宿舍电费、直饮水余额与 3D 校园地图，全部数据只留在本机。
+> 面向闽江大学学生的开源校园生活 App：课表、成绩、综测、学习通、**宿舍洗浴、宿舍洗衣机、直饮水、免登录宿舍电费**、7 款液态玻璃小组件与 3D 校园地图——全部数据只留在本机。
 
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack-Compose-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
+[![Version](https://img.shields.io/badge/Release-v0.19.7-0A84FF)](https://github.com/Yun1uo-07/Mju-tool/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
+<p align="center">
+  <img src="docs/shots/release-0.19.7.png" width="880" alt="MjuCampus v0.19.7 概览">
+</p>
+
 **开源仓库**：<https://github.com/Yun1uo-07/Mju-tool>  
-**问题反馈**：<z772395@gmail.com>  
-**最新版本**：<https://github.com/Yun1uo-07/Mju-tool/releases/latest>
+**最新版本**：<https://github.com/Yun1uo-07/Mju-tool/releases/latest>  
+**截图画廊**：<https://Yun1uo-07.github.io/Mju-tool/gallery/>  
+**问题反馈**：<z772395@gmail.com>
 
 ---
 
-## 本次更新 v0.19.6
+## 本次更新 v0.19.7（对比 v0.19.6）
 
-- **桌面小组件装扮工坊**：5 个组件统一支持液态玻璃自定义，7 套一键预设 + 底色/透明度/圆角/光斑/描边/内层通透度全可调。
-- **相册磨砂底图**：可选用自己的照片做组件背景，模糊强度与压暗蒙版可调，图片压缩后存应用私有目录。
-- **单组件独立换肤**：桌面长按组件进入配置，只改这一个；删除组件自动清理覆盖配置与背景图。
-- **组件内一键刷新**：右上角可选刷新按钮，点一下直接重画课表；缩放组件时按新宽高重新渲染底图。
+本版本围绕**宿舍高频生活场景**完成一次大跨度升级，并与上一正式版 **v0.19.6** 的核心差异如下：
+
+| 维度 | 上个版本（v0.19.6） | 当前版本（v0.19.7） |
+| :--- | :--- | :--- |
+| **宿舍洗浴（趣智校园）** | 无 | **全新上线**：4G 云端 + BLE 蓝牙水表直连双通道自动分流、扫码（手电筒 + 相册识码）与蓝牙扫附近设备、一卡通/钱包余额卡、洗浴计时与防踩坑闭环 |
+| **宿舍洗衣机（小依）** | 无 | **全新上线**：小依账号绑定、实时状态与剩余分钟、月卡余额、联网/云端授信蓝牙启动、完成取衣提醒 |
+| **直饮水余额（亚都）** | 手机号/ID 批量探测 | **全面重构**：按真实 `uid` 精准关联本人账号，展示本金 + 赠送实时余额、实体水卡状态与分页流水 |
+| **宿舍电费（微后勤）** | 需导入微信 Cookie + 每 6 小时保活 | **免登录直连**：移除微信 Cookie 登录与共享会话保活，选定宿舍即可直查全校 5,614 间房电量与近 30 天用量 |
+| **桌面小组件** | 5 种尺寸 | **扩展至 7 种**：新增「今明课表」与「7 天全周课表」，进一步优化液态玻璃底图与装扮工坊 |
+| **应用内更新** | 仅直连 GitHub | **6 镜像自动加速**：内置 6 个国内镜像节点 + 官方直连自动轮询回退，下载校验 APK 魔数 |
+| **通用扫码页** | 仅支持学习通动态签到扫码 | 抽离通用 `QrScanActivity`，新增**手电筒**与**相册选图识码**（零存储权限） |
+
+> 完整更新说明与安装包下载见 [RELEASE_NOTES.md](RELEASE_NOTES.md) 或 [GitHub Releases](https://github.com/Yun1uo-07/Mju-tool/releases/latest)。
 
 ---
 
-## 截图导航
+## 视觉亮点
 
-截图数量较多，已从 README 移到独立页面，避免首页过长：
+### 宿舍生活三件套：洗浴 · 直饮水 · 洗衣机
 
-**[打开 MjuCampus 截图导航](https://Yun1uo-07.github.io/Mju-tool/gallery/)**
+<p align="center">
+  <img src="docs/shots/life-hub-0.19.7.webp" width="880" alt="宿舍洗浴、直饮水与宿舍洗衣机">
+</p>
 
-页面按「App 界面 / 校园地图 / 桌面小组件 / 版本更新 / 验收联系表」分类，支持点击放大查看。源码和图片仍在仓库 `docs/shots/` 下。
+### 7 款液态玻璃小组件 · 免登录电费 · 6 镜像更新
 
-## 功能
+<p align="center">
+  <img src="docs/shots/ecosystem-0.19.7.webp" width="880" alt="液态玻璃小组件、免登录电费与多镜像更新">
+</p>
 
-- **课表**：周课表网格、跨节连排、单双周、课程颜色、课程笔记（作业 / 笔记 / 考点）、桌面小组件「下一节课」。
-- **教务同步**：内置统一身份认证登录，拉取正方教务真实课表；支持 Cookie 会话复用、后台变动检查与上课提醒。
-- **成绩与绩点**：按学期查询成绩，本机计算平均学分绩点、加权平均分、总学分与已获学分。
-- **综测计算**：按 2025 闽江口径（德育 20% / 智育 65% / 体育 5% / 美育 5% / 劳育 5%）录入 A–E 分项并实时折算。
-- **学习通**：登录后同步作业、考试、签到与公告；签到支持普通 / 签到码 / 定位直签，**扫码直接开相机实时解码**（动态二维码也能扫），手势与拍照走页内 WebView（已补文件上传、定位与相机权限）；作业按课程聚合、点开即作答，提交后自动回刷状态；考试列表保留已结束场次；**错题按「课程 · 哪次作业/考试」分组**，逐题带题号、题型、分值、我的答案、正确答案与解析，可标记「已掌握」。
-- **宿舍电费**：绑定房间、每日自动查询、低电量提醒；房间选择器列出全部 5,614 间房并支持按楼层筛选；支持导入自己的微信会话（默认不内置共享会话），导入后每 6 小时自动保活。
-- **直饮水**：手机号 / 用户 ID 查余额，批量查询手机号或 ID 段，查到 openid 后自动建立会话读取个人中心；资料缺失（手机号、学校、班级、性别、身份）可在页内补齐。
-- **应用内更新**：设置页「检查更新」直接读取 GitHub Releases，发现新版本自动下载 APK 并拉起系统安装器，安装包在下次启动时自动清理。
-- **校园地图**：112 栋建筑、472 个楼层、12,659 个真实房间、34,482 节点步行路网；支持 2D/3D、搜索、室内平面、A* 导航、深链分享与课表联动（周次由 Kotlin `Weeks.parse` 统一算好下发，单双周、全角连字符、13/14 节与周日课程都不会漏）。
-- **Liquid Glass UI**：动态渐变、毛玻璃卡片、胶囊按钮、浮动底栏与大标题排版，支持深色 / 浅色主题。
-- **桌面小组件**：5 种尺寸（下一节课 4×2 / 迷你 2×2 / 今日课表横版 4×2 / 竖版 2×4 / 本周课表 4×4），支持液态玻璃装扮：7 套预设、底色与透明度、圆角、光斑、相册磨砂底图、文字自适应反色、单组件独立换肤与组件内一键刷新。
+> 更多真机界面截图、3D 校园地图与验收联系表已归档在独立画廊页，避免 README 过长：  
+> **[打开 MjuCampus 截图导航](https://Yun1uo-07.github.io/Mju-tool/gallery/)**（原图均在仓库 `docs/shots/` 目录）
+
+---
+
+## 功能一览
+
+### 宿舍与校园生活
+- **宿舍洗浴（趣智校园）**：支持密码 / 短信验证码登录；自动按设备类型分流 **4G 云端控阀**与 **BLE 蓝牙水表直连**（纯 Kotlin 签名与 `clData` AES 解密，零 `.so` 依赖）；支持扫设备码（带手电筒与相册识码）、蓝牙扫附近 `KLCXKJ-Water`、上次/常用设备收藏、轻量一卡通/钱包余额卡、洗浴沉浸计时、屏幕常亮开关、误返回拦截、25 秒前台挤号检测，以及僵尸订单恢复与蓝牙遗留自动补结算。
+- **宿舍洗衣机（小依）**：绑定小依账号查询机器状态、剩余分钟、月卡与记录；支持联网与云端授信蓝牙近场启动，并可自动设置取衣闹钟提醒。
+- **直饮水余额（亚都）**：按真实会员 `uid` 精准关联本人账号，实时查看钱包本金/赠送余额、水卡状态与分页消费流水，支持页内完善资料并引导至微信官方页充值。
+- **宿舍电费（微后勤）**：**免登录直连**查询全校 6 区 / 66 栋 / 5,614 间宿舍剩余电量、近 30 天逐日用量，支持每日自动检查与低电量提醒。
+
+### 学习与教务
+- **课表与笔记**：周课表网格、跨节连排、单双周、课程颜色、课程笔记（作业 / 笔记 / 考点）与上课提醒。
+- **教务同步**：内置统一身份认证登录，拉取正方教务真实课表；支持 Cookie 会话复用、后台课表变动检查、空闲教室、选课筛选与教材查询。
+- **成绩与综测**：按学期查成绩，本机实时计算平均学分绩点与加权平均分；内置 2025 闽江口径综测折算器（德 20% / 智 65% / 体 5% / 美 5% / 劳 5%）。
+- **学习通**：同步作业、考试、公告与签到；支持普通 / 签到码 / 定位直签与相机实时扫码签到；作业按课程聚合、错题按场次分组并支持标记「已掌握」。
+
+### 地图、组件与体验
+- **3D 校园地图**：112 栋建筑、472 个楼层、12,659 个真实房间、34,482 节点步行路网；支持 2D/3D 切换、搜索、室内平面、A* 步行导航、深链分享与课表联动。
+- **桌面小组件（7 种尺寸）**：下一节课 4×2 / 迷你 2×2 / 今日课表横版 4×2 / 竖版 2×4 / 今明课表 / 本周课表 4×4 / 7 天全周课表；均支持液态玻璃装扮工坊（7 套预设、底色/透明度/圆角/光斑、相册磨砂底图、文字自适应反色、单组件独立换肤与一键刷新）。
+- **多镜像应用内更新**：设置页「检查更新」自动轮询 6 个国内 GitHub 镜像 + 官方直连，校验 APK 完整性并自动拉起系统安装器。
+- **Liquid Glass UI**：动态极光背景、毛玻璃卡片、胶囊按钮与浮动底栏，原生适配深色 / 浅色主题。
+
+---
 
 ## 快速开始
 
-### 环境
+### 环境要求
 
 - Android Studio（或 JDK 17+、Android SDK 35）
 - Gradle 8.9（仓库自带 Wrapper）
@@ -64,24 +98,23 @@ copy local.properties.example local.properties
 cp local.properties.example local.properties
 
 # 编辑 local.properties，把 sdk.dir 指向你的 Android SDK
-# 然后：
 ./gradlew :app:assembleDebug        # macOS / Linux
 gradlew.bat :app:assembleDebug      # Windows
 ```
 
-产物：`app/build/outputs/apk/debug/app-debug.apk`，安装：
+产物位于 `app/build/outputs/apk/debug/app-debug.apk`，安装命令：
 
 ```bash
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Release 构建：
+Release 构建（需要签名时参考 [docs/BUILD.md](docs/BUILD.md) 配置 `keystore.properties`）：
 
 ```bash
 ./gradlew :app:assembleRelease
 ```
 
-> Release 默认不启用共享电费会话（`whq.useShared=false`）。需要签名时，按 [docs/BUILD.md](docs/BUILD.md) 配置 `keystore.properties`。
+---
 
 ## 校园地图网页版
 
@@ -92,45 +125,44 @@ python -m http.server 8788 --directory web
 # 打开 http://127.0.0.1:8788/
 ```
 
-部署到 GitHub Pages 见 [docs/DEPLOY.md](docs/DEPLOY.md)。地图数据、数据生成脚本与验收脚本都在仓库中：
+部署到 GitHub Pages 见 [docs/DEPLOY.md](docs/DEPLOY.md)。地图验收脚本：
 
 ```bash
 node tools/verify.mjs                 # 34 项断言 + 10 张截图
 python tools/contact_sheet.py         # 拼接验收联系表
 ```
 
-## 隐私
+---
 
-- 教务密码 / 会话、学习通与微后勤 Cookie 使用 Android Keystore + AES-GCM 加密，仅存本机 `mju_secure`，不上传任何服务器。
-- 备份文件只包含课表与笔记，不包含密码、Cookie 或账号。
-- 仓库不包含任何真实账号、学号、手机号、会话 Cookie 或同学名单；示例数据均为脱敏演示数据。
+## 隐私与安全
+
+- 教务密码/会话、学习通 Cookie、趣智校园洗浴会话、小依洗衣机 Token 均经 **Android Keystore + AES-GCM** 加密后仅存本机独立文件 `mju_secure`（排除系统云备份），绝不上传任何第三方服务器。
+- 备份导出仅包含课表与笔记，绝不含任何密码、Cookie、Token 或个人凭据。
+- 趣智洗浴解绑仅清理本机数据，不调用远端退出接口；发生挤号时绝不自动重登密码，避免触发账号风控锁号。
 - 详细说明见 [docs/PRIVACY.md](docs/PRIVACY.md)。
+
+---
 
 ## 目录结构
 
-```
+```text
 app/                 Android 客户端（Kotlin + Jetpack Compose）
-  src/main/java/     data / ui / widget / sync / notify
-  src/main/assets/   内置 Web 地图与离线数据
-web/                 校园地图静态站点（MapLibre GL）
+  src/main/java/     data（jwglxt / chaoxing / shower / washer / water / whq）/ ui / widget / sync / notify
+  src/main/assets/   内置 Web 地图、宿舍房间索引与离线数据
+web/                 校园地图静态站点（MapLibre GL）与独立截图画廊
 map-data/            地图原始数据
 tools/               构建、打包、验收与部署脚本
-docs/                构建 / 部署 / 隐私 / 地图文档与截图
+docs/                构建 / 部署 / 隐私 / 地图文档与视觉截图
 ```
 
-## 开源与反馈
+---
+
+## 开源与致谢
 
 本项目以 [MIT License](LICENSE) 开源，欢迎 Issue、PR 与 Star。
 
-- App 内入口：**我的 → 关于与隐私 → GitHub 开源仓库 / 反馈邮箱**
-- GitHub：<https://github.com/Yun1uo-07/Mju-tool>
-- 邮箱：<z772395@gmail.com>
-- 发布页：<https://github.com/Yun1uo-07/Mju-tool/releases>
+- 参考致谢：[new-school-sdk](https://github.com/f3ngka0/new-school-sdk)、[LinYu（淋浴）](https://github.com/yehu-imei/linyu)
+- 校园地图数据来源于学校公开地图接口，仅用于学习与个人使用
+- 感谢所有提供反馈与真机测试的同学
 
-## 致谢
-
-- 参考项目：[new-school-sdk](https://github.com/f3ngka0/new-school-sdk)
-- 校园地图数据来自学校公开地图接口，仅用于学习与个人使用
-- 所有贡献者与测试同学
-
-> 本项目为非官方项目，与闽江大学官方无关。
+> 本项目为学生个人开发的非官方开源工具，与闽江大学官方及相关设备厂商无关。

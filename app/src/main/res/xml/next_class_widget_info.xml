@@ -17,10 +17,10 @@
   启动器上报的尺寸比真实画布多约 30dp（它自己的内缩），所以布局按真实画布排。
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:minWidth="180dp"
-    android:minHeight="110dp"
+    android:minWidth="250dp"
+    android:minHeight="58dp"
     android:targetCellWidth="4"
-    android:targetCellHeight="2"
+    android:targetCellHeight="1"
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/widget_loading"
     android:previewImage="@drawable/widget_preview"

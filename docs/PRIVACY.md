@@ -2,44 +2,37 @@
 
 ## 数据只留在本机
 
-闽江校园通不设服务器，也不收集任何统计、设备信息或使用行为。
+闽江校园通不设自建后端服务器，也不收集任何统计、设备标识或使用行为数据。
 
 | 数据 | 存储位置 | 是否上传 |
 | --- | --- | --- |
-| 教务密码 / 会话 | Android Keystore + AES-GCM（`mju_secure`） | 否 |
-| 学习通 Cookie | Android Keystore + AES-GCM（`mju_secure`） | 否 |
-| 微后勤电费会话 | Android Keystore + AES-GCM（`mju_secure`） | 否 |
-| 课表、成绩、笔记、综测 | 本机 DataStore / 文件 | 否 |
-| 备份文件 | 用户选择的本地文件 | 否 |
+| 教务密码 / 会话 Cookie | Android Keystore + AES-GCM（`mju_secure`，排除云备份） | 否 |
+| 学习通 Cookie | Android Keystore + AES-GCM（`mju_secure`，排除云备份） | 否 |
+| 趣智校园洗浴会话（`loginCode`） | Android Keystore + AES-GCM（`mju_secure`，排除云备份） | 否 |
+| 小依洗衣机会话 Token | Android Keystore + AES-GCM（`mju_secure`，排除云备份） | 否 |
+| 课表、成绩、笔记、综测与设备收藏 | 本机 DataStore / 应用私有目录 | 否 |
+| 备份文件 | 用户手动选择的本地导出文件（不含任何凭据） | 否 |
 
 ## 网络请求
 
-App 只访问完成功能所必需的学校与学习通域名：
+App 只直连完成对应校园功能所必需的官方服务域名，不经过任何第三方中转服务器：
 
-- `authserver.mju.edu.cn` / `jwgl.mju.edu.cn`：统一身份认证与教务
+- `authserver.mju.edu.cn` / `jwgl.mju.edu.cn`：统一身份认证与正方教务
 - `passport2.chaoxing.com` / `notice.chaoxing.com` / `i.chaoxing.com` 等：学习通
-- `www.weihouqin.cn`：微后勤电费
-- 校园地图数据已内置在 APK / `web/` 中，不依赖在线地图服务
+- `v3-api.china-qzxy.cn`：趣智校园宿舍洗浴（登录、余额、设备信息、开关阀与结算）
+- `qtx2015.com`：小依宿舍洗衣机（登录、设备状态、联网与云端授信蓝牙启动）
+- `water.admin.yadujingshui.com`：亚都直饮水个人账号只读查询（余额与流水；充值统一跳转微信官方页）
+- `www.weihouqin.cn`：微后勤宿舍电费免登录只读查询（仅查电量与用量，不涉及登录或充值）
+- `github.com` 及内置 GitHub Release 加速镜像：仅在用户点击「检查更新」时获取最新版本信息与 APK
+- 校园地图数据已完整内置在 APK / `web/` 中，不依赖在线地图服务
 
-所有请求都从设备直达目标站点，不经过任何第三方中转。
+## 凭据与权限最小化
 
-## 凭据存储
-
-- 使用 Android Keystore 生成不可导出的 AES 密钥；
-- 密码、Cookie 与会话均以 AES-GCM 加密后写入独立存储；
-- 默认只保存会话，不保存密码；「记住密码」是用户显式选择；
-- 清除数据会同时删除密码密文、会话密文和本地课表。
+- 使用 Android Keystore 生成不可导出的 256 位 AES 密钥，对所有敏感会话与密码做 AES-GCM 加密；
+- 独立存储于 `mju_secure`，并在 `backup_rules.xml` 与 `data_extraction_rules.xml` 中显式排除云备份；
+- 趣智洗浴解绑仅清除本机密文，不调用远端退出接口，避免影响用户在官方小程序中的登录态；遇到会话失效（挤号）绝不自动重试密码登录；
+- 蓝牙权限（`BLUETOOTH_SCAN` 声明 `neverForLocation`、`BLUETOOTH_CONNECT`）与相机权限仅在用户主动扫码或使用蓝牙功能时按需申请；相册选图识码走系统 `PickVisualMedia`，不申请任何存储权限。
 
 ## 仓库与示例数据
 
-公开仓库不包含：
-
-- 任何真实学号、姓名、手机号或同学名单；
-- 任何真实 Cookie、Session、Token 或密码；
-- 任何个人课表、成绩或电费记录。
-
-仓库中的 `web/data/schedule.json`、测试夹具与截图均使用脱敏演示数据。截图中的课程、教师与房间仅用于展示界面。
-
-## 共享电费会话
-
-默认关闭。只有构建者显式设置 `whq.useShared=true` 并提供 `whq.sharedCookie` 时，APK 才会内置一个只读会话；该能力面向小范围同学自建分发，不建议用于公开 Release。普通用户应在 App 内导入自己的会话。
+公开仓库不包含任何真实学号、姓名、手机号、Cookie、Token、密码或个人消费/电费记录。`web/data/schedule.json`、单元测试夹具与宣传展示图均为脱敏演示素材。

@@ -5,9 +5,6 @@
 # sdk.dir=C\:\\Users\\你的用户名\\AppData\\Local\\Android\\Sdk
 # macOS 示例：
 # sdk.dir=/Users/你的用户名/Library/Android/sdk
-
-# 可选：共享电费会话（默认关闭）。
-# Release 与日常构建不会读取 whq.sharedCookie，除非同时设置 whq.useShared=true。
-# 公开仓库不建议启用这一项，每位用户应使用自己的账号或会话。
-# whq.useShared=true
-# whq.sharedCookie=
+#
+# 可选：直饮水查询服务地址（默认使用亚都直饮水后台）
+# water.baseUrl=http://water.admin.yadujingshui.com

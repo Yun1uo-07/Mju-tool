@@ -1,8 +1,11 @@
 package com.mju.campus
 
 import android.content.Intent
+import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableIntStateOf
@@ -26,7 +29,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
 
         handleShortcut(intent)
 
@@ -53,10 +62,6 @@ class MainActivity : ComponentActivity() {
                 NoteReminders.reschedule(applicationContext)
                 val whq = repo.whqConfig.first()
                 com.mju.campus.sync.ElectricityDailyCheck.rescheduleIfEnabled(applicationContext, whq.dailyCheck)
-                com.mju.campus.sync.WhqSessionKeeper.reschedule(
-                    applicationContext,
-                    whq.hasCookie || com.mju.campus.data.whq.WhqSharedSession.configured
-                )
             }
         }
     }
@@ -90,6 +95,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             "electricity" -> initialRouteState.value = "electricity"
+            "washer" -> initialRouteState.value = "washer"
         }
     }
 

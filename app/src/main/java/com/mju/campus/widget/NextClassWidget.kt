@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import android.util.TypedValue
@@ -32,7 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.util.Calendar
 
-/** 五种校园桌面小组件的元信息，供装扮工坊预览、单组件编辑与一键添加到桌面共用。 */
+/** 七种校园桌面小组件的元信息，供装扮工坊预览、单组件编辑与一键添加到桌面共用。 */
 enum class CampusWidgetKind(
     val displayName: String,
     val sizeLabel: String,
@@ -40,11 +41,19 @@ enum class CampusWidgetKind(
     val defaultHeightDp: Int,
     val receiverClass: Class<out AppWidgetProvider>
 ) {
-    NEXT_CLASS("下一节课", "4×2", 260, 126, NextClassWidgetReceiver::class.java),
+    NEXT_CLASS("下一节课", "4×1", 280, 78, NextClassWidgetReceiver::class.java),
     COMPACT_NEXT("下一节课 · 迷你", "2×2", 140, 140, CompactNextWidgetReceiver::class.java),
     TODAY_SCHEDULE("今日课表 · 横版", "4×2", 300, 145, TodayScheduleWidgetReceiver::class.java),
     TODAY_VERTICAL("今日课表 · 竖版", "2×4", 150, 290, TodayVerticalWidgetReceiver::class.java),
-    WEEK_SCHEDULE("本周课表", "4×4", 310, 290, WeekScheduleWidgetReceiver::class.java)
+    TODAY_TOMORROW("今明课表", "4×3", 300, 200, TodayTomorrowWidgetReceiver::class.java),
+    WEEK_SCHEDULE("本周课表 · 5天", "4×4", 310, 290, WeekScheduleWidgetReceiver::class.java),
+    WEEK7_SCHEDULE("七天周课表", "4×4", 320, 290, Week7ScheduleWidgetReceiver::class.java)
+}
+
+enum class PinWidgetStatus {
+    REQUESTED,
+    UNSUPPORTED,
+    FAILED
 }
 
 /** 桌面上已放置的小组件实例信息。 */
@@ -117,6 +126,20 @@ class NextClassWidget : AppWidgetProvider() {
             VTodayRowIds(R.id.vtoday_row_4, R.id.vtoday_meta_4, R.id.vtoday_name_4, R.id.vtoday_place_4)
         )
 
+        private val TT_TODAY_ROWS = listOf(
+            VTodayRowIds(R.id.tt_t_row_0, R.id.tt_t_meta_0, R.id.tt_t_name_0, R.id.tt_t_place_0),
+            VTodayRowIds(R.id.tt_t_row_1, R.id.tt_t_meta_1, R.id.tt_t_name_1, R.id.tt_t_place_1),
+            VTodayRowIds(R.id.tt_t_row_2, R.id.tt_t_meta_2, R.id.tt_t_name_2, R.id.tt_t_place_2),
+            VTodayRowIds(R.id.tt_t_row_3, R.id.tt_t_meta_3, R.id.tt_t_name_3, R.id.tt_t_place_3)
+        )
+
+        private val TT_TOMORROW_ROWS = listOf(
+            VTodayRowIds(R.id.tt_m_row_0, R.id.tt_m_meta_0, R.id.tt_m_name_0, R.id.tt_m_place_0),
+            VTodayRowIds(R.id.tt_m_row_1, R.id.tt_m_meta_1, R.id.tt_m_name_1, R.id.tt_m_place_1),
+            VTodayRowIds(R.id.tt_m_row_2, R.id.tt_m_meta_2, R.id.tt_m_name_2, R.id.tt_m_place_2),
+            VTodayRowIds(R.id.tt_m_row_3, R.id.tt_m_meta_3, R.id.tt_m_name_3, R.id.tt_m_place_3)
+        )
+
         private data class WeekCardIds(val card: Int, val period: Int, val name: Int, val room: Int)
         private data class WeekColIds(val col: Int, val header: Int, val cards: List<WeekCardIds>, val more: Int)
         private val WEEK_COLS = listOf(
@@ -172,6 +195,79 @@ class NextClassWidget : AppWidgetProvider() {
             )
         )
 
+        private val WEEK7_COLS = listOf(
+            WeekColIds(
+                R.id.week7_col_0, R.id.week7_hd_0,
+                listOf(
+                    WeekCardIds(R.id.week7_card_0_0, R.id.week7_p_0_0, R.id.week7_n_0_0, R.id.week7_r_0_0),
+                    WeekCardIds(R.id.week7_card_0_1, R.id.week7_p_0_1, R.id.week7_n_0_1, R.id.week7_r_0_1),
+                    WeekCardIds(R.id.week7_card_0_2, R.id.week7_p_0_2, R.id.week7_n_0_2, R.id.week7_r_0_2),
+                    WeekCardIds(R.id.week7_card_0_3, R.id.week7_p_0_3, R.id.week7_n_0_3, R.id.week7_r_0_3)
+                ),
+                R.id.week7_more_0
+            ),
+            WeekColIds(
+                R.id.week7_col_1, R.id.week7_hd_1,
+                listOf(
+                    WeekCardIds(R.id.week7_card_1_0, R.id.week7_p_1_0, R.id.week7_n_1_0, R.id.week7_r_1_0),
+                    WeekCardIds(R.id.week7_card_1_1, R.id.week7_p_1_1, R.id.week7_n_1_1, R.id.week7_r_1_1),
+                    WeekCardIds(R.id.week7_card_1_2, R.id.week7_p_1_2, R.id.week7_n_1_2, R.id.week7_r_1_2),
+                    WeekCardIds(R.id.week7_card_1_3, R.id.week7_p_1_3, R.id.week7_n_1_3, R.id.week7_r_1_3)
+                ),
+                R.id.week7_more_1
+            ),
+            WeekColIds(
+                R.id.week7_col_2, R.id.week7_hd_2,
+                listOf(
+                    WeekCardIds(R.id.week7_card_2_0, R.id.week7_p_2_0, R.id.week7_n_2_0, R.id.week7_r_2_0),
+                    WeekCardIds(R.id.week7_card_2_1, R.id.week7_p_2_1, R.id.week7_n_2_1, R.id.week7_r_2_1),
+                    WeekCardIds(R.id.week7_card_2_2, R.id.week7_p_2_2, R.id.week7_n_2_2, R.id.week7_r_2_2),
+                    WeekCardIds(R.id.week7_card_2_3, R.id.week7_p_2_3, R.id.week7_n_2_3, R.id.week7_r_2_3)
+                ),
+                R.id.week7_more_2
+            ),
+            WeekColIds(
+                R.id.week7_col_3, R.id.week7_hd_3,
+                listOf(
+                    WeekCardIds(R.id.week7_card_3_0, R.id.week7_p_3_0, R.id.week7_n_3_0, R.id.week7_r_3_0),
+                    WeekCardIds(R.id.week7_card_3_1, R.id.week7_p_3_1, R.id.week7_n_3_1, R.id.week7_r_3_1),
+                    WeekCardIds(R.id.week7_card_3_2, R.id.week7_p_3_2, R.id.week7_n_3_2, R.id.week7_r_3_2),
+                    WeekCardIds(R.id.week7_card_3_3, R.id.week7_p_3_3, R.id.week7_n_3_3, R.id.week7_r_3_3)
+                ),
+                R.id.week7_more_3
+            ),
+            WeekColIds(
+                R.id.week7_col_4, R.id.week7_hd_4,
+                listOf(
+                    WeekCardIds(R.id.week7_card_4_0, R.id.week7_p_4_0, R.id.week7_n_4_0, R.id.week7_r_4_0),
+                    WeekCardIds(R.id.week7_card_4_1, R.id.week7_p_4_1, R.id.week7_n_4_1, R.id.week7_r_4_1),
+                    WeekCardIds(R.id.week7_card_4_2, R.id.week7_p_4_2, R.id.week7_n_4_2, R.id.week7_r_4_2),
+                    WeekCardIds(R.id.week7_card_4_3, R.id.week7_p_4_3, R.id.week7_n_4_3, R.id.week7_r_4_3)
+                ),
+                R.id.week7_more_4
+            ),
+            WeekColIds(
+                R.id.week7_col_5, R.id.week7_hd_5,
+                listOf(
+                    WeekCardIds(R.id.week7_card_5_0, R.id.week7_p_5_0, R.id.week7_n_5_0, R.id.week7_r_5_0),
+                    WeekCardIds(R.id.week7_card_5_1, R.id.week7_p_5_1, R.id.week7_n_5_1, R.id.week7_r_5_1),
+                    WeekCardIds(R.id.week7_card_5_2, R.id.week7_p_5_2, R.id.week7_n_5_2, R.id.week7_r_5_2),
+                    WeekCardIds(R.id.week7_card_5_3, R.id.week7_p_5_3, R.id.week7_n_5_3, R.id.week7_r_5_3)
+                ),
+                R.id.week7_more_5
+            ),
+            WeekColIds(
+                R.id.week7_col_6, R.id.week7_hd_6,
+                listOf(
+                    WeekCardIds(R.id.week7_card_6_0, R.id.week7_p_6_0, R.id.week7_n_6_0, R.id.week7_r_6_0),
+                    WeekCardIds(R.id.week7_card_6_1, R.id.week7_p_6_1, R.id.week7_n_6_1, R.id.week7_r_6_1),
+                    WeekCardIds(R.id.week7_card_6_2, R.id.week7_p_6_2, R.id.week7_n_6_2, R.id.week7_r_6_2),
+                    WeekCardIds(R.id.week7_card_6_3, R.id.week7_p_6_3, R.id.week7_n_6_3, R.id.week7_r_6_3)
+                ),
+                R.id.week7_more_6
+            )
+        )
+
         fun hasAnyWidgets(context: Context): Boolean {
             val mgr = AppWidgetManager.getInstance(context) ?: return false
             return CampusWidgetKind.entries.any { kind ->
@@ -206,13 +302,38 @@ class NextClassWidget : AppWidgetProvider() {
             return CampusWidgetKind.NEXT_CLASS
         }
 
-        /** 请求系统启动器把指定类型的小组件一键固定到桌面（API 26+）。 */
-        fun requestPin(context: Context, kind: CampusWidgetKind): Boolean {
-            val mgr = AppWidgetManager.getInstance(context) ?: return false
-            if (!mgr.isRequestPinAppWidgetSupported) return false
+        /**
+         * 请求系统启动器把指定类型的小组件固定到桌面（API 26+）。
+         *
+         * 传入真实 [PendingIntent] 回调与预览 [Bundle]，兼容 Android 11~15 启动器要求；
+         * 注意部分国产 ROM（MIUI / HyperOS / ColorOS / HarmonyOS）可能要求开启「桌面快捷方式」权限，
+         * 界面层会配合展示一键跳转权限页与手动添加指引。
+         */
+        fun requestPin(context: Context, kind: CampusWidgetKind): PinWidgetStatus {
+            val mgr = AppWidgetManager.getInstance(context) ?: return PinWidgetStatus.UNSUPPORTED
+            if (!mgr.isRequestPinAppWidgetSupported) return PinWidgetStatus.UNSUPPORTED
+            val provider = ComponentName(context, kind.receiverClass)
+            val callbackIntent = Intent(context, kind.receiverClass)
+                .setAction(WidgetScheduler.ACTION_WIDGET_PINNED)
+            val callbackFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+            val successCallback = PendingIntent.getBroadcast(
+                context,
+                7500 + kind.ordinal,
+                callbackIntent,
+                callbackFlags
+            )
+            val extras = Bundle().apply {
+                // 仅传入纯轻量加载布局作为固定确认框预览，避免 Binder 过大导致启动器拒绝弹窗
+                putParcelable(
+                    AppWidgetManager.EXTRA_APPWIDGET_PREVIEW,
+                    RemoteViews(context.packageName, R.layout.widget_loading)
+                )
+            }
             return runCatching {
-                mgr.requestPinAppWidget(ComponentName(context, kind.receiverClass), null, null)
-            }.getOrDefault(false)
+                val accepted = mgr.requestPinAppWidget(provider, extras, successCallback)
+                if (accepted) PinWidgetStatus.REQUESTED else PinWidgetStatus.UNSUPPORTED
+            }.getOrDefault(PinWidgetStatus.FAILED)
         }
 
         /** 渲染全套校园桌面小组件，并重排下一次边界闹钟。 */
@@ -222,10 +343,13 @@ class NextClassWidget : AppWidgetProvider() {
             val compactIds = mgr.getAppWidgetIds(ComponentName(context, CompactNextWidgetReceiver::class.java))
             val todayIds = mgr.getAppWidgetIds(ComponentName(context, TodayScheduleWidgetReceiver::class.java))
             val verticalIds = mgr.getAppWidgetIds(ComponentName(context, TodayVerticalWidgetReceiver::class.java))
+            val todayTomorrowIds = mgr.getAppWidgetIds(ComponentName(context, TodayTomorrowWidgetReceiver::class.java))
             val weekIds = mgr.getAppWidgetIds(ComponentName(context, WeekScheduleWidgetReceiver::class.java))
+            val week7Ids = mgr.getAppWidgetIds(ComponentName(context, Week7ScheduleWidgetReceiver::class.java))
 
             if (nextIds.isEmpty() && compactIds.isEmpty() && todayIds.isEmpty() &&
-                verticalIds.isEmpty() && weekIds.isEmpty()
+                verticalIds.isEmpty() && todayTomorrowIds.isEmpty() && weekIds.isEmpty() &&
+                week7Ids.isEmpty()
             ) {
                 WidgetScheduler.cancel(context)
                 return
@@ -244,8 +368,14 @@ class NextClassWidget : AppWidgetProvider() {
             verticalIds.forEach { id ->
                 renderTodayVertical(context, mgr, id, loaded.snapshot, loaded.styles.resolve(id))
             }
+            todayTomorrowIds.forEach { id ->
+                renderTodayTomorrow(context, mgr, id, loaded.snapshot, loaded.styles.resolve(id))
+            }
             weekIds.forEach { id ->
                 renderWeekSchedule(context, mgr, id, loaded.snapshot, loaded.styles.resolve(id))
+            }
+            week7Ids.forEach { id ->
+                renderWeek7Schedule(context, mgr, id, loaded.snapshot, loaded.styles.resolve(id))
             }
 
             WidgetScheduler.scheduleNextBoundary(context)
@@ -261,7 +391,9 @@ class NextClassWidget : AppWidgetProvider() {
                 CampusWidgetKind.COMPACT_NEXT -> renderCompactNext(context, mgr, widgetId, loaded.snapshot, style)
                 CampusWidgetKind.TODAY_SCHEDULE -> renderTodaySchedule(context, mgr, widgetId, loaded.snapshot, style)
                 CampusWidgetKind.TODAY_VERTICAL -> renderTodayVertical(context, mgr, widgetId, loaded.snapshot, style)
+                CampusWidgetKind.TODAY_TOMORROW -> renderTodayTomorrow(context, mgr, widgetId, loaded.snapshot, style)
                 CampusWidgetKind.WEEK_SCHEDULE -> renderWeekSchedule(context, mgr, widgetId, loaded.snapshot, style)
+                CampusWidgetKind.WEEK7_SCHEDULE -> renderWeek7Schedule(context, mgr, widgetId, loaded.snapshot, style)
             }
             WidgetScheduler.scheduleNextBoundary(context)
         }
@@ -364,6 +496,26 @@ class NextClassWidget : AppWidgetProvider() {
             style: WidgetStyleConfig
         ) = renderWithFallback(context, mgr, widgetId, snapshot, openToday = false) {
             buildWeekScheduleViews(context, mgr, widgetId, snapshot, style)
+        }
+
+        private fun renderTodayTomorrow(
+            context: Context,
+            mgr: AppWidgetManager,
+            widgetId: Int,
+            snapshot: CampusWidgetSnapshot,
+            style: WidgetStyleConfig
+        ) = renderWithFallback(context, mgr, widgetId, snapshot, openToday = true) {
+            buildTodayTomorrowViews(context, mgr, widgetId, snapshot, style)
+        }
+
+        private fun renderWeek7Schedule(
+            context: Context,
+            mgr: AppWidgetManager,
+            widgetId: Int,
+            snapshot: CampusWidgetSnapshot,
+            style: WidgetStyleConfig
+        ) = renderWithFallback(context, mgr, widgetId, snapshot, openToday = false) {
+            buildWeek7ScheduleViews(context, mgr, widgetId, snapshot, style)
         }
 
         private fun validate(context: Context, views: RemoteViews): Boolean =
@@ -599,13 +751,13 @@ class NextClassWidget : AppWidgetProvider() {
             views.setTextColor(emptyTitleId, palette.primaryText)
             views.setTextColor(emptyHintId, palette.secondaryText)
 
-            setScaledTextSize(views, pillId, if (compact) 10f else 11f, scale)
-            setScaledTextSize(views, countdownId, if (compact) 10f else 11f, scale)
-            setScaledTextSize(views, courseId, if (compact) 14f else 16f, scale)
-            setScaledTextSize(views, whenId, if (compact) 10.5f else 11f, scale)
-            setScaledTextSize(views, placeId, if (compact) 10.5f else 11f, scale)
-            setScaledTextSize(views, emptyTitleId, if (compact) 14f else 16f, scale)
-            setScaledTextSize(views, emptyHintId, if (compact) 10.5f else 11f, scale)
+            setScaledTextSize(views, pillId, if (compact) 10f else 10.5f, scale)
+            setScaledTextSize(views, countdownId, if (compact) 10f else 10.5f, scale)
+            setScaledTextSize(views, courseId, if (compact) 14f else 15f, scale)
+            setScaledTextSize(views, whenId, if (compact) 10.5f else 10.5f, scale)
+            setScaledTextSize(views, placeId, if (compact) 10.5f else 10.5f, scale)
+            setScaledTextSize(views, emptyTitleId, if (compact) 14f else 14.5f, scale)
+            setScaledTextSize(views, emptyHintId, if (compact) 10.5f else 10.5f, scale)
 
             val info = snapshot.nextClass
             if (info == null) {
@@ -978,6 +1130,250 @@ class NextClassWidget : AppWidgetProvider() {
             return views
         }
 
+        /** 今日 + 明日双栏结合版小组件渲染。 */
+        private fun buildTodayTomorrowViews(
+            context: Context,
+            mgr: AppWidgetManager,
+            widgetId: Int,
+            snapshot: CampusWidgetSnapshot,
+            style: WidgetStyleConfig
+        ): RemoteViews {
+            val views = RemoteViews(context.packageName, R.layout.widget_today_tomorrow)
+            val palette = applyGlassBackdrop(
+                context, mgr, widgetId, CampusWidgetKind.TODAY_TOMORROW, style, views, R.id.tt_bg_image
+            )
+            views.setOnClickPendingIntent(R.id.tt_root, launchIntent(context, openToday = true))
+            bindRefreshButton(context, views, R.id.tt_refresh, style, palette)
+
+            val scale = style.textScale
+            views.setTextColor(R.id.tt_title, palette.primaryText)
+            setScaledTextSize(views, R.id.tt_title, 12.5f, scale)
+            applyPillStyle(views, R.id.tt_week_pill, palette, style)
+            setScaledTextSize(views, R.id.tt_week_pill, 10f, scale)
+            views.setTextViewText(
+                R.id.tt_week_pill,
+                if (snapshot.currentWeek > 0) "第${snapshot.currentWeek}周" else "未开课"
+            )
+            views.setTextColor(R.id.tt_no_data, palette.secondaryText)
+            setScaledTextSize(views, R.id.tt_no_data, 11f, scale)
+
+            if (!snapshot.hasScheduleData) {
+                views.setViewVisibility(R.id.tt_columns, View.GONE)
+                views.setViewVisibility(R.id.tt_no_data, View.VISIBLE)
+                return views
+            }
+            views.setViewVisibility(R.id.tt_columns, View.VISIBLE)
+            views.setViewVisibility(R.id.tt_no_data, View.GONE)
+
+            val todayVisible = if (style.hideFinishedToday) {
+                snapshot.todayCourses.filter { it.status != WidgetCourseStatus.FINISHED }
+            } else {
+                snapshot.todayCourses
+            }
+            val tomorrowList = snapshot.tomorrowCourses
+
+            // 左栏：今日
+            views.setTextViewText(R.id.tt_today_hd, "今日 · ${snapshot.shortDateLabel}")
+            views.setTextColor(R.id.tt_today_hd, palette.accentText)
+            setScaledTextSize(views, R.id.tt_today_hd, 10.5f, scale)
+            views.setTextViewText(R.id.tt_today_cnt, "${todayVisible.size}节")
+            views.setTextColor(R.id.tt_today_cnt, palette.secondaryText)
+            setScaledTextSize(views, R.id.tt_today_cnt, 9.5f, scale)
+            bindDualColumnRows(
+                views = views,
+                rows = TT_TODAY_ROWS,
+                items = todayVisible,
+                emptyViewId = R.id.tt_t_empty,
+                moreViewId = R.id.tt_t_more,
+                emptyText = if (snapshot.todayCourses.isNotEmpty()) "今日课已结束" else "今日无课",
+                defaultMetaColor = palette.accentText,
+                palette = palette,
+                style = style
+            )
+
+            // 右栏：明日
+            views.setTextViewText(R.id.tt_tom_hd, "明日 · ${snapshot.tomorrowDateLabel}")
+            views.setTextColor(R.id.tt_tom_hd, palette.countdownText)
+            setScaledTextSize(views, R.id.tt_tom_hd, 10.5f, scale)
+            views.setTextViewText(R.id.tt_tom_cnt, "${tomorrowList.size}节")
+            views.setTextColor(R.id.tt_tom_cnt, palette.secondaryText)
+            setScaledTextSize(views, R.id.tt_tom_cnt, 9.5f, scale)
+            bindDualColumnRows(
+                views = views,
+                rows = TT_TOMORROW_ROWS,
+                items = tomorrowList,
+                emptyViewId = R.id.tt_m_empty,
+                moreViewId = R.id.tt_m_more,
+                emptyText = "明日无课",
+                defaultMetaColor = palette.countdownText,
+                palette = palette,
+                style = style
+            )
+            return views
+        }
+
+        private fun bindDualColumnRows(
+            views: RemoteViews,
+            rows: List<VTodayRowIds>,
+            items: List<com.mju.campus.data.WidgetTodayItem>,
+            emptyViewId: Int,
+            moreViewId: Int,
+            emptyText: String,
+            defaultMetaColor: Int,
+            palette: ResolvedWidgetPalette,
+            style: WidgetStyleConfig
+        ) {
+            val scale = style.textScale
+            views.setTextColor(emptyViewId, palette.secondaryText)
+            setScaledTextSize(views, emptyViewId, 10.5f, scale)
+            views.setTextColor(moreViewId, palette.countdownText)
+            setScaledTextSize(views, moreViewId, 9f, scale)
+
+            if (items.isEmpty()) {
+                rows.forEach { views.setViewVisibility(it.root, View.GONE) }
+                views.setViewVisibility(moreViewId, View.GONE)
+                views.setViewVisibility(emptyViewId, View.VISIBLE)
+                views.setTextViewText(emptyViewId, emptyText)
+                return
+            }
+            views.setViewVisibility(emptyViewId, View.GONE)
+            rows.forEachIndexed { idx, row ->
+                val item = items.getOrNull(idx)
+                if (item == null) {
+                    views.setViewVisibility(row.root, View.GONE)
+                } else {
+                    views.setViewVisibility(row.root, View.VISIBLE)
+                    val isOngoing = item.status == WidgetCourseStatus.ONGOING
+                    val isFinished = item.status == WidgetCourseStatus.FINISHED
+                    applyItemRowStyle(views, row.root, isOngoing, palette, style)
+                    val prefix = if (isOngoing) "上课中 " else ""
+                    views.setTextViewText(row.meta, "$prefix${item.startTime} ${item.periodText}")
+                    views.setTextColor(
+                        row.meta,
+                        when {
+                            isOngoing -> palette.ongoingText
+                            isFinished -> palette.mutedText
+                            else -> defaultMetaColor
+                        }
+                    )
+                    setScaledTextSize(views, row.meta, 9f, scale)
+
+                    views.setTextViewText(row.name, item.courseName)
+                    views.setTextColor(row.name, if (isFinished) palette.mutedText else palette.primaryText)
+                    setScaledTextSize(views, row.name, 10.5f, scale)
+
+                    if (style.showLocation && item.location.isNotBlank()) {
+                        views.setViewVisibility(row.place, View.VISIBLE)
+                        views.setTextViewText(row.place, "@${item.location}")
+                        views.setTextColor(row.place, palette.secondaryText)
+                        setScaledTextSize(views, row.place, 8.5f, scale)
+                    } else {
+                        views.setViewVisibility(row.place, View.GONE)
+                    }
+                }
+            }
+            val extra = items.size - rows.size
+            if (extra > 0) {
+                views.setViewVisibility(moreViewId, View.VISIBLE)
+                views.setTextViewText(moreViewId, "+ 还有 $extra 节")
+            } else {
+                views.setViewVisibility(moreViewId, View.GONE)
+            }
+        }
+
+        /** 完整七天（周一 ~ 周日）周课表小组件渲染。 */
+        private fun buildWeek7ScheduleViews(
+            context: Context,
+            mgr: AppWidgetManager,
+            widgetId: Int,
+            snapshot: CampusWidgetSnapshot,
+            style: WidgetStyleConfig
+        ): RemoteViews {
+            val views = RemoteViews(context.packageName, R.layout.widget_week7_schedule)
+            val palette = applyGlassBackdrop(
+                context, mgr, widgetId, CampusWidgetKind.WEEK7_SCHEDULE, style, views, R.id.week7_bg_image
+            )
+            views.setOnClickPendingIntent(R.id.week7_root, launchIntent(context, openToday = false))
+            bindRefreshButton(context, views, R.id.week7_refresh, style, palette)
+
+            val scale = style.textScale
+            applyPillStyle(views, R.id.week7_title, palette, style)
+            setScaledTextSize(views, R.id.week7_title, 10f, scale)
+            views.setTextColor(R.id.week7_sub, palette.secondaryText)
+            setScaledTextSize(views, R.id.week7_sub, 10f, scale)
+            views.setTextColor(R.id.week7_empty, palette.secondaryText)
+            setScaledTextSize(views, R.id.week7_empty, 11f, scale)
+
+            val weekLabel = if (snapshot.currentWeek > 0) "第 ${snapshot.currentWeek} 周" else "七天课表"
+            views.setTextViewText(R.id.week7_title, weekLabel)
+            views.setTextViewText(
+                R.id.week7_sub,
+                if (snapshot.hasScheduleData) "周一至周日 · 共 ${snapshot.weekTotalCount} 门/节"
+                else "未同步课表"
+            )
+
+            if (!snapshot.hasScheduleData) {
+                views.setViewVisibility(R.id.week7_grid, View.GONE)
+                views.setViewVisibility(R.id.week7_empty, View.VISIBLE)
+                views.setTextViewText(R.id.week7_empty, "还没有课表数据，点此打开 Mju 同步")
+                return views
+            }
+
+            views.setViewVisibility(R.id.week7_grid, View.VISIBLE)
+            views.setViewVisibility(R.id.week7_empty, View.GONE)
+
+            val shortDays = listOf("一", "二", "三", "四", "五", "六", "日")
+            WEEK7_COLS.forEachIndexed { dIdx, colIds ->
+                val dayCol = snapshot.fullWeekColumns.getOrNull(dIdx)
+                if (dayCol == null) {
+                    views.setViewVisibility(colIds.col, View.GONE)
+                    return@forEachIndexed
+                }
+                views.setViewVisibility(colIds.col, View.VISIBLE)
+                views.setTextViewText(colIds.header, shortDays.getOrElse(dIdx) { dayCol.dayLabel })
+                views.setTextColor(
+                    colIds.header,
+                    if (dayCol.isToday) palette.accentText else palette.secondaryText
+                )
+                setScaledTextSize(views, colIds.header, 9.5f, scale)
+                applyTodayColStyle(views, colIds.col, dayCol.isToday, palette)
+
+                colIds.cards.forEachIndexed { cIdx, cardIds ->
+                    val item = dayCol.items.getOrNull(cIdx)
+                    if (item == null) {
+                        views.setViewVisibility(cardIds.card, View.GONE)
+                    } else {
+                        views.setViewVisibility(cardIds.card, View.VISIBLE)
+                        val bg = if (item.isConflict) R.drawable.widget_course_conflict
+                        else COURSE_BG_RES[item.colorIndex.coerceIn(0, COURSE_BG_RES.lastIndex)]
+                        views.setInt(cardIds.card, "setBackgroundResource", bg)
+                        views.setTextViewText(cardIds.period, item.periodText)
+                        views.setTextViewText(cardIds.name, item.courseName)
+                        setScaledTextSize(views, cardIds.period, 7.5f, scale)
+                        setScaledTextSize(views, cardIds.name, 8.5f, scale)
+                        if (style.showLocation && item.location.isNotBlank()) {
+                            views.setViewVisibility(cardIds.room, View.VISIBLE)
+                            views.setTextViewText(cardIds.room, "@${item.location}")
+                            setScaledTextSize(views, cardIds.room, 7f, scale)
+                        } else {
+                            views.setViewVisibility(cardIds.room, View.GONE)
+                        }
+                    }
+                }
+
+                val extra = dayCol.items.size - colIds.cards.size
+                if (extra > 0) {
+                    views.setViewVisibility(colIds.more, View.VISIBLE)
+                    views.setTextViewText(colIds.more, "+$extra")
+                    views.setTextColor(colIds.more, palette.secondaryText)
+                    setScaledTextSize(views, colIds.more, 8f, scale)
+                } else {
+                    views.setViewVisibility(colIds.more, View.GONE)
+                }
+            }
+            return views
+        }
+
         private fun pillText(info: NextClassInfo): String =
             if (info.ongoing) "正在上课" else info.dayLabel
 
@@ -1018,6 +1414,7 @@ object WidgetScheduler {
     private const val REQUEST_BOUNDARY = 7421
     const val ACTION_BOUNDARY = "com.mju.campus.widget.BOUNDARY"
     const val ACTION_MANUAL_REFRESH = "com.mju.campus.widget.MANUAL_REFRESH"
+    const val ACTION_WIDGET_PINNED = "com.mju.campus.widget.PINNED"
 
     fun scheduleNextBoundary(context: Context) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return

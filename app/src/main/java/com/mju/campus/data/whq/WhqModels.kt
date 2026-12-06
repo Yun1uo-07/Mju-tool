@@ -17,10 +17,10 @@ data class WhqRoom(
 }
 
 /**
- * 固定的电费房间与提醒设置。
+ * 固定的宿舍电费配置与低电量提醒设置。
  *
- * 只保存“一间宿舍”：用户明确说过需求是固定宿舍、每天查一次、低于阈值播报，
- * 不做多房间管理。Cookie 是密文（见 [com.mju.campus.data.SecurePrefsStore]）。
+ * `getelec` / `getelecday` 接口已实测免登录、免 Cookie、免微信 UA，
+ * 只需保存三级房间 ID 即可直接查询余额与近 30 天用量。
  */
 data class WhqConfig(
     val areaId: String = "",
@@ -33,17 +33,13 @@ data class WhqConfig(
     val dailyCheck: Boolean = false,
     val lastBalance: Double? = null,
     val lastCheck: Long = 0L,
-    val lastNotifiedAt: Long = 0L,
-    val cookieEnc: String = "",
-    /** 上次查询被判为「会话过期」；导入新 Cookie 时清零。 */
-    val sessionExpired: Boolean = false
+    val lastNotifiedAt: Long = 0L
 ) {
     val hasRoom: Boolean get() = roomId.isNotBlank()
     val roomLabel: String
         get() = if (hasRoom) "$buildingName $roomName" else "未设置宿舍"
     val roomPath: String
         get() = if (hasRoom) "$areaName/$buildingName/$roomName" else ""
-    val hasCookie: Boolean get() = cookieEnc.isNotBlank()
 }
 
 /** 一次余额读数。 */
@@ -66,6 +62,3 @@ sealed interface WhqQueryState {
     data class Success(val reading: WhqReading) : WhqQueryState
     data class Error(val message: String) : WhqQueryState
 }
-
-/** 会话失效（页面被 302 到微信 OAuth）时抛这个，界面好给明确提示。 */
-class WhqSessionExpiredException : Exception("微信会话已过期，请在微信重新打开电费页后更新 PHPSESSID")

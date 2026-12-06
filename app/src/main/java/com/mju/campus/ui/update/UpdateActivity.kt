@@ -1,16 +1,30 @@
 package com.mju.campus.ui.update
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.OpenInBrowser
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -28,17 +42,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mju.campus.BuildConfig
+import com.mju.campus.data.update.DownloadProgress
 import com.mju.campus.data.update.UpdateCheckResult
 import com.mju.campus.data.update.UpdateInfo
 import com.mju.campus.data.update.UpdateManager
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
+import com.mju.campus.ui.theme.GlassChip
+import com.mju.campus.ui.theme.GlassSectionLabel
 import com.mju.campus.ui.theme.LiquidBackground
 import com.mju.campus.ui.theme.LiquidColors
 import com.mju.campus.ui.theme.LiquidTopBar
 import com.mju.campus.ui.theme.MjuCampusTheme
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.io.File
+import java.util.Locale
 
 class UpdateActivity : ComponentActivity() {
 
@@ -56,89 +76,199 @@ class UpdateActivity : ComponentActivity() {
 }
 
 private sealed interface UpdateUiState {
-    data object Checking : UpdateUiState
+    data class Checking(val status: String = "正在连接镜像源检查更新…") : UpdateUiState
     data object UpToDate : UpdateUiState
     data class Available(val info: UpdateInfo) : UpdateUiState
-    data class Downloading(val percent: Int) : UpdateUiState
-    data object Installing : UpdateUiState
-    data class Error(val message: String) : UpdateUiState
+    data class Downloading(
+        val info: UpdateInfo,
+        val status: String,
+        val progress: DownloadProgress? = null
+    ) : UpdateUiState
+
+    data class Installing(val info: UpdateInfo, val file: File) : UpdateUiState
+    data class Error(val message: String, val info: UpdateInfo? = null) : UpdateUiState
 }
 
 @Composable
 private fun UpdateContent(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var state by remember { mutableStateOf<UpdateUiState>(UpdateUiState.Checking) }
+
+    var state by remember { mutableStateOf<UpdateUiState>(UpdateUiState.Checking()) }
+    /** null 表示自动按序优选所有镜像，非 null 表示优先从用户选定的镜像拉取。 */
+    var selectedMirrorId by remember { mutableStateOf<String?>(null) }
+    var activeJob by remember { mutableStateOf<Job?>(null) }
+
+    fun openInBrowser(url: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+            .onFailure { Toast.makeText(context, "未找到可用浏览器", Toast.LENGTH_SHORT).show() }
+    }
 
     fun check() {
-        scope.launch {
-            state = UpdateUiState.Checking
+        activeJob?.cancel()
+        activeJob = scope.launch {
+            state = UpdateUiState.Checking("正在通过可用镜像源检查最新版本…")
             state = try {
-                when (val result = UpdateManager.check()) {
+                val result = UpdateManager.check(
+                    preferredMirrorId = selectedMirrorId,
+                    onStatus = { statusText ->
+                        scope.launch {
+                            if (state is UpdateUiState.Checking) {
+                                state = UpdateUiState.Checking(statusText)
+                            }
+                        }
+                    }
+                )
+                when (result) {
                     is UpdateCheckResult.Available -> UpdateUiState.Available(result.info)
                     UpdateCheckResult.UpToDate -> UpdateUiState.UpToDate
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 UpdateUiState.Error(e.message ?: "检查更新失败")
             }
         }
     }
 
-    fun downloadAndInstall(info: UpdateInfo) {
-        scope.launch {
-            state = UpdateUiState.Downloading(0)
+    fun downloadAndInstall(info: UpdateInfo, mirrorOverrideId: String? = selectedMirrorId) {
+        activeJob?.cancel()
+        activeJob = scope.launch {
+            state = UpdateUiState.Downloading(
+                info = info,
+                status = "正在匹配最快镜像节点…"
+            )
             try {
-                val file = UpdateManager.download(context, info) { percent ->
-                    scope.launch { state = UpdateUiState.Downloading(percent) }
-                }
-                state = UpdateUiState.Installing
+                val file = UpdateManager.download(
+                    context = context,
+                    info = info,
+                    preferredMirrorId = mirrorOverrideId,
+                    autoFallback = true,
+                    onStatus = { statusText ->
+                        scope.launch {
+                            val cur = state as? UpdateUiState.Downloading ?: return@launch
+                            state = cur.copy(status = statusText)
+                        }
+                    },
+                    onProgress = { progress ->
+                        scope.launch {
+                            val cur = state as? UpdateUiState.Downloading ?: return@launch
+                            state = cur.copy(
+                                status = "正在从「${progress.mirrorName}」下载…",
+                                progress = progress
+                            )
+                        }
+                    }
+                )
+                state = UpdateUiState.Installing(info, file)
                 UpdateManager.install(context, file)
+            } catch (e: CancellationException) {
+                // 用户主动取消或切换镜像，不显示错误页
             } catch (e: Exception) {
-                state = UpdateUiState.Error(e.message ?: "下载或安装失败")
+                state = UpdateUiState.Error(e.message ?: "下载或安装失败", info = info)
             }
         }
     }
 
-    LaunchedEffect(Unit) { check() }
-
-    // 检查到新版本后自动开始下载；下载完成直接拉起系统安装器，用户只需确认安装。
-    LaunchedEffect(state) {
-        val available = state as? UpdateUiState.Available ?: return@LaunchedEffect
-        delay(700)
-        downloadAndInstall(available.info)
+    fun switchToNextMirror(info: UpdateInfo, currentMirrorId: String?) {
+        val mirrors = UpdateManager.MIRRORS
+        val curIdx = mirrors.indexOfFirst { it.id == (currentMirrorId ?: selectedMirrorId) }
+        val next = mirrors[(curIdx + 1) % mirrors.size]
+        selectedMirrorId = next.id
+        Toast.makeText(context, "已切换至「${next.name}」", Toast.LENGTH_SHORT).show()
+        downloadAndInstall(info, mirrorOverrideId = next.id)
     }
+
+    LaunchedEffect(Unit) { check() }
 
     Column(Modifier.fillMaxSize()) {
         LiquidTopBar(
             title = "检查更新",
-            subtitle = "当前版本 v${BuildConfig.VERSION_NAME}",
-            onBack = onBack
+            subtitle = "当前版本 v${BuildConfig.VERSION_NAME} · 支持多镜像加速",
+            onBack = {
+                activeJob?.cancel()
+                onBack()
+            }
         )
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // ---------------- 1. 多镜像源选择器 ----------------
+            GlassCard(contentPadding = PaddingValues(16.dp)) {
+                GlassSectionLabel("下载镜像源（超时自动切下一个节点）")
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    GlassChip(
+                        label = "自动优选",
+                        selected = selectedMirrorId == null,
+                        accent = LiquidColors.Blue,
+                        onClick = { selectedMirrorId = null }
+                    )
+                    UpdateManager.MIRRORS.forEach { mirror ->
+                        GlassChip(
+                            label = mirror.name,
+                            selected = selectedMirrorId == mirror.id,
+                            accent = if (mirror.id == "direct") LiquidColors.Indigo else LiquidColors.Teal,
+                            onClick = { selectedMirrorId = mirror.id }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                val chosenDesc = selectedMirrorId?.let { id ->
+                    UpdateManager.MIRRORS.firstOrNull { it.id == id }
+                        ?.let { "当前优先使用：${it.name}（${it.subtitle}），不可用时仍会自动回退其他节点。" }
+                } ?: "当前模式：自动按序尝试 6 个国内/香港加速镜像与 GitHub 官方直连。"
+                Text(
+                    chosenDesc,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // ---------------- 2. 检查与下载主卡片 ----------------
             GlassCard(contentPadding = PaddingValues(20.dp)) {
                 when (val current = state) {
-                    UpdateUiState.Checking -> RowCenter {
+                    is UpdateUiState.Checking -> RowCenter {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(26.dp),
+                            strokeWidth = 2.6.dp,
                             color = LiquidColors.Blue
                         )
-                        Text("正在检查最新版本…", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            current.status,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            "如某节点连接缓慢会自动切换，无需手动等待超时",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
 
-                    UpdateUiState.UpToDate -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    UpdateUiState.UpToDate -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("已是最新版本", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
                             "当前 v${BuildConfig.VERSION_NAME}，暂时没有新的 Release。",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        GlassButton(text = "重新检查", onClick = { check() }, modifier = Modifier.fillMaxWidth())
+                        GlassButton(
+                            text = "重新检查",
+                            icon = Icons.Outlined.Refresh,
+                            onClick = { check() },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
 
                     is UpdateUiState.Available -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -147,8 +277,14 @@ private fun UpdateContent(onBack: () -> Unit) {
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
+                        val checkedMirrorName = current.info.checkedMirrorId?.let { id ->
+                            UpdateManager.MIRRORS.firstOrNull { it.id == id }?.name
+                        }
                         Text(
-                            "当前 v${BuildConfig.VERSION_NAME} · 安装包 ${current.info.assetName}",
+                            buildString {
+                                append("当前 v${BuildConfig.VERSION_NAME} · ${current.info.assetName}")
+                                if (checkedMirrorName != null) append("\n已通过「$checkedMirrorName」获取版本信息")
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -160,48 +296,156 @@ private fun UpdateContent(onBack: () -> Unit) {
                             )
                         }
                         GlassButton(
-                            text = "下载并安装",
+                            text = "立即下载并安装",
+                            icon = Icons.Outlined.CloudDownload,
                             onClick = { downloadAndInstall(current.info) },
                             primary = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        GlassButton(
+                            text = "用浏览器下载（当前所选镜像）",
+                            icon = Icons.Outlined.OpenInBrowser,
+                            onClick = {
+                                val mirror = UpdateManager.orderedMirrors(
+                                    preferredMirrorId = selectedMirrorId,
+                                    checkedMirrorId = current.info.checkedMirrorId
+                                ).first()
+                                openInBrowser(mirror.wrap(current.info.downloadUrl))
+                            },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
 
                     is UpdateUiState.Downloading -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val prog = current.progress
+                        val percentLabel = if (prog != null && prog.percent >= 0) "${prog.percent}%" else "下载中…"
                         Text(
-                            "正在下载新版本… ${current.percent}%",
+                            "正在下载 v${current.info.versionName} · $percentLabel",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
-                        LinearProgressIndicator(
-                            progress = { current.percent / 100f },
-                            modifier = Modifier.fillMaxWidth()
-                        )
                         Text(
-                            "下载完成后会打开系统安装器；请在系统提示中允许安装。",
+                            current.status,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = LiquidColors.Blue,
+                            fontWeight = FontWeight.Medium
                         )
+                        if (prog != null && prog.percent >= 0) {
+                            LinearProgressIndicator(
+                                progress = { prog.percent / 100f },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                        if (prog != null) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    if (prog.totalBytes > 0) {
+                                        "${formatBytes(prog.downloadedBytes)} / ${formatBytes(prog.totalBytes)}"
+                                    } else {
+                                        "已下载 ${formatBytes(prog.downloadedBytes)}"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    if (prog.speedBytesPerSec > 0) "${formatBytes(prog.speedBytesPerSec)}/s" else "",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            GlassButton(
+                                text = "换下一个镜像",
+                                icon = Icons.Outlined.SwapHoriz,
+                                onClick = { switchToNextMirror(current.info, prog?.mirrorId) },
+                                modifier = Modifier.weight(1.2f)
+                            )
+                            GlassButton(
+                                text = "取消",
+                                onClick = {
+                                    activeJob?.cancel()
+                                    state = UpdateUiState.Available(current.info)
+                                },
+                                modifier = Modifier.weight(0.8f)
+                            )
+                        }
                     }
 
-                    UpdateUiState.Installing -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("安装器已打开", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    is UpdateUiState.Installing -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("安装包已就绪", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
-                            "请在系统安装页面确认安装。安装完成后，旧安装包会在下次启动 App 时自动清理。",
+                            "已拉起系统安装器。请在系统提示中允许并确认安装；旧安装包会在下次启动 App 时自动清理。",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        GlassButton(
+                            text = "重新打开安装器",
+                            onClick = { UpdateManager.install(context, current.file) },
+                            primary = true,
+                            modifier = Modifier.fillMaxWidth()
                         )
                         GlassButton(text = "完成", onClick = onBack, modifier = Modifier.fillMaxWidth())
                     }
 
                     is UpdateUiState.Error -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("检查更新失败", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (current.info != null) "下载失败" else "检查更新失败",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
                         Text(
                             current.message,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
-                        GlassButton(text = "重试", onClick = { check() }, modifier = Modifier.fillMaxWidth())
+                        if (current.info != null) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                GlassButton(
+                                    text = "换镜像重试下载",
+                                    icon = Icons.Outlined.SwapHoriz,
+                                    onClick = { switchToNextMirror(current.info, selectedMirrorId) },
+                                    primary = true,
+                                    modifier = Modifier.weight(1.2f)
+                                )
+                                GlassButton(
+                                    text = "重新检查",
+                                    onClick = { check() },
+                                    modifier = Modifier.weight(0.8f)
+                                )
+                            }
+                        } else {
+                            GlassButton(
+                                text = "重新检查",
+                                icon = Icons.Outlined.Refresh,
+                                onClick = { check() },
+                                primary = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        GlassButton(
+                            text = "用浏览器打开 Release 页",
+                            icon = Icons.Outlined.OpenInBrowser,
+                            onClick = {
+                                val target = current.info?.let { info ->
+                                    UpdateManager.orderedMirrors(selectedMirrorId, info.checkedMirrorId)
+                                        .first().wrap(info.downloadUrl)
+                                } ?: UpdateManager.RELEASES_PAGE_URL
+                                openInBrowser(target)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }
@@ -216,4 +460,12 @@ private fun RowCenter(content: @Composable () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) { content() }
+}
+
+private fun formatBytes(bytes: Long): String {
+    if (bytes < 1024L) return "$bytes B"
+    val kb = bytes / 1024.0
+    if (kb < 1024.0) return String.format(Locale.US, "%.0f KB", kb)
+    val mb = kb / 1024.0
+    return String.format(Locale.US, "%.2f MB", mb)
 }

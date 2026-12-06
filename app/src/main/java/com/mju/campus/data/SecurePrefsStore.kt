@@ -37,9 +37,8 @@ class SecurePrefsStore private constructor(private val context: Context) {
         val JW_PWD = stringPreferencesKey("jw_pwd_enc")
         val JW_COOKIE = stringPreferencesKey("jw_cookie_enc")
         val CX_COOKIE = stringPreferencesKey("cx_cookie_enc")
-
-        /** 微后勤电费会话（PHPSESSID + 4581___multiid） */
-        val WHQ_COOKIE = stringPreferencesKey("whq_cookie_enc")
+        val XY_TOKEN = stringPreferencesKey("xy_token_enc")
+        val QZXY_SESSION = stringPreferencesKey("qzxy_session_enc")
     }
 
     /** 读失败（文件损坏/权限）时给空值，不抛异常打断整个 App */
@@ -49,7 +48,8 @@ class SecurePrefsStore private constructor(private val context: Context) {
     val jwPasswordEnc: Flow<String> = prefs.map { it[Keys.JW_PWD] ?: "" }
     val jwCookieEnc: Flow<String> = prefs.map { it[Keys.JW_COOKIE] ?: "" }
     val cxCookieEnc: Flow<String> = prefs.map { it[Keys.CX_COOKIE] ?: "" }
-    val whqCookieEnc: Flow<String> = prefs.map { it[Keys.WHQ_COOKIE] ?: "" }
+    val xyTokenEnc: Flow<String> = prefs.map { it[Keys.XY_TOKEN] ?: "" }
+    val qzxySessionEnc: Flow<String> = prefs.map { it[Keys.QZXY_SESSION] ?: "" }
 
     suspend fun saveJwPassword(enc: String) {
         context.secureStore.edit { it[Keys.JW_PWD] = enc }
@@ -63,8 +63,12 @@ class SecurePrefsStore private constructor(private val context: Context) {
         context.secureStore.edit { it[Keys.CX_COOKIE] = enc }
     }
 
-    suspend fun saveWhqCookie(enc: String) {
-        context.secureStore.edit { it[Keys.WHQ_COOKIE] = enc }
+    suspend fun saveXyToken(enc: String) {
+        context.secureStore.edit { it[Keys.XY_TOKEN] = enc }
+    }
+
+    suspend fun saveQzxySession(enc: String) {
+        context.secureStore.edit { it[Keys.QZXY_SESSION] = enc }
     }
 
     suspend fun clearAll() {

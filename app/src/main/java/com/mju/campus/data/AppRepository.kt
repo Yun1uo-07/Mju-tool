@@ -11,6 +11,13 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.mju.campus.data.local.CachedSchedule
 import com.mju.campus.data.local.ScheduleCache
+import com.mju.campus.data.water.WaterConfig
+import com.mju.campus.data.water.WaterUser
+import com.mju.campus.data.washer.WasherBalance
+import com.mju.campus.data.shower.ShowerConfig
+import com.mju.campus.data.washer.WasherConfig
+import com.mju.campus.data.washer.WasherDevice
+import com.mju.campus.data.washer.WasherLoginResult
 import com.mju.campus.data.whq.WhqConfig
 import com.mju.campus.data.whq.WhqRoom
 import kotlinx.coroutines.flow.Flow
@@ -93,7 +100,33 @@ class AppRepository private constructor(private val context: Context) {
         val WHQ_LAST_BALANCE = stringPreferencesKey("whq_last_balance")
         val WHQ_LAST_CHECK = longPreferencesKey("whq_last_check")
         val WHQ_LAST_NOTIFIED = longPreferencesKey("whq_last_notified")
-        val WHQ_SESSION_EXPIRED = booleanPreferencesKey("whq_session_expired")
+
+        // 亚都直饮水个人账号绑定
+        val WATER_USER_ID = intPreferencesKey("water_user_id")
+        val WATER_UID = intPreferencesKey("water_uid")
+        val WATER_NAME = stringPreferencesKey("water_name")
+        val WATER_MOBILE = stringPreferencesKey("water_mobile")
+        val WATER_SCHOOL = stringPreferencesKey("water_school")
+        val WATER_LAST_BALANCE = stringPreferencesKey("water_last_balance")
+        val WATER_LAST_CHECK = longPreferencesKey("water_last_check")
+        /** 绑定账号以纯直饮水用户 ID 方式保存（无独立水卡档案）时为 true。 */
+        val WATER_MEMBERS_ONLY = booleanPreferencesKey("water_members_only")
+
+        // 小依宿舍洗衣机（登录 Token 密文存在 SecurePrefsStore，不入云备份）
+        val XY_PHONE = stringPreferencesKey("xy_phone")
+        val XY_NICKNAME = stringPreferencesKey("xy_nickname")
+        val XY_DEVICE_NAME = stringPreferencesKey("xy_device_name")
+        val XY_AREA_CODE = stringPreferencesKey("xy_area_code")
+        val XY_AREA_NAME = stringPreferencesKey("xy_area_name")
+        val XY_LAST_STATUS = intPreferencesKey("xy_last_status")
+        val XY_LAST_LEFT_MIN = intPreferencesKey("xy_last_left_min")
+        val XY_LAST_REMAIN_DAYS = intPreferencesKey("xy_last_remain_days")
+        val XY_LAST_REMAIN_MONEY = stringPreferencesKey("xy_last_remain_money")
+        val XY_LAST_CHECK = longPreferencesKey("xy_last_check")
+        val XY_THREE = intPreferencesKey("xy_three")
+
+        // 趣智校园宿舍洗浴（登录会话密文存在 SecurePrefsStore，不入云备份）
+        val SHOWER_CONFIG_JSON = stringPreferencesKey("shower_config_json")
 
         /** 旧版本把凭据存在主 DataStore 里，迁移时要用这几个 key */
         val LEGACY_JW_PWD = stringPreferencesKey("jw_pwd_enc")
@@ -181,11 +214,8 @@ class AppRepository private constructor(private val context: Context) {
         decodeWidgetStyleStore(p)
     }
 
-    /** 微后勤固定宿舍电费配置。Cookie 在独立的 secure store 里。 */
-    val whqConfig: Flow<WhqConfig> = combine(
-        context.dataStore.data,
-        secure.whqCookieEnc
-    ) { p, cookieEnc ->
+    /** 微后勤固定宿舍电费配置（查询免登录免 Cookie，只需保存三级房间 ID 与提醒阈值）。 */
+    val whqConfig: Flow<WhqConfig> = context.dataStore.data.map { p ->
         WhqConfig(
             areaId = p[Keys.WHQ_AREA_ID] ?: "",
             areaName = p[Keys.WHQ_AREA_NAME] ?: "",
@@ -197,14 +227,56 @@ class AppRepository private constructor(private val context: Context) {
             dailyCheck = p[Keys.WHQ_DAILY_CHECK] ?: false,
             lastBalance = p[Keys.WHQ_LAST_BALANCE]?.toDoubleOrNull(),
             lastCheck = p[Keys.WHQ_LAST_CHECK] ?: 0L,
-            lastNotifiedAt = p[Keys.WHQ_LAST_NOTIFIED] ?: 0L,
-            cookieEnc = cookieEnc,
-            sessionExpired = p[Keys.WHQ_SESSION_EXPIRED] ?: false
+            lastNotifiedAt = p[Keys.WHQ_LAST_NOTIFIED] ?: 0L
+        )
+    }
+
+    /** 亚都直饮水绑定账号与最近缓存余额。 */
+    val waterConfig: Flow<WaterConfig> = context.dataStore.data.map { p ->
+        WaterConfig(
+            userId = p[Keys.WATER_USER_ID] ?: 0,
+            uid = p[Keys.WATER_UID] ?: 0,
+            name = p[Keys.WATER_NAME] ?: "",
+            mobile = p[Keys.WATER_MOBILE] ?: "",
+            school = p[Keys.WATER_SCHOOL] ?: "",
+            lastBalance = p[Keys.WATER_LAST_BALANCE]?.toDoubleOrNull(),
+            lastCheck = p[Keys.WATER_LAST_CHECK] ?: 0L,
+            membersOnly = p[Keys.WATER_MEMBERS_ONLY] ?: false
         )
     }
 
     /** 学习通会话 Cookie（加密），用于打开通知详情页时保持登录态。 */
     val cxCookie: Flow<String> = secure.cxCookieEnc
+
+    /** 小依洗衣机绑定配置与最近缓存状态。 */
+    val washerConfig: Flow<WasherConfig> = context.dataStore.data.map { p ->
+        WasherConfig(
+            phone = p[Keys.XY_PHONE] ?: "",
+            nickname = p[Keys.XY_NICKNAME] ?: "",
+            deviceName = p[Keys.XY_DEVICE_NAME] ?: "",
+            areaCode = p[Keys.XY_AREA_CODE] ?: "",
+            areaName = p[Keys.XY_AREA_NAME] ?: "",
+            lastStatusCode = p[Keys.XY_LAST_STATUS] ?: -1,
+            lastLeftMinutes = p[Keys.XY_LAST_LEFT_MIN] ?: 0,
+            lastRemainDays = p[Keys.XY_LAST_REMAIN_DAYS] ?: 0,
+            lastRemainMoney = p[Keys.XY_LAST_REMAIN_MONEY]?.toDoubleOrNull() ?: 0.0,
+            lastCheck = p[Keys.XY_LAST_CHECK] ?: 0L,
+            three = p[Keys.XY_THREE] ?: 0
+        )
+    }
+
+    /** 小依登录会话 Token（Keystore 加密存储在独立的 mju_secure）。 */
+    val washerTokenEnc: Flow<String> = secure.xyTokenEnc
+
+    /** 趣智校园洗浴配置与非敏感快照（常用设备、活跃订单、最近余额等）。 */
+    val showerConfig: Flow<ShowerConfig> = context.dataStore.data.map { p ->
+        p[Keys.SHOWER_CONFIG_JSON]?.let {
+            runCatching { json.decodeFromString<ShowerConfig>(it) }.getOrNull()
+        } ?: ShowerConfig()
+    }
+
+    /** 趣智校园登录会话密文（Keystore 加密存储在独立的 mju_secure）。 */
+    val qzxySessionEnc: Flow<String> = secure.qzxySessionEnc
 
     /** 学习通签到任务列表。 */
     val signTasks: Flow<List<SignTask>> = context.dataStore.data.map { p ->
@@ -682,17 +754,6 @@ class AppRepository private constructor(private val context: Context) {
         }
     }
 
-    suspend fun saveWhqCookie(cookieEnc: String) {
-        secure.saveWhqCookie(cookieEnc)
-        // 换了会话就清掉过期标记，界面立即回到可查询状态
-        context.dataStore.edit { p -> p[Keys.WHQ_SESSION_EXPIRED] = false }
-    }
-
-    /** 记录「这次查询被判为会话过期」，让界面能一直提示到重新导入为止。 */
-    suspend fun markWhqSessionExpired(expired: Boolean) {
-        context.dataStore.edit { p -> p[Keys.WHQ_SESSION_EXPIRED] = expired }
-    }
-
     suspend fun saveWhqReading(balance: Double, checkedAt: Long, notifiedAt: Long? = null) {
         context.dataStore.edit { p ->
             p[Keys.WHQ_LAST_BALANCE] = balance.toString()
@@ -701,8 +762,85 @@ class AppRepository private constructor(private val context: Context) {
         }
     }
 
-    suspend fun clearWhqCookie() {
-        secure.saveWhqCookie("")
+    suspend fun saveBoundWaterAccount(user: WaterUser, checkedAt: Long = System.currentTimeMillis()) {
+        context.dataStore.edit { p ->
+            p[Keys.WATER_USER_ID] = user.id
+            // 流水按直饮水用户 ID 查询；无水卡档案时 uid 即为 id
+            p[Keys.WATER_UID] = user.lookupUid
+            p[Keys.WATER_NAME] = user.name.orEmpty()
+            p[Keys.WATER_MOBILE] = user.mobile.orEmpty()
+            p[Keys.WATER_SCHOOL] = user.school.orEmpty()
+            user.balance?.let { p[Keys.WATER_LAST_BALANCE] = it.toString() }
+            p[Keys.WATER_LAST_CHECK] = checkedAt
+            p[Keys.WATER_MEMBERS_ONLY] = user.source == com.mju.campus.data.water.WaterSource.MEMBERS
+        }
+    }
+
+    suspend fun clearBoundWaterAccount() {
+        context.dataStore.edit { p ->
+            p.remove(Keys.WATER_USER_ID)
+            p.remove(Keys.WATER_UID)
+            p.remove(Keys.WATER_NAME)
+            p.remove(Keys.WATER_MOBILE)
+            p.remove(Keys.WATER_SCHOOL)
+            p.remove(Keys.WATER_LAST_BALANCE)
+            p.remove(Keys.WATER_LAST_CHECK)
+            p.remove(Keys.WATER_MEMBERS_ONLY)
+        }
+    }
+
+    suspend fun saveWasherSession(result: WasherLoginResult) {
+        val enc = runCatching { SecureStore.encrypt(result.token) }.getOrDefault("")
+        secure.saveXyToken(enc)
+        context.dataStore.edit { p ->
+            p[Keys.XY_PHONE] = result.phone
+            if (result.nickname.isNotBlank()) p[Keys.XY_NICKNAME] = result.nickname
+            if (result.areaCode.isNotBlank()) p[Keys.XY_AREA_CODE] = result.areaCode
+            if (result.areaName.isNotBlank()) p[Keys.XY_AREA_NAME] = result.areaName
+        }
+    }
+
+    suspend fun updateWasherSnapshot(
+        device: WasherDevice?,
+        balance: WasherBalance?,
+        checkedAt: Long = System.currentTimeMillis()
+    ) {
+        context.dataStore.edit { p ->
+            if (device != null) {
+                if (device.name.isNotBlank()) p[Keys.XY_DEVICE_NAME] = device.name
+                if (device.areaCode.isNotBlank()) p[Keys.XY_AREA_CODE] = device.areaCode
+                if (device.areaName.isNotBlank()) p[Keys.XY_AREA_NAME] = device.areaName
+                p[Keys.XY_LAST_STATUS] = device.statusCode
+                p[Keys.XY_LAST_LEFT_MIN] = device.leftMinutes
+                p[Keys.XY_LAST_REMAIN_DAYS] = device.remainDays
+                p[Keys.XY_THREE] = device.three
+            }
+            if (balance != null) {
+                if (balance.nickname.isNotBlank()) p[Keys.XY_NICKNAME] = balance.nickname
+                if (balance.areaCode.isNotBlank()) p[Keys.XY_AREA_CODE] = balance.areaCode
+                if (balance.areaName.isNotBlank()) p[Keys.XY_AREA_NAME] = balance.areaName
+                p[Keys.XY_LAST_REMAIN_MONEY] = balance.remainMoney.toString()
+                if (balance.deviceRemainDays > 0) p[Keys.XY_LAST_REMAIN_DAYS] = balance.deviceRemainDays
+            }
+            p[Keys.XY_LAST_CHECK] = checkedAt
+        }
+    }
+
+    suspend fun clearWasherSession() {
+        secure.saveXyToken("")
+        context.dataStore.edit { p ->
+            p.remove(Keys.XY_PHONE)
+            p.remove(Keys.XY_NICKNAME)
+            p.remove(Keys.XY_DEVICE_NAME)
+            p.remove(Keys.XY_AREA_CODE)
+            p.remove(Keys.XY_AREA_NAME)
+            p.remove(Keys.XY_LAST_STATUS)
+            p.remove(Keys.XY_LAST_LEFT_MIN)
+            p.remove(Keys.XY_LAST_REMAIN_DAYS)
+            p.remove(Keys.XY_LAST_REMAIN_MONEY)
+            p.remove(Keys.XY_LAST_CHECK)
+            p.remove(Keys.XY_THREE)
+        }
     }
 
     suspend fun replaceSignTasks(list: List<SignTask>) {
@@ -982,6 +1120,25 @@ class AppRepository private constructor(private val context: Context) {
         p[Keys.CX_NOTICES]?.let {
             runCatching { json.decodeFromString<List<ChaoxingNotice>>(it) }.getOrDefault(emptyList())
         } ?: emptyList()
+
+    suspend fun saveQzxySessionEnc(enc: String) {
+        secure.saveQzxySession(enc)
+    }
+
+    suspend fun updateShowerConfig(transform: (ShowerConfig) -> ShowerConfig) {
+        context.dataStore.edit { p ->
+            val current = p[Keys.SHOWER_CONFIG_JSON]?.let {
+                runCatching { json.decodeFromString<ShowerConfig>(it) }.getOrNull()
+            } ?: ShowerConfig()
+            val updated = transform(current)
+            p[Keys.SHOWER_CONFIG_JSON] = json.encodeToString(updated)
+        }
+    }
+
+    suspend fun clearShowerLocalData() {
+        secure.saveQzxySession("")
+        context.dataStore.edit { p -> p.remove(Keys.SHOWER_CONFIG_JSON) }
+    }
 
     companion object {
         @Volatile

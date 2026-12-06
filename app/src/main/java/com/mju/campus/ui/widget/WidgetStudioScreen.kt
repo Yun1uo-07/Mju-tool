@@ -1,6 +1,9 @@
 package com.mju.campus.ui.widget
 
+import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,7 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AddToHomeScreen
+import androidx.compose.material.icons.automirrored.outlined.AddToHomeScreen
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Image
@@ -86,6 +89,7 @@ import com.mju.campus.ui.theme.LiquidColors
 import com.mju.campus.ui.theme.LiquidTopBar
 import com.mju.campus.widget.CampusWidgetKind
 import com.mju.campus.widget.NextClassWidget
+import com.mju.campus.widget.PinWidgetStatus
 import com.mju.campus.widget.PlacedWidgetInfo
 import com.mju.campus.widget.WidgetGlassRenderer
 import com.mju.campus.widget.WidgetPhotoManager
@@ -116,11 +120,16 @@ fun WidgetStudioScreen(
     var placedWidgets by remember { mutableStateOf(NextClassWidget.getPlacedWidgets(context)) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    // 每次回到前台刷新已放置组件列表（用户可能刚固定了新组件）
+    // 每次回到前台刷新已放置组件列表（用户可能刚固定了新组件），并补刷一次确保新组件按真实尺寸渲染
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                placedWidgets = NextClassWidget.getPlacedWidgets(context)
+                val latest = NextClassWidget.getPlacedWidgets(context)
+                val changed = latest.size != placedWidgets.size
+                placedWidgets = latest
+                if (changed && latest.isNotEmpty()) {
+                    NextClassWidget.refreshAsync(context)
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -137,6 +146,8 @@ fun WidgetStudioScreen(
     }
 
     var previewKind by remember { mutableStateOf(CampusWidgetKind.NEXT_CLASS) }
+    var pinGuideKind by remember { mutableStateOf<CampusWidgetKind?>(null) }
+    var pinGuideReason by remember { mutableStateOf("") }
     LaunchedEffect(selectedPlaced) {
         if (selectedPlaced != null) previewKind = selectedPlaced.kind
     }
@@ -165,10 +176,27 @@ fun WidgetStudioScreen(
         selectedWidgetId = selectedWidgetId,
         onSelectWidgetTarget = { selectedWidgetId = it },
         onPinWidget = { kind ->
-            val ok = NextClassWidget.requestPin(context, kind)
-            val msg = if (ok) "已向桌面发起添加「${kind.displayName}」"
-            else "当前桌面不支持应用内一键添加，请在桌面长按空白处添加"
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            when (NextClassWidget.requestPin(context, kind)) {
+                PinWidgetStatus.REQUESTED -> {
+                    Toast.makeText(
+                        context,
+                        "已向桌面发起添加「${kind.displayName}」；若未弹出确认框请点右侧「添加指引」",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                PinWidgetStatus.UNSUPPORTED -> {
+                    pinGuideReason = "当前手机桌面不支持应用内一键固定小组件，请按下方步骤手动添加："
+                    pinGuideKind = kind
+                }
+                PinWidgetStatus.FAILED -> {
+                    pinGuideReason = "系统桌面拦截了添加请求（常见于小米 / OPPO / vivo / 华为未开启「桌面快捷方式」权限）："
+                    pinGuideKind = kind
+                }
+            }
+        },
+        onOpenPinGuide = { kind ->
+            pinGuideReason = "小米 / OPPO / vivo / 华为等系统常默认拦截应用内添加小组件，可按以下两种方式解决："
+            pinGuideKind = kind
         },
         onBack = onBack,
         onSavePrimary = { draft ->
@@ -196,6 +224,53 @@ fun WidgetStudioScreen(
             }
         }
     )
+
+    pinGuideKind?.let { kind ->
+        AlertDialog(
+            onDismissRequest = { pinGuideKind = null },
+            title = { Text("如何添加「${kind.displayName}」") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        pinGuideReason,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "方法一（推荐·最稳定）：\n1. 点击下方「回到桌面」\n2. 在桌面空白处双指捏合或长按 → 点「添加小组件 / 卡片」\n3. 搜索「Mju」，选择「${kind.displayName} (${kind.sizeLabel})」拖到桌面即可。",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "方法二（启用一键添加）：\n点击「去开启权限」→ 权限管理 → 允许「桌面快捷方式 / 创建桌面组件」，回来再点一键添加。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pinGuideKind = null
+                    val home = Intent(Intent.ACTION_MAIN)
+                        .addCategory(Intent.CATEGORY_HOME)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(home) }
+                }) { Text("回到桌面") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        pinGuideKind = null
+                        val settingsIntent = Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:${context.packageName}")
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        runCatching { context.startActivity(settingsIntent) }
+                    }) { Text("去开启权限") }
+                    TextButton(onClick = { pinGuideKind = null }) { Text("知道了") }
+                }
+            }
+        )
+    }
 }
 
 /**
@@ -219,6 +294,7 @@ fun WidgetStudioEditor(
     selectedWidgetId: Int? = null,
     onSelectWidgetTarget: ((Int?) -> Unit)? = null,
     onPinWidget: ((CampusWidgetKind) -> Unit)? = null,
+    onOpenPinGuide: ((CampusWidgetKind) -> Unit)? = null,
     onBack: () -> Unit,
     onSavePrimary: (WidgetStyleConfig) -> Unit,
     onSecondaryAction: (WidgetStyleConfig) -> Unit
@@ -278,19 +354,7 @@ fun WidgetStudioEditor(
         LiquidTopBar(
             title = title,
             subtitle = subtitle,
-            onBack = onBack,
-            trailing = if (onPinWidget != null) {
-                {
-                    GlassChip(
-                        label = "添加到桌面",
-                        selected = true,
-                        onClick = { onPinWidget(previewKind) },
-                        accent = LiquidColors.Blue
-                    )
-                }
-            } else {
-                null
-            }
+            onBack = onBack
         )
 
         // ==================== 顶部固定实时预览舞台 ====================
@@ -332,17 +396,40 @@ fun WidgetStudioEditor(
                         placedWidgets.forEach { item ->
                             val customTag = if (styleStore.hasOverride(item.appWidgetId)) " · 独立" else ""
                             GlassChip(
-                                label = "${item.kind.displayName}(${item.kind.sizeLabel})$customTag",
+                                label = "${item.kind.displayName}$customTag",
                                 selected = selectedWidgetId == item.appWidgetId,
                                 accent = LiquidColors.Purple,
                                 onClick = { onSelectWidgetTarget(item.appWidgetId) }
                             )
                         }
                     }
+                    if (onPinWidget != null) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            GlassButton(
+                                text = "添加到桌面",
+                                icon = Icons.AutoMirrored.Outlined.AddToHomeScreen,
+                                primary = placedWidgets.isEmpty(),
+                                onClick = { onPinWidget(previewKind) },
+                                modifier = Modifier.weight(1.15f)
+                            )
+                            if (onOpenPinGuide != null) {
+                                GlassButton(
+                                    text = "添加指引",
+                                    onClick = { onOpenPinGuide(previewKind) },
+                                    modifier = Modifier.weight(0.85f)
+                                )
+                            }
+                        }
+                    }
                     if (placedWidgets.isEmpty()) {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "暂未检测到桌面小组件：先调好心仪样式，点右上角「添加到桌面」即可立刻生效。",
+                            "支持 7 款小组件（含今明课表与七天周课表）；国产桌面若拦截应用内添加，可点「添加指引」看步骤。",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -806,12 +893,20 @@ private fun LivePreviewStage(
 
             // 居中真实比例小组件预览
             val ratio = (kind.defaultWidthDp.toFloat() / kind.defaultHeightDp.toFloat())
-                .coerceIn(0.62f, 2.25f)
+                .coerceIn(0.62f, 2.75f)
+            val previewHeight = when (kind) {
+                CampusWidgetKind.NEXT_CLASS -> 94.dp
+                CampusWidgetKind.WEEK_SCHEDULE,
+                CampusWidgetKind.WEEK7_SCHEDULE,
+                CampusWidgetKind.TODAY_VERTICAL,
+                CampusWidgetKind.TODAY_TOMORROW -> 142.dp
+                else -> 124.dp
+            }
             Box(
                 Modifier
                     .align(Alignment.Center)
                     .padding(top = 18.dp, bottom = 10.dp, start = 16.dp, end = 16.dp)
-                    .height(if (kind == CampusWidgetKind.WEEK_SCHEDULE || kind == CampusWidgetKind.TODAY_VERTICAL) 142.dp else 124.dp)
+                    .height(previewHeight)
                     .aspectRatio(ratio)
             ) {
                 if (backdrop != null) {
@@ -869,7 +964,11 @@ private fun WidgetPreviewOverlayContent(
             Column(
                 Modifier
                     .fillMaxSize()
-                    .padding(horizontal = if (compact) 10.dp else 13.dp, vertical = 10.dp)
+                    .padding(
+                        horizontal = if (compact) 10.dp else 13.dp,
+                        vertical = if (compact) 10.dp else 8.dp
+                    ),
+                verticalArrangement = if (compact) Arrangement.Top else Arrangement.Center
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -881,7 +980,7 @@ private fun WidgetPreviewOverlayContent(
                         Text(
                             "今天",
                             color = accent,
-                            fontSize = ((if (compact) 9.5f else 10.5f) * scale).sp,
+                            fontSize = ((if (compact) 9.5f else 10f) * scale).sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
                         )
@@ -890,7 +989,7 @@ private fun WidgetPreviewOverlayContent(
                     Text(
                         if (compact) "24分" else "距上课 24:10",
                         color = countdown,
-                        fontSize = ((if (compact) 9.5f else 10.5f) * scale).sp,
+                        fontSize = ((if (compact) 9.5f else 10f) * scale).sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
@@ -904,33 +1003,60 @@ private fun WidgetPreviewOverlayContent(
                         )
                     }
                 }
-                Spacer(Modifier.height(7.dp))
+                Spacer(Modifier.height(if (compact) 7.dp else 4.dp))
                 Text(
                     "数据结构与算法",
                     color = primary,
-                    fontSize = ((if (compact) 13f else 15f) * scale).sp,
+                    fontSize = ((if (compact) 13f else 14.5f) * scale).sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(3.dp))
-                Text(
-                    "第 3-4 节 · 10:15 - 11:50",
-                    color = secondary,
-                    fontSize = (10f * scale).sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (style.showLocation) {
-                    Spacer(Modifier.height(2.dp))
+                if (compact) {
                     Text(
-                        "@工科楼 C-302",
-                        color = accent,
+                        "第 3-4 节 · 10:15 - 11:50",
+                        color = secondary,
                         fontSize = (10f * scale).sp,
-                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (style.showLocation) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "@工科楼 C-302",
+                            color = accent,
+                            fontSize = (10f * scale).sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "第 3-4 节 · 10:15 - 11:50",
+                            color = secondary,
+                            fontSize = (10f * scale).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (style.showLocation) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                "@工科楼 C-302",
+                                color = accent,
+                                fontSize = (10f * scale).sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1039,11 +1165,103 @@ private fun WidgetPreviewOverlayContent(
             }
         }
 
-        CampusWidgetKind.WEEK_SCHEDULE -> {
+        CampusWidgetKind.TODAY_TOMORROW -> {
             Column(
                 Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 9.dp, vertical = 8.dp)
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "今明课表",
+                        color = primary,
+                        fontSize = (10.5f * scale).sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(pillBg)
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                    ) {
+                        Text("第14周", color = accent, fontSize = (8.5f * scale).sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (style.showRefreshButton) {
+                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.Outlined.Refresh, null, tint = secondary, modifier = Modifier.size(12.dp))
+                    }
+                }
+                Spacer(Modifier.height(5.dp))
+                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("今日 · 周三", color = accent, fontSize = (8.5f * scale).sp, fontWeight = FontWeight.Bold)
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(itemActiveBg)
+                                .padding(4.dp)
+                        ) {
+                            Column {
+                                Text("上课中 10:15", color = ongoing, fontSize = (7.5f * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text("数据结构", color = primary, fontSize = (8.8f * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                if (style.showLocation) Text("@工C-302", color = secondary, fontSize = (7.2f * scale).sp, maxLines = 1)
+                            }
+                        }
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(itemBg)
+                                .padding(4.dp)
+                        ) {
+                            Column {
+                                Text("14:30 5-6节", color = accent, fontSize = (7.5f * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text("操作系统", color = primary, fontSize = (8.8f * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("明日 · 周四", color = countdown, fontSize = (8.5f * scale).sp, fontWeight = FontWeight.Bold)
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(itemBg)
+                                .padding(4.dp)
+                        ) {
+                            Column {
+                                Text("08:20 1-2节", color = countdown, fontSize = (7.5f * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text("计算机网络", color = primary, fontSize = (8.8f * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                if (style.showLocation) Text("@教2-204", color = secondary, fontSize = (7.2f * scale).sp, maxLines = 1)
+                            }
+                        }
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(itemBg)
+                                .padding(4.dp)
+                        ) {
+                            Column {
+                                Text("16:15 7-8节", color = countdown, fontSize = (7.5f * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text("软件工程", color = primary, fontSize = (8.8f * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        CampusWidgetKind.WEEK_SCHEDULE, CampusWidgetKind.WEEK7_SCHEDULE -> {
+            val is7Day = kind == CampusWidgetKind.WEEK7_SCHEDULE
+            val dayLabels = if (is7Day) listOf("一", "二", "三", "四", "五", "六", "日")
+            else listOf("一", "二", "三", "四", "五")
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = if (is7Day) 6.dp else 9.dp, vertical = 8.dp)
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -1055,51 +1273,61 @@ private fun WidgetPreviewOverlayContent(
                         Text("第 14 周", color = accent, fontSize = (9f * scale).sp, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.weight(1f))
-                    Text("12 节", color = secondary, fontSize = (8.5f * scale).sp)
+                    Text(if (is7Day) "周一至周日 · 14 节" else "12 节", color = secondary, fontSize = (8.5f * scale).sp)
                     if (style.showRefreshButton) {
                         Spacer(Modifier.width(4.dp))
                         Icon(Icons.Outlined.Refresh, null, tint = secondary, modifier = Modifier.size(12.dp))
                     }
                 }
                 Spacer(Modifier.height(5.dp))
-                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    listOf("一", "二", "三", "四", "五").forEachIndexed { i, day ->
+                Row(
+                    Modifier.fillMaxWidth().weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(if (is7Day) 2.dp else 3.dp)
+                ) {
+                    dayLabels.forEachIndexed { i, day ->
                         val isToday = i == 2
                         Column(
                             Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(7.dp))
                                 .background(if (isToday) Color(palette.todayColBgArgb) else Color.Transparent)
-                                .padding(2.dp),
+                                .padding(if (is7Day) 1.5.dp else 2.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
                                 day,
                                 color = if (isToday) accent else secondary,
-                                fontSize = (8.5f * scale).sp,
+                                fontSize = ((if (is7Day) 8f else 8.5f) * scale).sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(Modifier.height(3.dp))
-                            val blockColor = when (i % 4) {
-                                0 -> LiquidColors.Blue
-                                1 -> LiquidColors.Purple
-                                2 -> LiquidColors.Mint
-                                else -> LiquidColors.Orange
-                            }
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(5.dp))
-                                    .background(blockColor.copy(alpha = 0.86f))
-                                    .padding(3.dp)
-                            ) {
-                                Text(
-                                    if (i == 2) "算法" else "高数",
-                                    color = Color.White,
-                                    fontSize = (7.5f * scale).sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
+                            if (!is7Day || i != 6) {
+                                val blockColor = when (i % 5) {
+                                    0 -> LiquidColors.Blue
+                                    1 -> LiquidColors.Purple
+                                    2 -> LiquidColors.Mint
+                                    3 -> LiquidColors.Orange
+                                    else -> LiquidColors.Pink
+                                }
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(blockColor.copy(alpha = 0.86f))
+                                        .padding(if (is7Day) 2.dp else 3.dp)
+                                ) {
+                                    Text(
+                                        when (i) {
+                                            2 -> "算法"
+                                            5 -> "选修"
+                                            else -> "高数"
+                                        },
+                                        color = Color.White,
+                                        fontSize = ((if (is7Day) 7f else 7.5f) * scale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
@@ -1160,7 +1388,7 @@ private fun PresetTile(
     val dark = isSystemInDarkTheme()
     Column(
         Modifier
-            .width(92.dp)
+            .width(96.dp)
             .clip(shape)
             .background(
                 if (selected) Color(accentArgb).copy(alpha = if (dark) 0.24f else 0.14f)

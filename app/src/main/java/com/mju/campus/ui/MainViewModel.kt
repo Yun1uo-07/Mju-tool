@@ -53,17 +53,22 @@ import com.mju.campus.data.jwglxt.TextbookItem
 import com.mju.campus.data.jwglxt.TextbookPage
 import com.mju.campus.data.jwglxt.SelectedCourse
 import com.mju.campus.data.jwglxt.SelectionOutcome
+import com.mju.campus.data.shower.ShowerConfig
+import com.mju.campus.data.shower.ShowerController
+import com.mju.campus.data.water.WaterConfig
+import com.mju.campus.data.water.WaterUser
+import com.mju.campus.data.washer.WasherBalance
+import com.mju.campus.data.washer.WasherConfig
+import com.mju.campus.data.washer.WasherDevice
+import com.mju.campus.data.washer.WasherLoginResult
 import com.mju.campus.data.whq.WhqConfig
-import com.mju.campus.data.whq.WhqCookieParser
 import com.mju.campus.data.whq.WhqDayUsage
 import com.mju.campus.data.whq.WhqElecClient
 import com.mju.campus.data.whq.WhqQueryState
 import com.mju.campus.data.whq.WhqRoom
 import com.mju.campus.data.whq.WhqRoomCatalog
-import com.mju.campus.data.whq.WhqSharedSession
 import com.mju.campus.notify.ClassReminders
 import com.mju.campus.notify.NoteReminders
-import com.mju.campus.sync.WhqSessionKeeper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -131,6 +136,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val whqConfig: StateFlow<WhqConfig> =
         repo.whqConfig.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WhqConfig())
 
+    val waterConfig: StateFlow<WaterConfig> =
+        repo.waterConfig.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WaterConfig())
+
+    val washerConfig: StateFlow<WasherConfig> =
+        repo.washerConfig.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WasherConfig())
+
+    val washerTokenEnc: StateFlow<String> =
+        repo.washerTokenEnc.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    val showerConfig: StateFlow<ShowerConfig> =
+        repo.showerConfig.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ShowerConfig())
+
+    val showerController: ShowerController by lazy {
+        ShowerController(getApplication(), repo, viewModelScope)
+    }
+
     private val _whqQuery = MutableStateFlow<WhqQueryState>(WhqQueryState.Idle)
     val whqQuery: StateFlow<WhqQueryState> = _whqQuery
 
@@ -181,6 +202,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         com.mju.campus.widget.WidgetRefresher.refresh(getApplication())
         ClassReminders.reschedule(getApplication())
         NoteReminders.reschedule(getApplication())
+        com.mju.campus.notify.WasherReminders.cancel(getApplication())
         com.mju.campus.sync.ElectricityDailyCheck.cancel(getApplication())
     }
 
@@ -191,6 +213,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refreshWhqBalance()
     }
 
+    fun saveBoundWaterAccount(user: WaterUser) = viewModelScope.launch {
+        repo.saveBoundWaterAccount(user)
+    }
+
+    fun clearBoundWaterAccount() = viewModelScope.launch {
+        repo.clearBoundWaterAccount()
+    }
+
+    // ---------------- 宿舍洗衣机 ----------------
+
+    fun saveWasherSession(result: WasherLoginResult) = viewModelScope.launch {
+        repo.saveWasherSession(result)
+    }
+
+    fun updateWasherSnapshot(device: WasherDevice?, balance: WasherBalance?) = viewModelScope.launch {
+        repo.updateWasherSnapshot(device, balance)
+    }
+
+    fun clearWasherSession() = viewModelScope.launch {
+        com.mju.campus.notify.WasherReminders.cancel(getApplication())
+        repo.clearWasherSession()
+    }
+
     fun saveWhqSettings(threshold: Double, dailyCheck: Boolean) = viewModelScope.launch {
         val prev = repo.whqConfig.first()
         repo.saveWhqSettings(threshold.coerceIn(1.0, 9999.0), dailyCheck)
@@ -199,49 +244,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun saveWhqCookie(raw: String, onResult: ((Boolean, String) -> Unit)? = null) = viewModelScope.launch {
-        val parsed = WhqCookieParser.parse(raw)
-        if (parsed == null) {
-            val msg = "未识别到 PHPSESSID：请复制 Reqable 的 Cookie / 请求头，或直接导入 .har 文件"
-            _whqQuery.value = WhqQueryState.Error(msg)
-            onResult?.invoke(false, msg)
-            return@launch
-        }
-        repo.saveWhqCookie(SecureStore.encrypt(parsed.cookieHeader))
-        WhqSessionKeeper.schedule(getApplication())
-        onResult?.invoke(true, "已从${parsed.sourceHint}识别会话，正在查询…")
-        refreshWhqBalance()
-    }
-
-    fun clearWhqCookie() = viewModelScope.launch {
-        repo.clearWhqCookie()
-        WhqSessionKeeper.reschedule(getApplication(), WhqSharedSession.configured)
-        _whqDays.value = emptyList()
-        _whqQuery.value = WhqQueryState.Error("已清除会话，请重新导入")
-    }
-
     /**
-     * 查一次余额（并顺带拉取最近 30 天日用量）。界面打开、切换房间、更新 Cookie 后都会调用。
-     *
-     * 只在有房间 + 有会话时才发请求，避免没配置时给用户一个红色的网络错误。
+     * 查一次余额（并顺带拉取最近 30 天日用量）。界面打开或切换房间后自动调用。
+     * 接口已验证免登录免 Cookie，选定宿舍后即可直接请求。
      */
     fun refreshWhqBalance() = viewModelScope.launch {
-        _whqQuery.value = WhqQueryState.Loading
         val config = repo.whqConfig.first()
         if (!config.hasRoom) {
-            _whqQuery.value = WhqQueryState.Error("先选择宿舍房间")
+            _whqDays.value = emptyList()
+            _whqQuery.value = WhqQueryState.Idle
             return@launch
         }
-        if (!config.hasCookie && !WhqSharedSession.configured) {
-            _whqQuery.value = WhqQueryState.Error("先导入微信会话")
-            return@launch
-        }
-        val storedCookie = runCatching { SecureStore.decrypt(config.cookieEnc) }.getOrDefault("")
-        val cookie = storedCookie.ifBlank { WhqSharedSession.cookie }
-        if (cookie.isBlank()) {
-            _whqQuery.value = WhqQueryState.Error("会话解密失败，请重新导入")
-            return@launch
-        }
+        _whqQuery.value = WhqQueryState.Loading
         val configuredRoom = WhqRoom(
             areaId = config.areaId,
             areaName = config.areaName,
@@ -263,22 +277,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             repo.saveWhqRoom(room)
         }
         val outcome = withContext(Dispatchers.IO) {
-            runCatching { WhqElecClient.query(cookie, room) }
+            runCatching { WhqElecClient.query(room) }
         }
         outcome.fold(
             onSuccess = { reading ->
                 repo.saveWhqReading(reading.balance, reading.checkedAt)
-                repo.markWhqSessionExpired(false)
                 _whqQuery.value = WhqQueryState.Success(reading)
                 // 顺便拉取最近 30 天用量（失败不影响余额展示）
                 val days = withContext(Dispatchers.IO) {
-                    runCatching { WhqElecClient.queryDays(cookie, room) }.getOrDefault(emptyList())
+                    runCatching { WhqElecClient.queryDays(room) }.getOrDefault(emptyList())
                 }
-                if (days.isNotEmpty()) _whqDays.value = days
+                _whqDays.value = days
             },
             onFailure = { error ->
-                val expired = error is com.mju.campus.data.whq.WhqSessionExpiredException
-                if (expired) repo.markWhqSessionExpired(true)
                 _whqQuery.value = WhqQueryState.Error(error.message ?: "查询失败")
             }
         )
@@ -1526,5 +1537,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (q.isBlank()) return ""
         return q.split('&').firstOrNull { it.substringBefore('=') == key }?.substringAfter('=', "")
             .orEmpty()
+    }
+
+    override fun onCleared() {
+        runCatching { showerController.release() }
+        super.onCleared()
     }
 }
