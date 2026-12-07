@@ -26,14 +26,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.EventSeat
-import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LocalLibrary
+import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -41,6 +45,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -69,7 +74,6 @@ import com.mju.campus.ui.common.QrScanActivity
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassChip
-import com.mju.campus.ui.theme.GlassDivider
 import com.mju.campus.ui.theme.GlassIconButton
 import com.mju.campus.ui.theme.GlassSectionLabel
 import com.mju.campus.ui.theme.GlassTextButton
@@ -86,12 +90,12 @@ import com.mju.campus.ui.theme.LiquidTopBar
 @Composable
 fun ReserveScreen(
     vm: MainViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenRecords: () -> Unit = {}
 ) {
     val controller = vm.reserveController
     val state by controller.state.collectAsState()
     val context = LocalContext.current
-    var showHistorySheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         controller.ensureLoadedAndRefresh(force = false)
@@ -284,11 +288,8 @@ fun ReserveScreen(
                     GlassSectionLabel("我的当前预约")
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         GlassTextButton(
-                            text = "历史记录",
-                            onClick = {
-                                showHistorySheet = true
-                                controller.loadHistoryRecords()
-                            }
+                            text = "预约记录 ›",
+                            onClick = onOpenRecords
                         )
                         GlassTextButton(
                             text = "退出账号",
@@ -317,7 +318,8 @@ fun ReserveScreen(
                             },
                             onShortLeave = { controller.shortLeave(rec) },
                             onReturnSeat = { controller.returnSeat(rec) },
-                            onCancel = { controller.cancelRecord(rec) }
+                            onCancel = { controller.cancelRecord(rec) },
+                            onAddCalendar = { launchReserveCalendarReminder(context, rec) }
                         )
                     }
                 }
@@ -337,6 +339,35 @@ fun ReserveScreen(
                             accent = if (type.supportsNativeSeatBooking) LiquidColors.Teal else LiquidColors.Indigo,
                             onClick = { controller.selectRoomType(type) }
                         )
+                    }
+                }
+
+                if (state.selectedType.isRoomApplyType) {
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        tint = LiquidColors.Indigo,
+                        contentPadding = PaddingValues(13.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                Icons.Outlined.Info,
+                                contentDescription = null,
+                                tint = LiquidColors.Indigo,
+                                modifier = Modifier.size(18.dp).padding(top = 1.dp)
+                            )
+                            Text(
+                                text = if (state.selectedType == ReserveRoomType.SEMINAR_ROOM) {
+                                    "研讨空间需 3 人及以上提交申请并等待审核：西馆 2 楼 4 间全开放，西馆 3 楼 2/7/8 号开放（1/3/4/5/6 号目前停止运营）。"
+                                } else {
+                                    "特色空间（录音室/直播间/虚拟演播室）仅周三、周五 14:30~16:30 开放；至少 3 人并需上传「特色空间申请表」，提交后等待审核。"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
 
@@ -371,15 +402,7 @@ fun ReserveScreen(
                         VenueCard(
                             venue = venue,
                             roomType = state.selectedType,
-                            onClick = {
-                                if (venue.isClosed) {
-                                    Toast.makeText(context, "该场馆当前暂停运营", Toast.LENGTH_SHORT).show()
-                                } else if (state.selectedType.supportsNativeSeatBooking) {
-                                    controller.openSeatBooking(venue)
-                                } else {
-                                    context.startActivity(ReserveWebActivity.createWebIntent(context))
-                                }
-                            }
+                            onClick = { controller.onVenueClick(venue) }
                         )
                     }
                 }
@@ -401,12 +424,36 @@ fun ReserveScreen(
         )
     }
 
-    // 近 30 天历史记录弹窗
-    if (showHistorySheet) {
-        ReserveHistorySheet(
-            loading = state.historyLoading,
-            records = state.historyRecords,
-            onDismiss = { showHistorySheet = false }
+    // 原生液态玻璃研讨/特色空间申请弹窗
+    if (state.activeApplyVenue != null) {
+        ReserveRoomApplySheet(
+            controller = controller,
+            state = state,
+            onOpenOfficialWeb = {
+                controller.closeRoomApply()
+                context.startActivity(ReserveWebActivity.createWebIntent(context))
+            },
+            onDismiss = controller::closeRoomApply
+        )
+    }
+
+    // 周五 14:00~22:00 特殊管理闭馆提醒（与 H5 规则一致）
+    state.fridayCloseWarningVenue?.let {
+        AlertDialog(
+            onDismissRequest = { controller.dismissFridayCloseWarning(proceed = false) },
+            icon = { Icon(Icons.Outlined.WarningAmber, null, tint = LiquidColors.Orange) },
+            title = { Text("温馨提示") },
+            text = { Text("每周五 14:00 - 22:00 该场馆暂停开放，预约无效！是否仍要继续查看？") },
+            confirmButton = {
+                TextButton(onClick = { controller.dismissFridayCloseWarning(proceed = true) }) {
+                    Text("我知道了")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { controller.dismissFridayCloseWarning(proceed = false) }) {
+                    Text("取消")
+                }
+            }
         )
     }
 }
@@ -417,13 +464,16 @@ private fun CurrentReserveCard(
     onScanSignIn: () -> Unit,
     onShortLeave: () -> Unit,
     onReturnSeat: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    onAddCalendar: () -> Unit
 ) {
-    val badgeColor = when (record.usingStatus) {
-        0 -> LiquidColors.Orange
-        1 -> LiquidColors.Mint
-        3 -> LiquidColors.Blue
-        4 -> LiquidColors.Red
+    val badgeColor = when {
+        record.reviewStatus == "2" -> LiquidColors.Red
+        record.reviewStatus == "0" -> LiquidColors.Orange
+        record.usingStatus == 0 -> LiquidColors.Orange
+        record.usingStatus == 1 -> LiquidColors.Mint
+        record.usingStatus == 3 -> LiquidColors.Blue
+        record.usingStatus == 4 -> LiquidColors.Red
         else -> LiquidColors.Indigo
     }
     GlassCard(modifier = Modifier.fillMaxWidth(), tint = badgeColor, contentPadding = PaddingValues(16.dp)) {
@@ -434,11 +484,7 @@ private fun CurrentReserveCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    listOf(record.venueName, record.roomName, record.seatName)
-                        .filter { it.isNotBlank() }
-                        .distinct()
-                        .joinToString(" · ")
-                        .ifBlank { "图书馆预约" },
+                    record.displayTitle,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -462,6 +508,27 @@ private fun CurrentReserveCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            if (record.otherAttendNames.isNotBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(Icons.Outlined.Groups, null, tint = LiquidColors.Indigo, modifier = Modifier.size(15.dp))
+                    Text(
+                        "其他组员：${record.otherAttendNames}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+            if (record.reviewStatus == "2" && record.failureReason.isNotBlank()) {
+                Text(
+                    "拒绝理由：${record.failureReason}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LiquidColors.Red,
+                    fontWeight = FontWeight.Medium
+                )
+            }
             if (record.requireSignInTime.isNotBlank()) {
                 Text(
                     "最迟签到：${record.requireSignInTime}",
@@ -478,10 +545,13 @@ private fun CurrentReserveCard(
                 )
             }
             Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (record.usingStatus == 0 || record.usingStatus == 3) {
+                if ((record.usingStatus == 0 || record.usingStatus == 3) && record.reviewStatus != "0" && record.reviewStatus != "2") {
                     GlassTextButton(text = "扫码签到", color = LiquidColors.Mint, onClick = onScanSignIn)
                 }
                 if (record.usingStatus == 1 && !record.isMeetingType) {
@@ -490,8 +560,25 @@ private fun CurrentReserveCard(
                 if (record.usingStatus == 1 || record.usingStatus == 3) {
                     GlassTextButton(text = "退座", color = LiquidColors.Orange, onClick = onReturnSeat)
                 }
-                if (record.usingStatus == 0) {
-                    GlassTextButton(text = "取消预约", color = LiquidColors.Red, onClick = onCancel)
+                if (record.canCancel) {
+                    GlassTextButton(
+                        text = if (record.isMeetingType) "取消申请" else "取消预约",
+                        color = LiquidColors.Red,
+                        onClick = onCancel
+                    )
+                }
+                if (record.reviewStatus != "2") {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onAddCalendar)
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Outlined.CalendarMonth, null, tint = LiquidColors.Blue, modifier = Modifier.size(14.dp))
+                        Text("加日历", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = LiquidColors.Blue)
+                    }
                 }
             }
         }
@@ -506,12 +593,13 @@ private fun VenueCard(
 ) {
     val accent = when {
         venue.isClosed -> MaterialTheme.colorScheme.onSurfaceVariant
+        roomType.isRoomApplyType -> LiquidColors.Indigo
         venue.canReserveNum > 0 -> LiquidColors.Mint
         else -> LiquidColors.Orange
     }
     val statusText = when {
         venue.isClosed -> "暂停运营"
-        !roomType.supportsNativeSeatBooking -> "网页申请 ›"
+        roomType.isRoomApplyType -> "进入申请 ›"
         venue.canReserveNum > 0 -> "余 ${venue.canReserveNum} 座"
         else -> "已满"
     }
@@ -532,7 +620,12 @@ private fun VenueCard(
                     .background(accent.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Outlined.EventSeat, null, tint = accent, modifier = Modifier.size(21.dp))
+                Icon(
+                    if (roomType.isRoomApplyType) Icons.Outlined.MeetingRoom else Icons.Outlined.EventSeat,
+                    null,
+                    tint = accent,
+                    modifier = Modifier.size(21.dp)
+                )
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
@@ -804,67 +897,6 @@ private fun SeatBookingSheet(
                     onClick = controller::submitSeatBooking,
                     modifier = Modifier.fillMaxWidth()
                 )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ReserveHistorySheet(
-    loading: Boolean,
-    records: List<ReserveRecord>,
-    onDismiss: () -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Outlined.History, null, tint = LiquidColors.Blue, modifier = Modifier.size(20.dp))
-                    Text("近 30 天预约记录", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                }
-                IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, contentDescription = "关闭") }
-            }
-            if (loading) {
-                Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                }
-            } else if (records.isEmpty()) {
-                Text("最近 30 天暂无预约记录", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                records.forEachIndexed { idx, r ->
-                    if (idx > 0) GlassDivider()
-                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(
-                                listOf(r.venueName, r.seatName).filter { it.isNotBlank() }.joinToString(" · "),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(r.statusLabel, style = MaterialTheme.typography.labelSmall, color = LiquidColors.Blue)
-                        }
-                        Text(
-                            r.reservePeriod.ifBlank { "${r.firstReserveTime} ~ ${r.endReserveTime}" },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
             }
         }
     }

@@ -53,6 +53,7 @@ import com.mju.campus.ui.onboarding.OnboardingScreen
 import com.mju.campus.ui.pickup.CampusExpressGuideScreen
 import com.mju.campus.ui.pickup.PickupScreen
 import com.mju.campus.ui.profile.ProfileScreen
+import com.mju.campus.ui.reserve.ReserveRecordsScreen
 import com.mju.campus.ui.reserve.ReserveScreen
 import com.mju.campus.ui.schedule.ScheduleScreen
 import com.mju.campus.ui.services.CourseSelectionScreen
@@ -284,7 +285,19 @@ fun AppRoot(
                             onBack = { navController.popBackStack() }
                         )
                     }
-                    composable("reserve") { ReserveScreen(vm, onBack = { navController.popBackStack() }) }
+                    composable("reserve") {
+                        ReserveScreen(
+                            vm = vm,
+                            onBack = { navController.popBackStack() },
+                            onOpenRecords = { navController.navigate("reserve_records") }
+                        )
+                    }
+                    composable("reserve_records") {
+                        ReserveRecordsScreen(
+                            vm = vm,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
                     composable("onboarding") {
                         OnboardingScreen(
                             vm = vm,

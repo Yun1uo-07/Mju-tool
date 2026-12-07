@@ -313,7 +313,9 @@ private const val EXTRACT_SESSION_JS = """
       userId: String(localStorage.getItem('USERID') || ''),
       userName: String(localStorage.getItem('USERNAME') || ''),
       realName: String(localStorage.getItem('REALNAME') || ''),
-      roleName: String(localStorage.getItem('ROLEIDNAME') || '')
+      roleName: String(localStorage.getItem('ROLEIDNAME') || ''),
+      account: String(localStorage.getItem('ACCOUNT') || ''),
+      uuid: String(localStorage.getItem('UUID') || '')
     });
   } catch (e) {
     return '';
