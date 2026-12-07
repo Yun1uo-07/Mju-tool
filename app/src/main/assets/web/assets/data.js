@@ -7,7 +7,7 @@ const cache = new Map();
 
 async function getJSON(p) {
   if (cache.has(p)) return cache.get(p);
-  const pr = fetch(BASE + p + '?v=22').then((r) => {
+  const pr = fetch(BASE + p + '?v=26').then((r) => {
     if (!r.ok) throw new Error(p + ' HTTP ' + r.status);
     return r.json();
   });
@@ -63,6 +63,24 @@ const PINYIN_HINT = {
   体育: 'ty tiyu',
   行政: 'xz xingzheng',
   学院: 'xy xueyuan',
+};
+
+const EXPRESS_POI_HINTS = {
+  mju_express_east_gate: [
+    '东门快递站', '东门快递', '东门驿站', '中通快递', '中通', 'zto',
+    '申通快递', '申通', 'sto', '快递', '快递站',
+  ],
+  mju_express_third_canteen: [
+    '三堂菜鸟驿站', '三堂菜鸟', '三堂快递', '第三食堂快递', '菜鸟驿站', '菜鸟速递', '菜鸟',
+    '圆通速递', '圆通', 'yto', '妈妈驿站', '如意邻里',
+    '韵达快递', '韵达', 'yunda', 'yd',
+    '极兔速递', '极兔', 'jt', 'j&t',
+    '顺丰速运', '顺丰', 'sf',
+    '京东物流', '京东快递', '京东', 'jd',
+    '中国邮政', '邮政', 'ems', 'postb',
+    '德邦快递', '德邦', 'deppon', 'db',
+    '丹鸟', '快递', '驿站', '快递站',
+  ],
 };
 
 function norm(s) {
@@ -122,8 +140,20 @@ export function searchAll(query, ctx) {
 
   // POI
   for (const p of poi) {
-    const s = Math.max(score(p.name, 20), p.address ? Math.min(350, score(p.address, 0)) : -1);
-    if (s > 0) out.push({ kind: 'poi', name: p.name, sub: 'POI · ' + (p.address || ''), score: s - 30, poi: p });
+    let s = Math.max(score(p.name, 20), p.address ? Math.min(350, score(p.address, 0)) : -1);
+    const hints = EXPRESS_POI_HINTS[p.id];
+    if (hints) {
+      for (const h of hints) {
+        const hn = norm(h);
+        if (!hn) continue;
+        if (hn === q) {
+          s = Math.max(s, 1180);
+        } else if (hn.includes(q) || (q.length >= 2 && q.includes(hn))) {
+          s = Math.max(s, 960);
+        }
+      }
+    }
+    if (s > 0) out.push({ kind: 'poi', name: p.name, sub: (hints ? '校内快递 · ' : 'POI · ') + (p.address || ''), score: hints ? s : s - 30, poi: p });
   }
 
   // 部门

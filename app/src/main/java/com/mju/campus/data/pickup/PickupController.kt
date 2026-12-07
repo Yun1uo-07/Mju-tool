@@ -456,6 +456,7 @@ class PickupController(
                                 platform = Platform.RYLL,
                                 station = d.stationName?.takeIf { it.isNotBlank() } ?: d.statusName.ifBlank { "如意邻里" },
                                 trackingNo = no,
+                                courier = "圆通速递",
                                 pickupCode = d.pickupCode?.takeIf { it.isNotBlank() },
                                 summary = d.receiverName?.let { "收 $it" },
                                 status = status
@@ -1272,6 +1273,7 @@ class PickupController(
         return main.copy(
             station = main.station.ifBlank { other.station },
             stationAddress = main.stationAddress ?: other.stationAddress,
+            courier = main.courier ?: other.courier,
             pickupCode = main.pickupCode ?: other.pickupCode,
             pickupCodeSource = main.pickupCodeSource ?: other.pickupCodeSource,
             summary = main.summary ?: other.summary,

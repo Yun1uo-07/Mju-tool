@@ -347,6 +347,7 @@ class SfAdapter constructor() : PlatformAdapter {
             station = o.optStr("stationName").orEmpty(),
             stationAddress = null,               // 接口不提供（§5.1）
             trackingNo = billCode,
+            courier = "顺丰速运",
             pickupCode = o.optStr("pickupCode"), // 列表直出，无需二次查询（§5.1）
             summary = null,                      // 接口不提供物品描述（§5.1）
             status = status,

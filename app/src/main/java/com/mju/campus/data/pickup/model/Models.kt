@@ -30,6 +30,7 @@ data class ExpressItem(
     val station: String,         // 站点/驿站名
     val stationAddress: String? = null,
     val trackingNo: String? = null,
+    val courier: String? = null,      // 承运快递公司名或编码（如 "中通快递" / "ZTO"），可空
     val pickupCode: String? = null,   // 列表直接携带的取件码，可空
     val pickupCodeSource: Platform? = null, // 取件码来源渠道（跨平台互补查询命中时记录；列表直出为 null）
     val summary: String? = null,      // 物品/商家描述

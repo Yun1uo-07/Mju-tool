@@ -276,6 +276,7 @@ class PddAdapter constructor(
                         station = t.str("track_desc").extractStation() ?: t.str("status_type_desc") ?: "拼多多快递",
                         stationAddress = null,
                         trackingNo = trackingNo,
+                        courier = t.str("shipping_name"),
                         pickupCode = t.str("pick_code")?.removePrefix(PICK_CODE_PREFIX)?.trim()?.takeIf { it.isNotBlank() },
                         summary = t.str("goods_name") ?: t.str("shipping_name"),
                         imageUrl = t.str("pic_url"),
@@ -317,6 +318,7 @@ class PddAdapter constructor(
                             // 驿站在架实况优先：运输中的单若已在架则视为待取
                             status = if (exist.status != ExpressStatus.PICKED) ExpressStatus.WAIT_PICKUP else exist.status,
                             summary = exist.summary ?: t.str("shipping_name"),
+                            courier = exist.courier ?: t.str("shipping_name"),
                             imageUrl = exist.imageUrl ?: t.str("pic_url"),
                         )
                         continue
@@ -327,6 +329,7 @@ class PddAdapter constructor(
                         station = stationName,
                         stationAddress = stationAddress,
                         trackingNo = trackingNo,
+                        courier = t.str("shipping_name"),
                         pickupCode = stCode,
                         summary = t.str("shipping_name"),
                         imageUrl = t.str("pic_url"),

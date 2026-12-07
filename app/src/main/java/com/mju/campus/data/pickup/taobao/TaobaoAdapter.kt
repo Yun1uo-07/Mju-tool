@@ -287,14 +287,16 @@ class TaobaoAdapter constructor() : PlatformAdapter {
                 val picked = (status != null && status != STATUS_WAIT_PICKUP) ||
                     pkg.str("signTime") != null ||
                     pkg.str("pickedWaybill") == "true"
+                val cpCode = pkg.str("upCpCode") ?: pkg.str("cpCode")
                 out += ExpressItem(
                     id = trackingNo, // 菜鸟列表以运单号为主键（fetchPickupCode 入参）
                     platform = Platform.TAOBAO,
                     station = stationName, // 站点级官方名，不用 pkg 级（实测缺失/不一致）
                     stationAddress = stationAddress,
                     trackingNo = trackingNo,
+                    courier = cpCode,
                     pickupCode = pkg.str("pickupCode"),
-                    summary = pkg.str("upCpCode")?.let { "承运：$it" },
+                    summary = cpCode?.let { "承运：$it" },
                     imageUrl = pkg.str("inStorePicUrl") ?: pkg.str("picUrl"),
                     status = if (picked) ExpressStatus.PICKED else ExpressStatus.WAIT_PICKUP,
                     arrivedAt = pkg.str("collectionTime")?.parseTime(),

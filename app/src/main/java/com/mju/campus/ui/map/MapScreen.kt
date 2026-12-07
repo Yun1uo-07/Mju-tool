@@ -154,7 +154,7 @@ fun MapScreen(
 
                 // 升级或更新 Web 资产后清一次缓存：否则 WebView 会继续用旧 URL 下的旧 JS/CSS
                 val prefs = ctx.getSharedPreferences("mju_map", android.content.Context.MODE_PRIVATE)
-                val assetStamp = "${BuildConfig.VERSION_CODE}-8"
+                val assetStamp = "${BuildConfig.VERSION_CODE}-9"
                 val cachedStamp = prefs.getString("asset_stamp", "")
 
                 WebView(ctx).apply {
@@ -265,7 +265,7 @@ fun MapScreen(
                         }
                     }
 
-                    loadUrl("https://appassets.androidplatform.net/assets/web/index.html?v=${BuildConfig.VERSION_CODE}-6")
+                    loadUrl("https://appassets.androidplatform.net/assets/web/index.html?v=${BuildConfig.VERSION_CODE}-9")
                     webView = this
                 }
             },

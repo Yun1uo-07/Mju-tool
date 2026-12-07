@@ -30,7 +30,9 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.LocalShipping
+import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.ManageAccounts
+import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
@@ -64,6 +66,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mju.campus.data.pickup.CampusPickupStation
+import com.mju.campus.data.pickup.ExpressCarrier
+import com.mju.campus.data.pickup.ExpressCarrierResolver
 import com.mju.campus.data.pickup.ExpressTab
 import com.mju.campus.data.pickup.ExpressUiState
 import com.mju.campus.data.pickup.IdCodeUiState
@@ -96,7 +101,9 @@ import com.mju.campus.ui.theme.LiquidTopBar
 fun PickupScreen(
     vm: MainViewModel,
     onBack: () -> Unit,
-    initialTab: Int = 0
+    initialTab: Int = 0,
+    onOpenExpressGuide: () -> Unit = {},
+    onNavigateToMap: (String) -> Unit = {}
 ) {
     val controller = vm.pickupController
     val context = LocalContext.current
@@ -182,16 +189,25 @@ fun PickupScreen(
             subtitle = "五平台身份码聚合 · 纯本地直连",
             onBack = onBack,
             trailing = {
-                GlassIconButton(
-                    onClick = {
-                        when (tab) {
-                            0 -> controller.refreshIdentityCodes(force = true)
-                            1 -> controller.refreshExpress(force = true)
-                            else -> controller.refreshLoginStates(force = true)
-                        }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassIconButton(onClick = onOpenExpressGuide) {
+                        Icon(
+                            Icons.Outlined.LocationOn,
+                            contentDescription = "校内快递位置",
+                            tint = LiquidColors.Orange
+                        )
                     }
-                ) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = "刷新", tint = MaterialTheme.colorScheme.onSurface)
+                    GlassIconButton(
+                        onClick = {
+                            when (tab) {
+                                0 -> controller.refreshIdentityCodes(force = true)
+                                1 -> controller.refreshExpress(force = true)
+                                else -> controller.refreshLoginStates(force = true)
+                            }
+                        }
+                    ) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = "刷新", tint = MaterialTheme.colorScheme.onSurface)
+                    }
                 }
             }
         )
@@ -241,7 +257,9 @@ fun PickupScreen(
                 1 -> ExpressTabView(
                     controller = controller,
                     state = expressState,
-                    onGoLogin = { tab = 2 }
+                    onGoLogin = { tab = 2 },
+                    onOpenExpressGuide = onOpenExpressGuide,
+                    onNavigateToMap = onNavigateToMap
                 )
                 else -> AccountTabView(
                     controller = controller,
@@ -624,9 +642,21 @@ private fun CountdownBadge(controller: PickupController, isReal: Boolean) {
 private fun ExpressTabView(
     controller: PickupController,
     state: ExpressUiState,
-    onGoLogin: () -> Unit
+    onGoLogin: () -> Unit,
+    onOpenExpressGuide: () -> Unit,
+    onNavigateToMap: (String) -> Unit
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    var selectedStationId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedCarrierCode by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val allWaitItems = remember(state.stations) { state.stations.flatMap { it.items } }
+    val eastGateWaitCount = remember(allWaitItems) {
+        allWaitItems.count { ExpressCarrierResolver.resolve(it).station == CampusPickupStation.EAST_GATE }
+    }
+    val thirdCanteenWaitCount = remember(allWaitItems) {
+        allWaitItems.count { ExpressCarrierResolver.resolve(it).station == CampusPickupStation.THIRD_CANTEEN_CAINIAO }
+    }
 
     Column(
         modifier = Modifier
@@ -688,6 +718,58 @@ private fun ExpressTabView(
             }
         }
 
+        // 校内双站速览与位置指南入口卡
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            Icons.Outlined.LocationOn,
+                            contentDescription = null,
+                            tint = LiquidColors.Orange,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            "校内快递位置",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    GlassTextButton(
+                        text = "完整位置指南 ›",
+                        color = LiquidColors.Blue,
+                        onClick = onOpenExpressGuide
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CampusStationQuickTile(
+                        station = CampusPickupStation.EAST_GATE,
+                        subLabel = "中通 / 申通",
+                        waitCount = eastGateWaitCount,
+                        onNavigate = { onNavigateToMap(CampusPickupStation.EAST_GATE.mapQuery) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    CampusStationQuickTile(
+                        station = CampusPickupStation.THIRD_CANTEEN_CAINIAO,
+                        subLabel = "其余全部快递",
+                        waitCount = thirdCanteenWaitCount,
+                        onNavigate = { onNavigateToMap(CampusPickupStation.THIRD_CANTEEN_CAINIAO.mapQuery) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
         // 三态筛选胶囊
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val waitCnt = state.stations.sumOf { it.items.size }
@@ -732,13 +814,87 @@ private fun ExpressTabView(
             Text(state.error, style = MaterialTheme.typography.bodySmall, color = LiquidColors.Red)
         }
 
-        val groups: List<StationGroup> = when (state.tab) {
+        val rawGroups: List<StationGroup> = when (state.tab) {
             ExpressTab.WAIT -> state.stations
             ExpressTab.TRANSIT -> state.inTransit
             ExpressTab.PICKED -> state.picked
         }
 
-        if (state.loggedInPlatforms.isEmpty() && groups.isEmpty()) {
+        val presentCarriers = remember(rawGroups) {
+            rawGroups
+                .flatMap { it.items }
+                .map { ExpressCarrierResolver.resolve(it).carrier }
+                .filter { it != ExpressCarrier.OTHER }
+                .distinct()
+        }
+
+        val selectedStation = CampusPickupStation.entries.firstOrNull { it.id == selectedStationId }
+        val selectedCarrier = presentCarriers.firstOrNull { it.code == selectedCarrierCode }
+
+        if (rawGroups.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                GlassChip(
+                    label = "全部",
+                    selected = selectedStation == null && selectedCarrier == null,
+                    onClick = {
+                        selectedStationId = null
+                        selectedCarrierCode = null
+                    }
+                )
+                GlassChip(
+                    label = "东门站",
+                    selected = selectedStation == CampusPickupStation.EAST_GATE,
+                    onClick = {
+                        selectedStationId = if (selectedStationId == CampusPickupStation.EAST_GATE.id) null else CampusPickupStation.EAST_GATE.id
+                        selectedCarrierCode = null
+                    },
+                    accent = Color(CampusPickupStation.EAST_GATE.accentHex)
+                )
+                GlassChip(
+                    label = "三堂驿站",
+                    selected = selectedStation == CampusPickupStation.THIRD_CANTEEN_CAINIAO,
+                    onClick = {
+                        selectedStationId = if (selectedStationId == CampusPickupStation.THIRD_CANTEEN_CAINIAO.id) null else CampusPickupStation.THIRD_CANTEEN_CAINIAO.id
+                        selectedCarrierCode = null
+                    },
+                    accent = Color(CampusPickupStation.THIRD_CANTEEN_CAINIAO.accentHex)
+                )
+                presentCarriers.forEach { carrier ->
+                    GlassChip(
+                        label = carrier.shortLabel,
+                        selected = selectedCarrier == carrier,
+                        onClick = {
+                            selectedCarrierCode = if (selectedCarrierCode == carrier.code) null else carrier.code
+                            selectedStationId = null
+                        },
+                        accent = Color(carrier.brandColorHex)
+                    )
+                }
+            }
+        }
+
+        val groups: List<StationGroup> = remember(rawGroups, selectedStation, selectedCarrier) {
+            if (selectedStation == null && selectedCarrier == null) {
+                rawGroups
+            } else {
+                rawGroups.mapNotNull { g ->
+                    val filtered = g.items.filter { item ->
+                        val loc = ExpressCarrierResolver.resolve(item)
+                        (selectedStation == null || loc.station == selectedStation) &&
+                            (selectedCarrier == null || loc.carrier == selectedCarrier)
+                    }
+                    if (filtered.isEmpty()) null else StationGroup(g.stationName, filtered)
+                }
+            }
+        }
+
+        if (state.loggedInPlatforms.isEmpty() && rawGroups.isEmpty()) {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     Modifier.fillMaxWidth().padding(vertical = 18.dp),
@@ -764,13 +920,47 @@ private fun ExpressTabView(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(Icons.Outlined.LocalShipping, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(36.dp))
-                    Text("当前分类暂无包裹", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
-                    Text("下拉或点击右上角刷新同步最新动态", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        if (selectedStation != null || selectedCarrier != null) "该筛选条件下暂无包裹" else "当前分类暂无包裹",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium
+                    )
+                    if (selectedStation != null || selectedCarrier != null) {
+                        GlassTextButton(
+                            text = "重置筛选查看全部",
+                            color = LiquidColors.Blue,
+                            onClick = {
+                                selectedStationId = null
+                                selectedCarrierCode = null
+                            }
+                        )
+                    } else {
+                        Text("下拉或点击右上角刷新同步最新动态", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         } else {
             groups.forEach { group ->
-                GlassSectionLabel("${group.stationName} · ${group.items.size} 件")
+                val groupStation = remember(group) {
+                    val eastCount = group.items.count { ExpressCarrierResolver.resolve(it).station == CampusPickupStation.EAST_GATE }
+                    if (eastCount > group.items.size / 2 || group.stationName.contains("东门")) {
+                        CampusPickupStation.EAST_GATE
+                    } else {
+                        CampusPickupStation.THIRD_CANTEEN_CAINIAO
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    GlassSectionLabel("${group.stationName} · ${group.items.size} 件")
+                    GlassTextButton(
+                        text = "导航 ›",
+                        color = Color(groupStation.accentHex),
+                        onClick = { onNavigateToMap(groupStation.mapQuery) }
+                    )
+                }
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
                     group.items.forEachIndexed { idx, item ->
                         if (idx > 0) {
@@ -781,7 +971,8 @@ private fun ExpressTabView(
                         ExpressItemRow(
                             item = item,
                             onClick = { controller.loadExpressDetail(item) },
-                            onMarkPicked = { controller.markPicked(item) }
+                            onMarkPicked = { controller.markPicked(item) },
+                            onNavigateToStation = { station -> onNavigateToMap(station.mapQuery) }
                         )
                     }
                 }
@@ -792,12 +983,62 @@ private fun ExpressTabView(
 }
 
 @Composable
+private fun CampusStationQuickTile(
+    station: CampusPickupStation,
+    subLabel: String,
+    waitCount: Int,
+    onNavigate: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accent = Color(station.accentHex)
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(accent.copy(alpha = 0.11f))
+            .border(0.8.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
+            .clickable(onClick = onNavigate)
+            .padding(horizontal = 11.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = station.shortName,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Icon(
+                imageVector = Icons.Outlined.Navigation,
+                contentDescription = "导航",
+                tint = accent,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+        Text(
+            text = if (waitCount > 0) "$subLabel · $waitCount 件待取" else subLabel,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
 private fun ExpressItemRow(
     item: ExpressItem,
     onClick: () -> Unit,
-    onMarkPicked: () -> Unit
+    onMarkPicked: () -> Unit,
+    onNavigateToStation: (CampusPickupStation) -> Unit
 ) {
     val accent = item.platform.accentColor()
+    val resolved = remember(item) { ExpressCarrierResolver.resolve(item) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -805,7 +1046,7 @@ private fun ExpressItemRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 商品图或平台色徽章
+        // 商品图或快递品牌色卡 Logo 徽章
         if (!item.imageUrl.isNullOrBlank()) {
             RemoteUrlImage(
                 url = item.imageUrl,
@@ -814,14 +1055,14 @@ private fun ExpressItemRow(
                     .size(46.dp)
                     .clip(RoundedCornerShape(12.dp)),
                 fallback = {
-                    PlatformInitialBadge(item.platform)
+                    CarrierLogoBadge(resolved.carrier, size = 46.dp)
                 }
             )
         } else {
-            PlatformInitialBadge(item.platform)
+            CarrierLogoBadge(resolved.carrier, size = 46.dp)
         }
 
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -834,6 +1075,22 @@ private fun ExpressItemRow(
                         fontFamily = FontFamily.Monospace,
                         color = accent
                     )
+                }
+                if (resolved.carrier != ExpressCarrier.OTHER) {
+                    val carrierColor = Color(resolved.carrier.brandColorHex)
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(carrierColor.copy(alpha = 0.16f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            resolved.carrier.shortLabel,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = carrierColor
+                        )
+                    }
                 }
                 Box(
                     Modifier
@@ -855,14 +1112,24 @@ private fun ExpressItemRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            if (!item.trackingNo.isNullOrBlank()) {
-                Text(
-                    item.trackingNo,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                CampusStationPill(
+                    station = resolved.station,
+                    onClick = { onNavigateToStation(resolved.station) }
                 )
+                if (!item.trackingNo.isNullOrBlank()) {
+                    Text(
+                        item.trackingNo,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
             }
         }
 

@@ -1258,9 +1258,14 @@ async function openResult(r) {
     if (f) selectRoom(f);
   } else if (r.kind === 'poi' || r.kind === 'dept') {
     const p = r.poi || r.dept;
-    const lng = parseFloat(p.lng), lat = parseFloat(p.lat);
-    if (isFinite(lng)) flyTo([lng, lat], 18.4);
-    toast(p.name);
+    const lng = parseFloat(p.lng ?? p.lon), lat = parseFloat(p.lat);
+    if (isFinite(lng) && isFinite(lat)) flyTo([lng, lat], 18.4);
+    if (r.kind === 'poi' && p.id && String(p.id).startsWith('mju_express_')) {
+      await setRouteTo('poi', p);
+      doRoute();
+    } else {
+      toast(p.name);
+    }
   }
 }
 
@@ -1685,6 +1690,14 @@ async function setRouteTo(kind, obj) {
     const n = G.nearestNode(S.walk, targetPt[0], targetPt[1]);
     S.toPick = { lngLat: n.snap || targetPt, node: n.node, label: `${b.name} ${obj.no}`, building: b, room: obj };
     $('#rto').value = `${b.name} ${obj.no}`;
+  } else if (kind === 'poi') {
+    const lng = parseFloat(obj.lng ?? obj.lon), lat = parseFloat(obj.lat);
+    if (!isFinite(lng) || !isFinite(lat)) return;
+    const lngLat = [lng, lat];
+    const n = G.nearestNode(S.walk, lng, lat);
+    const label = obj.name || '目的地';
+    S.toPick = { lngLat: n.snap || lngLat, node: n.node, label, poi: obj };
+    $('#rto').value = label;
   } else if (kind === 'lnglat') {
     const n = G.nearestNode(S.walk, obj[0], obj[1]);
     S.toPick = { lngLat: obj, node: n.node, label: '地图选点' };
@@ -2625,10 +2638,33 @@ window.MJU = {
     buildings: S.buildings, poi: S.poi, dept: S.dept,
     roomRows: S.roomRows, bmap2name: S.bmap2name,
   }),
-  /** 按教室号导航：navigateToRoom('3A302') */
+  /** 按教室号、快递站点或地标名导航：navigateToRoom('3A302' | '东门快递站' | '三堂菜鸟驿站') */
   async navigateToRoom(roomNo, fromLngLat) {
     const hit = S.roomRows.find((r) => r[0] === roomNo);
-    if (!hit) return { ok: false, error: 'room not found: ' + roomNo };
+    if (!hit) {
+      const results = D.searchAll(roomNo, {
+        buildings: S.buildings, poi: S.poi, dept: S.dept,
+        roomRows: [], bmap2name: S.bmap2name,
+      });
+      const poiHit = results.find((x) => x.kind === 'poi' && x.poi && isFinite(parseFloat(x.poi.lng ?? x.poi.lon)));
+      if (poiHit) {
+        if (fromLngLat) {
+          const n = G.nearestNode(S.walk, fromLngLat[0], fromLngLat[1]);
+          S.fromPick = { lngLat: fromLngLat, node: n.node, label: '我的位置' };
+          $('#rfrom').value = '我的位置';
+        }
+        const p = poiHit.poi;
+        flyTo([parseFloat(p.lng ?? p.lon), parseFloat(p.lat)], 18.2);
+        await setRouteTo('poi', p);
+        doRoute();
+        return { ok: true, poi: p.name };
+      }
+      const bHit = results.find((x) => x.kind === 'building' && x.b);
+      if (bHit) {
+        return this.navigateToBuilding(bHit.b.mapid, fromLngLat);
+      }
+      return { ok: false, error: 'target not found: ' + roomNo };
+    }
     const b = S.byMapid.get(hit[3]);
     if (!b) return { ok: false, error: 'building not found: ' + hit[3] };
     if (fromLngLat) {

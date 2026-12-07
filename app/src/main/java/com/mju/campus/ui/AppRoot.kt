@@ -50,6 +50,7 @@ import com.mju.campus.ui.grades.GradesScreen
 import com.mju.campus.ui.jiaowu.JiaowuScreen
 import com.mju.campus.ui.notes.NotesScreen
 import com.mju.campus.ui.onboarding.OnboardingScreen
+import com.mju.campus.ui.pickup.CampusExpressGuideScreen
 import com.mju.campus.ui.pickup.PickupScreen
 import com.mju.campus.ui.profile.ProfileScreen
 import com.mju.campus.ui.reserve.ReserveScreen
@@ -262,7 +263,27 @@ fun AppRoot(
                     }
                     composable("chaoxing") { ChaoxingScreen(vm) }
                     composable("notes") { NotesScreen(vm, onBack = { navController.popBackStack() }) }
-                    composable("pickup") { PickupScreen(vm, onBack = { navController.popBackStack() }) }
+                    composable("pickup") {
+                        PickupScreen(
+                            vm = vm,
+                            onBack = { navController.popBackStack() },
+                            onOpenExpressGuide = { navController.navigate("pickup_guide") },
+                            onNavigateToMap = { target ->
+                                pendingMapRoom = target
+                                navController.navigate("map") { launchSingleTop = true }
+                            }
+                        )
+                    }
+                    composable("pickup_guide") {
+                        CampusExpressGuideScreen(
+                            vm = vm,
+                            onNavigateToMap = { target ->
+                                pendingMapRoom = target
+                                navController.navigate("map") { launchSingleTop = true }
+                            },
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
                     composable("reserve") { ReserveScreen(vm, onBack = { navController.popBackStack() }) }
                     composable("onboarding") {
                         OnboardingScreen(

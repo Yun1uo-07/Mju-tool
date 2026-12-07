@@ -206,6 +206,7 @@ class RyllAdapter constructor(
             station = o.firstStr("stationName", "stationTitle", "station") ?: "",
             stationAddress = o.firstStr("stationAddress", "address"),
             trackingNo = no,
+            courier = o.firstStr("expressName", "companyName", "cpName", "cpCode", "brandName") ?: "圆通速递",
             pickupCode = o.firstStr("pickupCode", "takeCode", "pickCode"),
             summary = o.firstStr("productName", "goodsName", "remark"),
             status = status,
