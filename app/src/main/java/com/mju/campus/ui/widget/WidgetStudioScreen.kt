@@ -72,8 +72,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.mju.campus.data.PlannedSlotCard
 import com.mju.campus.data.ResolvedWidgetPalette
-import com.mju.campus.data.Semester
+import com.mju.campus.data.WeekSlotLayoutPlanner
 import com.mju.campus.data.WeekWidgetLayout
 import com.mju.campus.data.WidgetPaletteResolver
 import com.mju.campus.data.WidgetStyleConfig
@@ -90,7 +91,6 @@ import com.mju.campus.ui.theme.GlassSectionLabel
 import com.mju.campus.ui.theme.LiquidColors
 import com.mju.campus.ui.theme.LiquidTopBar
 import com.mju.campus.widget.CampusWidgetKind
-import com.mju.campus.widget.WidgetWeekGridRenderer
 import com.mju.campus.widget.NextClassWidget
 import com.mju.campus.widget.PinWidgetStatus
 import com.mju.campus.widget.PlacedWidgetInfo
@@ -733,7 +733,7 @@ fun WidgetStudioEditor(
                 GlassSectionLabel("周课表排版风格（本周 / 七天组件）")
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "可自由选择紧凑卡片流或对标课表的时间网格视图；时间网格把无课时段直接留白，一眼看清何时有空。",
+                    "保持原版清晰原生字体，可选紧凑堆叠或按大节对齐留白；「空余留白」把无课时段直接留空、跨节长课自动拉长，一眼看清何时有空。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -745,7 +745,7 @@ fun WidgetStudioEditor(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     GlassChip(
-                        label = "紧凑卡片",
+                        label = "紧凑卡片（原版）",
                         selected = draft.weekLayout == WeekWidgetLayout.COMPACT_LIST,
                         accent = Color(draft.accentColorArgb),
                         onClick = {
@@ -759,7 +759,7 @@ fun WidgetStudioEditor(
                         }
                     )
                     GlassChip(
-                        label = "时间网格 · 看空课",
+                        label = "空余留白 · 对齐",
                         selected = draft.weekLayout == WeekWidgetLayout.TIME_GRID,
                         accent = Color(draft.accentColorArgb),
                         onClick = {
@@ -1331,37 +1331,94 @@ private fun WidgetPreviewOverlayContent(
                 }
                 Spacer(Modifier.height(5.dp))
                 if (style.weekLayout == WeekWidgetLayout.TIME_GRID) {
-                    val gridPreviewBmp by produceState<Bitmap?>(
-                        initialValue = null,
-                        key1 = is7Day,
-                        key2 = palette,
-                        key3 = Triple(style.textScale, style.showLocation, style.accentColorArgb)
-                    ) {
-                        value = withContext(Dispatchers.Default) {
-                            WidgetWeekGridRenderer.renderTimeGridBitmap(
-                                columns = WidgetWeekGridRenderer.samplePreviewColumns(is7Day),
-                                periodTimes = Semester.periodTimes,
-                                palette = palette,
-                                style = style,
-                                widthDp = if (is7Day) 304 else 288,
-                                heightDp = 244,
-                                is7Day = is7Day,
-                                maxPixelBudget = WidgetWeekGridRenderer.PREVIEW_GRID_PIXEL_BUDGET
-                            )
-                        }
+                    val planned = remember(is7Day) {
+                        WeekSlotLayoutPlanner.plan(WeekSlotLayoutPlanner.samplePreviewColumns(is7Day))
                     }
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
+                    val slotCount = if (planned.hasEvening) 5 else 4
+                    Row(
+                        Modifier.fillMaxWidth().weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(if (is7Day) 2.dp else 3.dp)
                     ) {
-                        if (gridPreviewBmp != null) {
-                            Image(
-                                bitmap = gridPreviewBmp!!.asImageBitmap(),
-                                contentDescription = null,
-                                contentScale = ContentScale.FillBounds,
-                                modifier = Modifier.fillMaxSize()
-                            )
+                        planned.columns.forEachIndexed { idx, col ->
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(if (col.isToday) Color(palette.todayColBgArgb) else Color.Transparent)
+                                    .padding(if (is7Day) 1.dp else 1.5.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    dayLabels.getOrElse(idx) { col.dayLabel },
+                                    color = if (col.isToday) accent else secondary,
+                                    fontSize = ((if (is7Day) 7.5f else 8f) * scale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Box(Modifier.fillMaxWidth().weight(1f)) {
+                                    // 单大节层（空槽纯透明留白）
+                                    Column(Modifier.fillMaxSize()) {
+                                        for (s in 0 until slotCount) {
+                                            Box(
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .weight(1f)
+                                                    .padding(vertical = 1.dp)
+                                            ) {
+                                                col.slots[s]?.let { card ->
+                                                    PreviewAlignedSlotCard(
+                                                        card = card,
+                                                        is7Day = is7Day,
+                                                        showLocation = style.showLocation,
+                                                        scale = scale,
+                                                        maxNameLines = 1
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    // 跨槽长课层（0..1 与 2..3）
+                                    Column(Modifier.fillMaxSize()) {
+                                        Box(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .weight(2f)
+                                                .padding(vertical = 1.dp)
+                                        ) {
+                                            col.span01?.let { card ->
+                                                PreviewAlignedSlotCard(
+                                                    card = card,
+                                                    is7Day = is7Day,
+                                                    showLocation = style.showLocation,
+                                                    scale = scale,
+                                                    maxNameLines = 3
+                                                )
+                                            }
+                                        }
+                                        Box(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .weight(2f)
+                                                .padding(vertical = 1.dp)
+                                        ) {
+                                            col.span23?.let { card ->
+                                                PreviewAlignedSlotCard(
+                                                    card = card,
+                                                    is7Day = is7Day,
+                                                    showLocation = style.showLocation,
+                                                    scale = scale,
+                                                    maxNameLines = 3
+                                                )
+                                            }
+                                        }
+                                        if (planned.hasEvening) {
+                                            Spacer(Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 } else {
@@ -1419,6 +1476,51 @@ private fun WidgetPreviewOverlayContent(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PreviewAlignedSlotCard(
+    card: PlannedSlotCard,
+    is7Day: Boolean,
+    showLocation: Boolean,
+    scale: Float,
+    maxNameLines: Int
+) {
+    val bgColor = when (Math.floorMod(card.colorIndex, 6)) {
+        0 -> Color(0xE64A6FE3)
+        1 -> Color(0xE62E9E8F)
+        2 -> Color(0xE6E07A3F)
+        3 -> Color(0xE6B65FCF)
+        4 -> Color(0xE6D94D6A)
+        else -> Color(0xE65AA02C)
+    }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .clip(RoundedCornerShape(if (is7Day) 4.dp else 5.dp))
+            .background(bgColor)
+            .padding(horizontal = if (is7Day) 2.dp else 3.dp, vertical = if (is7Day) 1.5.dp else 2.dp)
+    ) {
+        Text(
+            text = card.courseName,
+            color = Color.White,
+            fontSize = ((if (is7Day) 5.8f else 6.6f) * scale).sp,
+            lineHeight = ((if (is7Day) 6.8f else 7.6f) * scale).sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = maxNameLines,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (showLocation && card.location.isNotBlank() && maxNameLines >= 2) {
+            Text(
+                text = "@${card.location}",
+                color = Color(0xE6FFFFFF),
+                fontSize = ((if (is7Day) 5.2f else 5.8f) * scale).sp,
+                lineHeight = ((if (is7Day) 6.0f else 6.8f) * scale).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

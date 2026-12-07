@@ -20,8 +20,10 @@ import com.mju.campus.R
 import com.mju.campus.data.AppRepository
 import com.mju.campus.data.CampusWidgetSnapshot
 import com.mju.campus.data.NextClassInfo
+import com.mju.campus.data.PlannedSlotCard
 import com.mju.campus.data.ResolvedWidgetPalette
 import com.mju.campus.data.Semester
+import com.mju.campus.data.WeekSlotLayoutPlanner
 import com.mju.campus.data.WeekWidgetLayout
 import com.mju.campus.data.WidgetCourseStatus
 import com.mju.campus.data.WidgetStyleConfig
@@ -266,6 +268,178 @@ class NextClassWidget : AppWidgetProvider() {
                     WeekCardIds(R.id.week7_card_6_3, R.id.week7_p_6_3, R.id.week7_n_6_3, R.id.week7_r_6_3)
                 ),
                 R.id.week7_more_6
+            )
+        )
+
+        private data class AlignedSlotIds(val wrap: Int, val card: Int, val period: Int, val name: Int, val room: Int)
+        private data class AlignedWeekColIds(
+            val col: Int,
+            val header: Int,
+            val slots: List<AlignedSlotIds>,
+            val span01: AlignedSlotIds,
+            val span23: AlignedSlotIds,
+            val spanTail: Int
+        )
+
+        private val WEEK_ALIGNED_COLS = listOf(
+            AlignedWeekColIds(
+                R.id.weeka_col_0, R.id.weeka_hd_0,
+                listOf(
+                    AlignedSlotIds(R.id.weeka_slot_0_0, R.id.weeka_card_0_0, R.id.weeka_p_0_0, R.id.weeka_n_0_0, R.id.weeka_r_0_0),
+                    AlignedSlotIds(R.id.weeka_slot_0_1, R.id.weeka_card_0_1, R.id.weeka_p_0_1, R.id.weeka_n_0_1, R.id.weeka_r_0_1),
+                    AlignedSlotIds(R.id.weeka_slot_0_2, R.id.weeka_card_0_2, R.id.weeka_p_0_2, R.id.weeka_n_0_2, R.id.weeka_r_0_2),
+                    AlignedSlotIds(R.id.weeka_slot_0_3, R.id.weeka_card_0_3, R.id.weeka_p_0_3, R.id.weeka_n_0_3, R.id.weeka_r_0_3),
+                    AlignedSlotIds(R.id.weeka_slot_0_4, R.id.weeka_card_0_4, R.id.weeka_p_0_4, R.id.weeka_n_0_4, R.id.weeka_r_0_4)
+                ),
+                AlignedSlotIds(R.id.weeka_span01_0, R.id.weeka_span01_card_0, R.id.weeka_span01_p_0, R.id.weeka_span01_n_0, R.id.weeka_span01_r_0),
+                AlignedSlotIds(R.id.weeka_span23_0, R.id.weeka_span23_card_0, R.id.weeka_span23_p_0, R.id.weeka_span23_n_0, R.id.weeka_span23_r_0),
+                R.id.weeka_spantail_0
+            ),
+            AlignedWeekColIds(
+                R.id.weeka_col_1, R.id.weeka_hd_1,
+                listOf(
+                    AlignedSlotIds(R.id.weeka_slot_1_0, R.id.weeka_card_1_0, R.id.weeka_p_1_0, R.id.weeka_n_1_0, R.id.weeka_r_1_0),
+                    AlignedSlotIds(R.id.weeka_slot_1_1, R.id.weeka_card_1_1, R.id.weeka_p_1_1, R.id.weeka_n_1_1, R.id.weeka_r_1_1),
+                    AlignedSlotIds(R.id.weeka_slot_1_2, R.id.weeka_card_1_2, R.id.weeka_p_1_2, R.id.weeka_n_1_2, R.id.weeka_r_1_2),
+                    AlignedSlotIds(R.id.weeka_slot_1_3, R.id.weeka_card_1_3, R.id.weeka_p_1_3, R.id.weeka_n_1_3, R.id.weeka_r_1_3),
+                    AlignedSlotIds(R.id.weeka_slot_1_4, R.id.weeka_card_1_4, R.id.weeka_p_1_4, R.id.weeka_n_1_4, R.id.weeka_r_1_4)
+                ),
+                AlignedSlotIds(R.id.weeka_span01_1, R.id.weeka_span01_card_1, R.id.weeka_span01_p_1, R.id.weeka_span01_n_1, R.id.weeka_span01_r_1),
+                AlignedSlotIds(R.id.weeka_span23_1, R.id.weeka_span23_card_1, R.id.weeka_span23_p_1, R.id.weeka_span23_n_1, R.id.weeka_span23_r_1),
+                R.id.weeka_spantail_1
+            ),
+            AlignedWeekColIds(
+                R.id.weeka_col_2, R.id.weeka_hd_2,
+                listOf(
+                    AlignedSlotIds(R.id.weeka_slot_2_0, R.id.weeka_card_2_0, R.id.weeka_p_2_0, R.id.weeka_n_2_0, R.id.weeka_r_2_0),
+                    AlignedSlotIds(R.id.weeka_slot_2_1, R.id.weeka_card_2_1, R.id.weeka_p_2_1, R.id.weeka_n_2_1, R.id.weeka_r_2_1),
+                    AlignedSlotIds(R.id.weeka_slot_2_2, R.id.weeka_card_2_2, R.id.weeka_p_2_2, R.id.weeka_n_2_2, R.id.weeka_r_2_2),
+                    AlignedSlotIds(R.id.weeka_slot_2_3, R.id.weeka_card_2_3, R.id.weeka_p_2_3, R.id.weeka_n_2_3, R.id.weeka_r_2_3),
+                    AlignedSlotIds(R.id.weeka_slot_2_4, R.id.weeka_card_2_4, R.id.weeka_p_2_4, R.id.weeka_n_2_4, R.id.weeka_r_2_4)
+                ),
+                AlignedSlotIds(R.id.weeka_span01_2, R.id.weeka_span01_card_2, R.id.weeka_span01_p_2, R.id.weeka_span01_n_2, R.id.weeka_span01_r_2),
+                AlignedSlotIds(R.id.weeka_span23_2, R.id.weeka_span23_card_2, R.id.weeka_span23_p_2, R.id.weeka_span23_n_2, R.id.weeka_span23_r_2),
+                R.id.weeka_spantail_2
+            ),
+            AlignedWeekColIds(
+                R.id.weeka_col_3, R.id.weeka_hd_3,
+                listOf(
+                    AlignedSlotIds(R.id.weeka_slot_3_0, R.id.weeka_card_3_0, R.id.weeka_p_3_0, R.id.weeka_n_3_0, R.id.weeka_r_3_0),
+                    AlignedSlotIds(R.id.weeka_slot_3_1, R.id.weeka_card_3_1, R.id.weeka_p_3_1, R.id.weeka_n_3_1, R.id.weeka_r_3_1),
+                    AlignedSlotIds(R.id.weeka_slot_3_2, R.id.weeka_card_3_2, R.id.weeka_p_3_2, R.id.weeka_n_3_2, R.id.weeka_r_3_2),
+                    AlignedSlotIds(R.id.weeka_slot_3_3, R.id.weeka_card_3_3, R.id.weeka_p_3_3, R.id.weeka_n_3_3, R.id.weeka_r_3_3),
+                    AlignedSlotIds(R.id.weeka_slot_3_4, R.id.weeka_card_3_4, R.id.weeka_p_3_4, R.id.weeka_n_3_4, R.id.weeka_r_3_4)
+                ),
+                AlignedSlotIds(R.id.weeka_span01_3, R.id.weeka_span01_card_3, R.id.weeka_span01_p_3, R.id.weeka_span01_n_3, R.id.weeka_span01_r_3),
+                AlignedSlotIds(R.id.weeka_span23_3, R.id.weeka_span23_card_3, R.id.weeka_span23_p_3, R.id.weeka_span23_n_3, R.id.weeka_span23_r_3),
+                R.id.weeka_spantail_3
+            ),
+            AlignedWeekColIds(
+                R.id.weeka_col_4, R.id.weeka_hd_4,
+                listOf(
+                    AlignedSlotIds(R.id.weeka_slot_4_0, R.id.weeka_card_4_0, R.id.weeka_p_4_0, R.id.weeka_n_4_0, R.id.weeka_r_4_0),
+                    AlignedSlotIds(R.id.weeka_slot_4_1, R.id.weeka_card_4_1, R.id.weeka_p_4_1, R.id.weeka_n_4_1, R.id.weeka_r_4_1),
+                    AlignedSlotIds(R.id.weeka_slot_4_2, R.id.weeka_card_4_2, R.id.weeka_p_4_2, R.id.weeka_n_4_2, R.id.weeka_r_4_2),
+                    AlignedSlotIds(R.id.weeka_slot_4_3, R.id.weeka_card_4_3, R.id.weeka_p_4_3, R.id.weeka_n_4_3, R.id.weeka_r_4_3),
+                    AlignedSlotIds(R.id.weeka_slot_4_4, R.id.weeka_card_4_4, R.id.weeka_p_4_4, R.id.weeka_n_4_4, R.id.weeka_r_4_4)
+                ),
+                AlignedSlotIds(R.id.weeka_span01_4, R.id.weeka_span01_card_4, R.id.weeka_span01_p_4, R.id.weeka_span01_n_4, R.id.weeka_span01_r_4),
+                AlignedSlotIds(R.id.weeka_span23_4, R.id.weeka_span23_card_4, R.id.weeka_span23_p_4, R.id.weeka_span23_n_4, R.id.weeka_span23_r_4),
+                R.id.weeka_spantail_4
+            )
+        )
+
+        private val WEEK7_ALIGNED_COLS = listOf(
+            AlignedWeekColIds(
+                R.id.week7a_col_0, R.id.week7a_hd_0,
+                listOf(
+                    AlignedSlotIds(R.id.week7a_slot_0_0, R.id.week7a_card_0_0, R.id.week7a_p_0_0, R.id.week7a_n_0_0, R.id.week7a_r_0_0),
+                    AlignedSlotIds(R.id.week7a_slot_0_1, R.id.week7a_card_0_1, R.id.week7a_p_0_1, R.id.week7a_n_0_1, R.id.week7a_r_0_1),
+                    AlignedSlotIds(R.id.week7a_slot_0_2, R.id.week7a_card_0_2, R.id.week7a_p_0_2, R.id.week7a_n_0_2, R.id.week7a_r_0_2),
+                    AlignedSlotIds(R.id.week7a_slot_0_3, R.id.week7a_card_0_3, R.id.week7a_p_0_3, R.id.week7a_n_0_3, R.id.week7a_r_0_3),
+                    AlignedSlotIds(R.id.week7a_slot_0_4, R.id.week7a_card_0_4, R.id.week7a_p_0_4, R.id.week7a_n_0_4, R.id.week7a_r_0_4)
+                ),
+                AlignedSlotIds(R.id.week7a_span01_0, R.id.week7a_span01_card_0, R.id.week7a_span01_p_0, R.id.week7a_span01_n_0, R.id.week7a_span01_r_0),
+                AlignedSlotIds(R.id.week7a_span23_0, R.id.week7a_span23_card_0, R.id.week7a_span23_p_0, R.id.week7a_span23_n_0, R.id.week7a_span23_r_0),
+                R.id.week7a_spantail_0
+            ),
+            AlignedWeekColIds(
+                R.id.week7a_col_1, R.id.week7a_hd_1,
+                listOf(
+                    AlignedSlotIds(R.id.week7a_slot_1_0, R.id.week7a_card_1_0, R.id.week7a_p_1_0, R.id.week7a_n_1_0, R.id.week7a_r_1_0),
+                    AlignedSlotIds(R.id.week7a_slot_1_1, R.id.week7a_card_1_1, R.id.week7a_p_1_1, R.id.week7a_n_1_1, R.id.week7a_r_1_1),
+                    AlignedSlotIds(R.id.week7a_slot_1_2, R.id.week7a_card_1_2, R.id.week7a_p_1_2, R.id.week7a_n_1_2, R.id.week7a_r_1_2),
+                    AlignedSlotIds(R.id.week7a_slot_1_3, R.id.week7a_card_1_3, R.id.week7a_p_1_3, R.id.week7a_n_1_3, R.id.week7a_r_1_3),
+                    AlignedSlotIds(R.id.week7a_slot_1_4, R.id.week7a_card_1_4, R.id.week7a_p_1_4, R.id.week7a_n_1_4, R.id.week7a_r_1_4)
+                ),
+                AlignedSlotIds(R.id.week7a_span01_1, R.id.week7a_span01_card_1, R.id.week7a_span01_p_1, R.id.week7a_span01_n_1, R.id.week7a_span01_r_1),
+                AlignedSlotIds(R.id.week7a_span23_1, R.id.week7a_span23_card_1, R.id.week7a_span23_p_1, R.id.week7a_span23_n_1, R.id.week7a_span23_r_1),
+                R.id.week7a_spantail_1
+            ),
+            AlignedWeekColIds(
+                R.id.week7a_col_2, R.id.week7a_hd_2,
+                listOf(
+                    AlignedSlotIds(R.id.week7a_slot_2_0, R.id.week7a_card_2_0, R.id.week7a_p_2_0, R.id.week7a_n_2_0, R.id.week7a_r_2_0),
+                    AlignedSlotIds(R.id.week7a_slot_2_1, R.id.week7a_card_2_1, R.id.week7a_p_2_1, R.id.week7a_n_2_1, R.id.week7a_r_2_1),
+                    AlignedSlotIds(R.id.week7a_slot_2_2, R.id.week7a_card_2_2, R.id.week7a_p_2_2, R.id.week7a_n_2_2, R.id.week7a_r_2_2),
+                    AlignedSlotIds(R.id.week7a_slot_2_3, R.id.week7a_card_2_3, R.id.week7a_p_2_3, R.id.week7a_n_2_3, R.id.week7a_r_2_3),
+                    AlignedSlotIds(R.id.week7a_slot_2_4, R.id.week7a_card_2_4, R.id.week7a_p_2_4, R.id.week7a_n_2_4, R.id.week7a_r_2_4)
+                ),
+                AlignedSlotIds(R.id.week7a_span01_2, R.id.week7a_span01_card_2, R.id.week7a_span01_p_2, R.id.week7a_span01_n_2, R.id.week7a_span01_r_2),
+                AlignedSlotIds(R.id.week7a_span23_2, R.id.week7a_span23_card_2, R.id.week7a_span23_p_2, R.id.week7a_span23_n_2, R.id.week7a_span23_r_2),
+                R.id.week7a_spantail_2
+            ),
+            AlignedWeekColIds(
+                R.id.week7a_col_3, R.id.week7a_hd_3,
+                listOf(
+                    AlignedSlotIds(R.id.week7a_slot_3_0, R.id.week7a_card_3_0, R.id.week7a_p_3_0, R.id.week7a_n_3_0, R.id.week7a_r_3_0),
+                    AlignedSlotIds(R.id.week7a_slot_3_1, R.id.week7a_card_3_1, R.id.week7a_p_3_1, R.id.week7a_n_3_1, R.id.week7a_r_3_1),
+                    AlignedSlotIds(R.id.week7a_slot_3_2, R.id.week7a_card_3_2, R.id.week7a_p_3_2, R.id.week7a_n_3_2, R.id.week7a_r_3_2),
+                    AlignedSlotIds(R.id.week7a_slot_3_3, R.id.week7a_card_3_3, R.id.week7a_p_3_3, R.id.week7a_n_3_3, R.id.week7a_r_3_3),
+                    AlignedSlotIds(R.id.week7a_slot_3_4, R.id.week7a_card_3_4, R.id.week7a_p_3_4, R.id.week7a_n_3_4, R.id.week7a_r_3_4)
+                ),
+                AlignedSlotIds(R.id.week7a_span01_3, R.id.week7a_span01_card_3, R.id.week7a_span01_p_3, R.id.week7a_span01_n_3, R.id.week7a_span01_r_3),
+                AlignedSlotIds(R.id.week7a_span23_3, R.id.week7a_span23_card_3, R.id.week7a_span23_p_3, R.id.week7a_span23_n_3, R.id.week7a_span23_r_3),
+                R.id.week7a_spantail_3
+            ),
+            AlignedWeekColIds(
+                R.id.week7a_col_4, R.id.week7a_hd_4,
+                listOf(
+                    AlignedSlotIds(R.id.week7a_slot_4_0, R.id.week7a_card_4_0, R.id.week7a_p_4_0, R.id.week7a_n_4_0, R.id.week7a_r_4_0),
+                    AlignedSlotIds(R.id.week7a_slot_4_1, R.id.week7a_card_4_1, R.id.week7a_p_4_1, R.id.week7a_n_4_1, R.id.week7a_r_4_1),
+                    AlignedSlotIds(R.id.week7a_slot_4_2, R.id.week7a_card_4_2, R.id.week7a_p_4_2, R.id.week7a_n_4_2, R.id.week7a_r_4_2),
+                    AlignedSlotIds(R.id.week7a_slot_4_3, R.id.week7a_card_4_3, R.id.week7a_p_4_3, R.id.week7a_n_4_3, R.id.week7a_r_4_3),
+                    AlignedSlotIds(R.id.week7a_slot_4_4, R.id.week7a_card_4_4, R.id.week7a_p_4_4, R.id.week7a_n_4_4, R.id.week7a_r_4_4)
+                ),
+                AlignedSlotIds(R.id.week7a_span01_4, R.id.week7a_span01_card_4, R.id.week7a_span01_p_4, R.id.week7a_span01_n_4, R.id.week7a_span01_r_4),
+                AlignedSlotIds(R.id.week7a_span23_4, R.id.week7a_span23_card_4, R.id.week7a_span23_p_4, R.id.week7a_span23_n_4, R.id.week7a_span23_r_4),
+                R.id.week7a_spantail_4
+            ),
+            AlignedWeekColIds(
+                R.id.week7a_col_5, R.id.week7a_hd_5,
+                listOf(
+                    AlignedSlotIds(R.id.week7a_slot_5_0, R.id.week7a_card_5_0, R.id.week7a_p_5_0, R.id.week7a_n_5_0, R.id.week7a_r_5_0),
+                    AlignedSlotIds(R.id.week7a_slot_5_1, R.id.week7a_card_5_1, R.id.week7a_p_5_1, R.id.week7a_n_5_1, R.id.week7a_r_5_1),
+                    AlignedSlotIds(R.id.week7a_slot_5_2, R.id.week7a_card_5_2, R.id.week7a_p_5_2, R.id.week7a_n_5_2, R.id.week7a_r_5_2),
+                    AlignedSlotIds(R.id.week7a_slot_5_3, R.id.week7a_card_5_3, R.id.week7a_p_5_3, R.id.week7a_n_5_3, R.id.week7a_r_5_3),
+                    AlignedSlotIds(R.id.week7a_slot_5_4, R.id.week7a_card_5_4, R.id.week7a_p_5_4, R.id.week7a_n_5_4, R.id.week7a_r_5_4)
+                ),
+                AlignedSlotIds(R.id.week7a_span01_5, R.id.week7a_span01_card_5, R.id.week7a_span01_p_5, R.id.week7a_span01_n_5, R.id.week7a_span01_r_5),
+                AlignedSlotIds(R.id.week7a_span23_5, R.id.week7a_span23_card_5, R.id.week7a_span23_p_5, R.id.week7a_span23_n_5, R.id.week7a_span23_r_5),
+                R.id.week7a_spantail_5
+            ),
+            AlignedWeekColIds(
+                R.id.week7a_col_6, R.id.week7a_hd_6,
+                listOf(
+                    AlignedSlotIds(R.id.week7a_slot_6_0, R.id.week7a_card_6_0, R.id.week7a_p_6_0, R.id.week7a_n_6_0, R.id.week7a_r_6_0),
+                    AlignedSlotIds(R.id.week7a_slot_6_1, R.id.week7a_card_6_1, R.id.week7a_p_6_1, R.id.week7a_n_6_1, R.id.week7a_r_6_1),
+                    AlignedSlotIds(R.id.week7a_slot_6_2, R.id.week7a_card_6_2, R.id.week7a_p_6_2, R.id.week7a_n_6_2, R.id.week7a_r_6_2),
+                    AlignedSlotIds(R.id.week7a_slot_6_3, R.id.week7a_card_6_3, R.id.week7a_p_6_3, R.id.week7a_n_6_3, R.id.week7a_r_6_3),
+                    AlignedSlotIds(R.id.week7a_slot_6_4, R.id.week7a_card_6_4, R.id.week7a_p_6_4, R.id.week7a_n_6_4, R.id.week7a_r_6_4)
+                ),
+                AlignedSlotIds(R.id.week7a_span01_6, R.id.week7a_span01_card_6, R.id.week7a_span01_p_6, R.id.week7a_span01_n_6, R.id.week7a_span01_r_6),
+                AlignedSlotIds(R.id.week7a_span23_6, R.id.week7a_span23_card_6, R.id.week7a_span23_p_6, R.id.week7a_span23_n_6, R.id.week7a_span23_r_6),
+                R.id.week7a_spantail_6
             )
         )
 
@@ -1035,6 +1209,37 @@ class NextClassWidget : AppWidgetProvider() {
             return views
         }
 
+        private fun bindAlignedSlotCard(
+            views: RemoteViews,
+            ids: AlignedSlotIds,
+            card: PlannedSlotCard?,
+            style: WidgetStyleConfig,
+            periodSp: Float,
+            nameSp: Float,
+            roomSp: Float
+        ) {
+            if (card == null) {
+                views.setViewVisibility(ids.wrap, View.INVISIBLE)
+                return
+            }
+            views.setViewVisibility(ids.wrap, View.VISIBLE)
+            val bg = if (card.isConflict) R.drawable.widget_course_conflict
+            else COURSE_BG_RES[Math.floorMod(card.colorIndex, COURSE_BG_RES.size)]
+            views.setInt(ids.card, "setBackgroundResource", bg)
+            views.setTextViewText(ids.period, card.periodText)
+            views.setTextViewText(ids.name, card.courseName)
+            val scale = style.textScale
+            setScaledTextSize(views, ids.period, periodSp, scale)
+            setScaledTextSize(views, ids.name, nameSp, scale)
+            if (style.showLocation && card.location.isNotBlank()) {
+                views.setViewVisibility(ids.room, View.VISIBLE)
+                views.setTextViewText(ids.room, "@${card.location}")
+                setScaledTextSize(views, ids.room, roomSp, scale)
+            } else {
+                views.setViewVisibility(ids.room, View.GONE)
+            }
+        }
+
         private fun buildWeekScheduleViews(
             context: Context,
             mgr: AppWidgetManager,
@@ -1042,8 +1247,9 @@ class NextClassWidget : AppWidgetProvider() {
             snapshot: CampusWidgetSnapshot,
             style: WidgetStyleConfig
         ): RemoteViews {
-            val views = RemoteViews(context.packageName, R.layout.widget_week_schedule)
-            val useTimeGrid = style.weekLayout == WeekWidgetLayout.TIME_GRID && snapshot.hasScheduleData
+            val useAligned = style.weekLayout == WeekWidgetLayout.TIME_GRID && snapshot.hasScheduleData
+            val layoutRes = if (useAligned) R.layout.widget_week_schedule_aligned else R.layout.widget_week_schedule
+            val views = RemoteViews(context.packageName, layoutRes)
             val palette = applyGlassBackdrop(
                 context = context,
                 mgr = mgr,
@@ -1051,8 +1257,7 @@ class NextClassWidget : AppWidgetProvider() {
                 kind = CampusWidgetKind.WEEK_SCHEDULE,
                 style = style,
                 views = views,
-                bgImageId = R.id.week_bg_image,
-                maxPixelBudget = if (useTimeGrid) WidgetWeekGridRenderer.REMOTE_BACKDROP_PIXEL_BUDGET else null
+                bgImageId = R.id.week_bg_image
             )
             views.setOnClickPendingIntent(R.id.week_root, launchIntent(context, openToday = false))
             bindRefreshButton(context, views, R.id.week_refresh, style, palette)
@@ -1077,7 +1282,6 @@ class NextClassWidget : AppWidgetProvider() {
 
             if (!snapshot.hasScheduleData) {
                 views.setViewVisibility(R.id.week_grid, View.GONE)
-                views.setViewVisibility(R.id.week_time_grid_image, View.GONE)
                 views.setViewVisibility(R.id.week_footer, View.GONE)
                 views.setViewVisibility(R.id.week_empty, View.VISIBLE)
                 views.setTextViewText(R.id.week_empty, "还没有课表数据，点此打开 Mju 同步")
@@ -1085,31 +1289,49 @@ class NextClassWidget : AppWidgetProvider() {
             }
 
             views.setViewVisibility(R.id.week_empty, View.GONE)
+            views.setViewVisibility(R.id.week_grid, View.VISIBLE)
 
-            if (useTimeGrid) {
-                views.setViewVisibility(R.id.week_grid, View.GONE)
-                views.setViewVisibility(R.id.week_time_grid_image, View.VISIBLE)
-                val (wDp, hDp) = WidgetGlassRenderer.resolveWidgetSizeDp(
-                    mgr,
-                    widgetId,
-                    CampusWidgetKind.WEEK_SCHEDULE.defaultWidthDp,
-                    CampusWidgetKind.WEEK_SCHEDULE.defaultHeightDp
-                )
-                val footerReserveDp = if (snapshot.weekendCount > 0) 18 else 0
-                val gridBmp = WidgetWeekGridRenderer.renderTimeGridBitmap(
-                    columns = snapshot.weekColumns,
-                    periodTimes = snapshot.periodTimes,
-                    palette = palette,
-                    style = style,
-                    widthDp = (wDp - 22).coerceAtLeast(160),
-                    heightDp = (hDp - 44 - footerReserveDp).coerceAtLeast(140),
-                    is7Day = false
-                )
-                views.setImageViewBitmap(R.id.week_time_grid_image, gridBmp)
+            if (useAligned) {
+                val planned = WeekSlotLayoutPlanner.plan(snapshot.weekColumns)
+                WEEK_ALIGNED_COLS.forEachIndexed { dIdx, colIds ->
+                    val dayCol = planned.columns.getOrNull(dIdx)
+                    if (dayCol == null) {
+                        views.setViewVisibility(colIds.col, View.GONE)
+                        return@forEachIndexed
+                    }
+                    views.setViewVisibility(colIds.col, View.VISIBLE)
+                    views.setTextViewText(colIds.header, dayCol.dayLabel)
+                    views.setTextColor(
+                        colIds.header,
+                        if (dayCol.isToday) palette.accentText else palette.secondaryText
+                    )
+                    setScaledTextSize(views, colIds.header, 10f, scale)
+                    applyTodayColStyle(views, colIds.col, dayCol.isToday, palette)
+
+                    val slotPeriodSp = if (planned.hasEvening) 8f else 8.5f
+                    val slotNameSp = if (planned.hasEvening) 9f else 9.5f
+                    val slotRoomSp = if (planned.hasEvening) 7.5f else 8f
+
+                    for (sIdx in 0..3) {
+                        bindAlignedSlotCard(
+                            views, colIds.slots[sIdx], dayCol.slots[sIdx],
+                            style, slotPeriodSp, slotNameSp, slotRoomSp
+                        )
+                    }
+                    if (planned.hasEvening) {
+                        bindAlignedSlotCard(
+                            views, colIds.slots[4], dayCol.slots[4],
+                            style, slotPeriodSp, slotNameSp, slotRoomSp
+                        )
+                        views.setViewVisibility(colIds.spanTail, View.INVISIBLE)
+                    } else {
+                        views.setViewVisibility(colIds.slots[4].wrap, View.GONE)
+                        views.setViewVisibility(colIds.spanTail, View.GONE)
+                    }
+                    bindAlignedSlotCard(views, colIds.span01, dayCol.span01, style, slotPeriodSp, slotNameSp, slotRoomSp)
+                    bindAlignedSlotCard(views, colIds.span23, dayCol.span23, style, slotPeriodSp, slotNameSp, slotRoomSp)
+                }
             } else {
-                views.setViewVisibility(R.id.week_time_grid_image, View.GONE)
-                views.setViewVisibility(R.id.week_grid, View.VISIBLE)
-
                 WEEK_COLS.forEachIndexed { dIdx, colIds ->
                     val dayCol = snapshot.weekColumns.getOrNull(dIdx)
                     if (dayCol == null) {
@@ -1328,8 +1550,9 @@ class NextClassWidget : AppWidgetProvider() {
             snapshot: CampusWidgetSnapshot,
             style: WidgetStyleConfig
         ): RemoteViews {
-            val views = RemoteViews(context.packageName, R.layout.widget_week7_schedule)
-            val useTimeGrid = style.weekLayout == WeekWidgetLayout.TIME_GRID && snapshot.hasScheduleData
+            val useAligned = style.weekLayout == WeekWidgetLayout.TIME_GRID && snapshot.hasScheduleData
+            val layoutRes = if (useAligned) R.layout.widget_week7_schedule_aligned else R.layout.widget_week7_schedule
+            val views = RemoteViews(context.packageName, layoutRes)
             val palette = applyGlassBackdrop(
                 context = context,
                 mgr = mgr,
@@ -1337,8 +1560,7 @@ class NextClassWidget : AppWidgetProvider() {
                 kind = CampusWidgetKind.WEEK7_SCHEDULE,
                 style = style,
                 views = views,
-                bgImageId = R.id.week7_bg_image,
-                maxPixelBudget = if (useTimeGrid) WidgetWeekGridRenderer.REMOTE_BACKDROP_PIXEL_BUDGET else null
+                bgImageId = R.id.week7_bg_image
             )
             views.setOnClickPendingIntent(R.id.week7_root, launchIntent(context, openToday = false))
             bindRefreshButton(context, views, R.id.week7_refresh, style, palette)
@@ -1361,40 +1583,58 @@ class NextClassWidget : AppWidgetProvider() {
 
             if (!snapshot.hasScheduleData) {
                 views.setViewVisibility(R.id.week7_grid, View.GONE)
-                views.setViewVisibility(R.id.week7_time_grid_image, View.GONE)
                 views.setViewVisibility(R.id.week7_empty, View.VISIBLE)
                 views.setTextViewText(R.id.week7_empty, "还没有课表数据，点此打开 Mju 同步")
                 return views
             }
 
             views.setViewVisibility(R.id.week7_empty, View.GONE)
-
-            if (useTimeGrid) {
-                views.setViewVisibility(R.id.week7_grid, View.GONE)
-                views.setViewVisibility(R.id.week7_time_grid_image, View.VISIBLE)
-                val (wDp, hDp) = WidgetGlassRenderer.resolveWidgetSizeDp(
-                    mgr,
-                    widgetId,
-                    CampusWidgetKind.WEEK7_SCHEDULE.defaultWidthDp,
-                    CampusWidgetKind.WEEK7_SCHEDULE.defaultHeightDp
-                )
-                val gridBmp = WidgetWeekGridRenderer.renderTimeGridBitmap(
-                    columns = snapshot.fullWeekColumns,
-                    periodTimes = snapshot.periodTimes,
-                    palette = palette,
-                    style = style,
-                    widthDp = (wDp - 16).coerceAtLeast(180),
-                    heightDp = (hDp - 42).coerceAtLeast(140),
-                    is7Day = true
-                )
-                views.setImageViewBitmap(R.id.week7_time_grid_image, gridBmp)
-                return views
-            }
-
-            views.setViewVisibility(R.id.week7_time_grid_image, View.GONE)
             views.setViewVisibility(R.id.week7_grid, View.VISIBLE)
 
             val shortDays = listOf("一", "二", "三", "四", "五", "六", "日")
+            if (useAligned) {
+                val planned = WeekSlotLayoutPlanner.plan(snapshot.fullWeekColumns)
+                WEEK7_ALIGNED_COLS.forEachIndexed { dIdx, colIds ->
+                    val dayCol = planned.columns.getOrNull(dIdx)
+                    if (dayCol == null) {
+                        views.setViewVisibility(colIds.col, View.GONE)
+                        return@forEachIndexed
+                    }
+                    views.setViewVisibility(colIds.col, View.VISIBLE)
+                    views.setTextViewText(colIds.header, shortDays.getOrElse(dIdx) { dayCol.dayLabel })
+                    views.setTextColor(
+                        colIds.header,
+                        if (dayCol.isToday) palette.accentText else palette.secondaryText
+                    )
+                    setScaledTextSize(views, colIds.header, 9.5f, scale)
+                    applyTodayColStyle(views, colIds.col, dayCol.isToday, palette)
+
+                    val slotPeriodSp = if (planned.hasEvening) 7f else 7.5f
+                    val slotNameSp = if (planned.hasEvening) 8f else 8.5f
+                    val slotRoomSp = if (planned.hasEvening) 6.5f else 7f
+
+                    for (sIdx in 0..3) {
+                        bindAlignedSlotCard(
+                            views, colIds.slots[sIdx], dayCol.slots[sIdx],
+                            style, slotPeriodSp, slotNameSp, slotRoomSp
+                        )
+                    }
+                    if (planned.hasEvening) {
+                        bindAlignedSlotCard(
+                            views, colIds.slots[4], dayCol.slots[4],
+                            style, slotPeriodSp, slotNameSp, slotRoomSp
+                        )
+                        views.setViewVisibility(colIds.spanTail, View.INVISIBLE)
+                    } else {
+                        views.setViewVisibility(colIds.slots[4].wrap, View.GONE)
+                        views.setViewVisibility(colIds.spanTail, View.GONE)
+                    }
+                    bindAlignedSlotCard(views, colIds.span01, dayCol.span01, style, slotPeriodSp, slotNameSp, slotRoomSp)
+                    bindAlignedSlotCard(views, colIds.span23, dayCol.span23, style, slotPeriodSp, slotNameSp, slotRoomSp)
+                }
+                return views
+            }
+
             WEEK7_COLS.forEachIndexed { dIdx, colIds ->
                 val dayCol = snapshot.fullWeekColumns.getOrNull(dIdx)
                 if (dayCol == null) {

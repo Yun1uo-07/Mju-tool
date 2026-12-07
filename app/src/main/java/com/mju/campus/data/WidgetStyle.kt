@@ -30,7 +30,7 @@ enum class WidgetTextTone {
 /**
  * 本周/七天课表小组件排版风格：
  * - [COMPACT_LIST]：原版紧凑卡片流（按天紧凑堆叠课程卡片）
- * - [TIME_GRID]：对标课表的时间网格视图（左侧节次+上下课时间，空余时段直观留白）
+ * - [TIME_GRID]：原生清晰文字的「空余留白 · 时间对齐」版（按 4/5 大节对齐，无课时段纯透明留白，长课自动跨槽拉长）
  */
 @Serializable
 enum class WeekWidgetLayout {

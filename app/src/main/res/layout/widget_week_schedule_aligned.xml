@@ -1,0 +1,405 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/week_frame"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/week_bg_image"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_bg" />
+
+    <LinearLayout
+        android:id="@+id/week_root"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingStart="11dp"
+        android:paddingEnd="11dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/week_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/widget_pill"
+                android:includeFontPadding="false"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:textColor="#0A84FF"
+                android:textSize="10.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/week_sub"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:gravity="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="#60646C"
+                android:textSize="10.5sp" />
+
+            <ImageView
+                android:id="@+id/week_refresh"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_marginStart="6dp"
+                android:contentDescription="刷新小组件"
+                android:padding="2dp"
+                android:src="@drawable/ic_widget_refresh"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/week_grid"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="7dp"
+            android:layout_weight="1"
+            android:orientation="horizontal">
+
+            <!-- 周一列 -->
+            <LinearLayout android:id="@+id/weeka_col_0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:paddingStart="2dp" android:paddingEnd="2dp" android:paddingTop="3dp" android:paddingBottom="2dp">
+                <TextView android:id="@+id/weeka_hd_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:includeFontPadding="false" android:text="周一" android:textColor="#60646C" android:textSize="10sp" android:textStyle="bold" />
+                <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginTop="4dp" android:layout_weight="1">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+                        <FrameLayout android:id="@+id/weeka_slot_0_0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_card_0_0" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_0" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_0_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_0_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_0_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_slot_0_1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_card_0_1" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_1" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_0_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_0_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_0_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_slot_0_2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_card_0_2" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_2" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_0_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_0_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_0_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_slot_0_3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_card_0_3" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_3" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_0_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_0_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_0_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_slot_0_4" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="gone">
+                            <LinearLayout android:id="@+id/weeka_card_0_4" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_4" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_0_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_0_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_0_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+                        <FrameLayout android:id="@+id/weeka_span01_0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="2" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_span01_card_0" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_0" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_span01_p_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_span01_n_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="4" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_span01_r_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_span23_0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="2" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_span23_card_0" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_2" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_span23_p_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_span23_n_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="4" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_span23_r_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_spantail_0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:visibility="gone" />
+                    </LinearLayout>
+                </FrameLayout>
+            </LinearLayout>
+
+            <!-- 周二列 -->
+            <LinearLayout android:id="@+id/weeka_col_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="2dp" android:layout_weight="1" android:orientation="vertical" android:paddingStart="2dp" android:paddingEnd="2dp" android:paddingTop="3dp" android:paddingBottom="2dp">
+                <TextView android:id="@+id/weeka_hd_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:includeFontPadding="false" android:text="周二" android:textColor="#60646C" android:textSize="10sp" android:textStyle="bold" />
+                <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginTop="4dp" android:layout_weight="1">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+                        <FrameLayout android:id="@+id/weeka_slot_1_0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_card_1_0" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_0" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_1_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_1_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_1_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_slot_1_1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_card_1_1" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_1" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_1_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_1_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_1_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_slot_1_2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_card_1_2" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_2" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_1_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_1_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_1_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_slot_1_3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_card_1_3" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_3" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_1_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_1_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_1_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_slot_1_4" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="gone">
+                            <LinearLayout android:id="@+id/weeka_card_1_4" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_4" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_1_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_1_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_1_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+                        <FrameLayout android:id="@+id/weeka_span01_1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="2" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_span01_card_1" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_0" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_span01_p_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_span01_n_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="4" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_span01_r_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_span23_1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="2" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_span23_card_1" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_2" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_span23_p_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_span23_n_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="4" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_span23_r_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_spantail_1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:visibility="gone" />
+                    </LinearLayout>
+                </FrameLayout>
+            </LinearLayout>
+
+            <!-- 周三列 -->
+            <LinearLayout android:id="@+id/weeka_col_2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="2dp" android:layout_weight="1" android:orientation="vertical" android:paddingStart="2dp" android:paddingEnd="2dp" android:paddingTop="3dp" android:paddingBottom="2dp">
+                <TextView android:id="@+id/weeka_hd_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:includeFontPadding="false" android:text="周三" android:textColor="#60646C" android:textSize="10sp" android:textStyle="bold" />
+                <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginTop="4dp" android:layout_weight="1">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+                        <FrameLayout android:id="@+id/weeka_slot_2_0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_card_2_0" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_0" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_2_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_2_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_2_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_slot_2_1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_card_2_1" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_1" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_2_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_2_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_2_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_slot_2_2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_card_2_2" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_2" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_2_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_2_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_2_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_slot_2_3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_card_2_3" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_3" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_2_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_2_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_2_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_slot_2_4" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="gone">
+                            <LinearLayout android:id="@+id/weeka_card_2_4" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_4" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_2_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_2_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_2_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+                        <FrameLayout android:id="@+id/weeka_span01_2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="2" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_span01_card_2" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_0" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_span01_p_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_span01_n_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="4" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_span01_r_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_span23_2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="2" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_span23_card_2" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_2" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_span23_p_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_span23_n_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="4" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_span23_r_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_spantail_2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:visibility="gone" />
+                    </LinearLayout>
+                </FrameLayout>
+            </LinearLayout>
+
+            <!-- 周四列 -->
+            <LinearLayout android:id="@+id/weeka_col_3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="2dp" android:layout_weight="1" android:orientation="vertical" android:paddingStart="2dp" android:paddingEnd="2dp" android:paddingTop="3dp" android:paddingBottom="2dp">
+                <TextView android:id="@+id/weeka_hd_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:includeFontPadding="false" android:text="周四" android:textColor="#60646C" android:textSize="10sp" android:textStyle="bold" />
+                <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginTop="4dp" android:layout_weight="1">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+                        <FrameLayout android:id="@+id/weeka_slot_3_0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_card_3_0" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_0" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_3_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_3_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_3_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_slot_3_1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_card_3_1" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_1" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_3_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_3_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_3_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_slot_3_2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_card_3_2" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_2" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_3_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_3_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_3_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_slot_3_3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_card_3_3" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_3" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_3_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_3_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_3_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_slot_3_4" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="gone">
+                            <LinearLayout android:id="@+id/weeka_card_3_4" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_4" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_3_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_3_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_3_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+                        <FrameLayout android:id="@+id/weeka_span01_3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="2" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_span01_card_3" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_0" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_span01_p_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_span01_n_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="4" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_span01_r_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_span23_3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="2" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_span23_card_3" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_2" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_span23_p_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_span23_n_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="4" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_span23_r_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_spantail_3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:visibility="gone" />
+                    </LinearLayout>
+                </FrameLayout>
+            </LinearLayout>
+
+            <!-- 周五列 -->
+            <LinearLayout android:id="@+id/weeka_col_4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="2dp" android:layout_weight="1" android:orientation="vertical" android:paddingStart="2dp" android:paddingEnd="2dp" android:paddingTop="3dp" android:paddingBottom="2dp">
+                <TextView android:id="@+id/weeka_hd_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:includeFontPadding="false" android:text="周五" android:textColor="#60646C" android:textSize="10sp" android:textStyle="bold" />
+                <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginTop="4dp" android:layout_weight="1">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+                        <FrameLayout android:id="@+id/weeka_slot_4_0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_card_4_0" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_0" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_4_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_4_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_4_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_slot_4_1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_card_4_1" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_1" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_4_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_4_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_4_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_slot_4_2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_card_4_2" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_2" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_4_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_4_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_4_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_slot_4_3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_card_4_3" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_3" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_4_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_4_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_4_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_slot_4_4" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="gone">
+                            <LinearLayout android:id="@+id/weeka_card_4_4" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_4" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_p_4_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_n_4_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_r_4_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+                        <FrameLayout android:id="@+id/weeka_span01_4" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="2" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_span01_card_4" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_0" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_span01_p_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_span01_n_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="4" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_span01_r_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_span23_4" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="2" android:paddingTop="1.5dp" android:paddingBottom="1.5dp" android:visibility="invisible">
+                            <LinearLayout android:id="@+id/weeka_span23_card_4" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_course_2" android:orientation="vertical" android:padding="4dp">
+                                <TextView android:id="@+id/weeka_span23_p_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="8.5sp" />
+                                <TextView android:id="@+id/weeka_span23_n_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="4" android:textColor="#FFFFFF" android:textSize="9.5sp" android:textStyle="bold" />
+                                <TextView android:id="@+id/weeka_span23_r_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="#E6FFFFFF" android:textSize="8sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                        <FrameLayout android:id="@+id/weeka_spantail_4" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:visibility="gone" />
+                    </LinearLayout>
+                </FrameLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/week_empty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:textColor="#60646C"
+            android:textSize="11sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/week_footer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="#5E5CE6"
+            android:textSize="10sp"
+            android:visibility="gone" />
+    </LinearLayout>
+</FrameLayout>

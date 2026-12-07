@@ -205,16 +205,6 @@
         </LinearLayout>
     </LinearLayout>
 
-    <ImageView
-        android:id="@+id/week_time_grid_image"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="6dp"
-        android:layout_weight="1"
-        android:contentDescription="本周时间网格课表"
-        android:scaleType="fitXY"
-        android:visibility="gone" />
-
     <TextView
         android:id="@+id/week_empty"
         android:layout_width="match_parent"
