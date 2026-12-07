@@ -248,6 +248,18 @@ data class Note(
     val done: Boolean = false
 )
 
+/** 提醒声音风格（默认仅震动无声横幅，避免教室响铃尴尬） */
+enum class ReminderStyle(val code: String, val label: String, val subtitle: String) {
+    VIBRATE("vibrate", "仅震动横幅", "无声轻震 + 顶部横幅，教室不尴尬"),
+    SILENT("silent", "纯静音横幅", "无声无震 + 顶部横幅，图书馆零打扰"),
+    SOUND("sound", "响铃 + 震动", "系统提示音 + 震动，防早八睡过头");
+
+    companion object {
+        fun fromCode(code: String?): ReminderStyle =
+            entries.firstOrNull { it.code == code } ?: VIBRATE
+    }
+}
+
 /** 应用设置 */
 data class AppSettings(
     val studentName: String = "",
@@ -285,9 +297,14 @@ data class AppSettings(
     val remindAtClassStart: Boolean = false,
     /** 前一天 22:00 提醒明天早八 */
     val remindEarlyMorning: Boolean = false,
+    /** 提醒声音风格：vibrate（默认仅震动无声）/ silent / sound */
+    val reminderStyle: String = ReminderStyle.VIBRATE.code,
     /** 自定义作息 JSON（空字符串表示使用内置默认作息） */
     val periodTimesJson: String = ""
 ) {
+    val resolvedReminderStyle: ReminderStyle
+        get() = ReminderStyle.fromCode(reminderStyle)
+
     val gpaFormula: GpaFormula
         get() = GpaFormula(
             id = gpaFormulaId,

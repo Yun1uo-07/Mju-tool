@@ -88,6 +88,7 @@ class AppRepository private constructor(private val context: Context) {
         val REMIND_BEFORE_CLASS = booleanPreferencesKey("remind_before_class")
         val REMIND_AT_CLASS_START = booleanPreferencesKey("remind_at_class_start")
         val REMIND_EARLY_MORNING = booleanPreferencesKey("remind_early_morning")
+        val REMINDER_STYLE = stringPreferencesKey("reminder_style")
 
         // 微后勤固定宿舍电费
         val WHQ_AREA_ID = stringPreferencesKey("whq_area_id")
@@ -192,6 +193,7 @@ class AppRepository private constructor(private val context: Context) {
             remindBeforeClass = p[Keys.REMIND_BEFORE_CLASS] ?: false,
             remindAtClassStart = p[Keys.REMIND_AT_CLASS_START] ?: false,
             remindEarlyMorning = p[Keys.REMIND_EARLY_MORNING] ?: false,
+            reminderStyle = p[Keys.REMINDER_STYLE] ?: ReminderStyle.VIBRATE.code,
             periodTimesJson = p[Keys.PERIOD_TIMES_JSON] ?: ""
         )
     }
@@ -478,6 +480,7 @@ class AppRepository private constructor(private val context: Context) {
             p[Keys.REMIND_BEFORE_CLASS] = s.remindBeforeClass
             p[Keys.REMIND_AT_CLASS_START] = s.remindAtClassStart
             p[Keys.REMIND_EARLY_MORNING] = s.remindEarlyMorning
+            p[Keys.REMINDER_STYLE] = s.reminderStyle
             val term = resolveSelectedTerm(p)
             scheduleCache.load(term)?.let { cached ->
                 if (cached.firstWeekMonday != s.weekStartMillis) {

@@ -20,7 +20,7 @@ object WasherReminders {
 
     const val ACTION_DONE = "com.mju.campus.WASHER_DONE_REMINDER"
     private const val EXTRA_DEVICE = "device_name"
-    private const val CHANNEL_ID = "washer_done_reminders_v2"
+    private const val CHANNEL_BASE_ID = "washer_done_reminders_v3"
     private const val RC_ALARM = 7521
     private const val NOTIFY_ID = 7522
     private const val RC_OPEN = 7523
@@ -52,10 +52,17 @@ object WasherReminders {
     internal fun showDoneNotification(
         context: Context,
         deviceName: String,
-        customBody: String? = null
+        customBody: String? = null,
+        style: com.mju.campus.data.ReminderStyle = com.mju.campus.data.ReminderStyle.VIBRATE
     ) {
         if (!ReminderAlarms.canPostNotifications(context)) return
-        ensureChannel(context)
+        val channelId = ReminderAlarms.ensureStyledChannel(
+            context = context,
+            baseId = CHANNEL_BASE_ID,
+            baseName = "洗衣完成提醒",
+            desc = "宿舍洗衣倒计时结束或设备变空闲时提醒取衣",
+            style = style
+        )
         val openIntent = Intent(context, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_OPEN, "washer")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -66,30 +73,17 @@ object WasherReminders {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val label = if (deviceName.isNotBlank()) "洗衣机 $deviceName" else "宿舍洗衣机"
-        val notif = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notif_mju)
             .setContentTitle("洗衣已完成，记得取衣")
             .setContentText(customBody ?: "$label 预计已洗完，请及时前往取出衣物")
             .setTicker("洗衣已完成，记得取衣")
             .setAutoCancel(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
             .setContentIntent(contentPi)
-            .build()
+        ReminderAlarms.applyStyle(builder, style)
         runCatching {
-            NotificationManagerCompat.from(context).notify(NOTIFY_ID, notif)
+            NotificationManagerCompat.from(context).notify(NOTIFY_ID, builder.build())
         }
-    }
-
-    private fun ensureChannel(context: Context) {
-        ReminderAlarms.ensureHighPriorityChannel(
-            context = context,
-            channelId = CHANNEL_ID,
-            name = "洗衣完成提醒",
-            desc = "宿舍洗衣倒计时结束或设备变空闲时提醒取衣"
-        )
     }
 
     private fun alarmIntent(context: Context, deviceName: String): PendingIntent {

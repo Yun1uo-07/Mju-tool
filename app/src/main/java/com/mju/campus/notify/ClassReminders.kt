@@ -168,7 +168,7 @@ object ClassReminders {
     private const val EXTRA_WHEN = "epoch_millis"
     private const val EXTRA_TITLE = "fallback_title"
     private const val EXTRA_BODY = "fallback_body"
-    const val CHANNEL_ID = "class_reminders_v2"
+    const val CHANNEL_BASE_ID = "class_reminders_v3"
     private const val RC_ALARM = 8111
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -185,11 +185,15 @@ object ClassReminders {
         val app = context.applicationContext
         val wakeLock = ReminderAlarms.acquireBriefWakeLock(app, "ClassReminder")
         if (intent.action == ReminderAlarms.ACTION_TEST_REMINDER) {
-            try {
-                ReminderAlarms.showSelfTestNotification(app)
-            } finally {
-                runCatching { if (wakeLock?.isHeld == true) wakeLock.release() }
-                finished()
+            scope.launch {
+                try {
+                    val style = runCatching { AppRepository.get(app).settings.first().resolvedReminderStyle }
+                        .getOrDefault(com.mju.campus.data.ReminderStyle.VIBRATE)
+                    ReminderAlarms.sendStylePreviewNotification(app, style)
+                } finally {
+                    runCatching { if (wakeLock?.isHeld == true) wakeLock.release() }
+                    finished()
+                }
             }
             return
         }
@@ -243,6 +247,7 @@ object ClassReminders {
         )
 
         val now = System.currentTimeMillis()
+        val style = settings.resolvedReminderStyle
         if (scheduledMillis != null && abs(now - scheduledMillis) <= 2 * 3600_000L) {
             val due = ClassReminderPlanner.nextReminders(
                 courses = courses,
@@ -252,10 +257,10 @@ object ClassReminders {
                 adjustments = adjustments
             ).filter { it.triggerAtMillis == scheduledMillis }
             if (due.isNotEmpty()) {
-                due.forEachIndexed { idx, item -> notify(context, item, idx) }
+                due.forEachIndexed { idx, item -> notify(context, item, idx, style) }
             } else if (!fallbackTitle.isNullOrBlank()) {
                 // 兜底：若课表刚刷新或时钟微偏移导致毫秒反查未命中，仍投递已入队内容不静默丢单
-                notifyRaw(context, fallbackTitle, fallbackBody.orEmpty(), 0)
+                notifyRaw(context, fallbackTitle, fallbackBody.orEmpty(), 0, style)
             }
         }
 
@@ -306,14 +311,31 @@ object ClassReminders {
         return "$where · $heading" to "${item.course.name} · ${item.startTimeText}"
     }
 
-    private fun notify(context: Context, item: PlannedClassReminder, index: Int) {
+    private fun notify(
+        context: Context,
+        item: PlannedClassReminder,
+        index: Int,
+        style: com.mju.campus.data.ReminderStyle
+    ) {
         val (title, body) = formatNotificationContent(item)
-        notifyRaw(context, title, body, index)
+        notifyRaw(context, title, body, index, style)
     }
 
-    private fun notifyRaw(context: Context, title: String, body: String, index: Int) {
+    private fun notifyRaw(
+        context: Context,
+        title: String,
+        body: String,
+        index: Int,
+        style: com.mju.campus.data.ReminderStyle
+    ) {
         if (!canNotify(context)) return
-        ensureChannel(context)
+        val channelId = ReminderAlarms.ensureStyledChannel(
+            context = context,
+            baseId = CHANNEL_BASE_ID,
+            baseName = "上课提醒",
+            desc = "课前 15 分钟、准点上课及前晚早八提醒",
+            style = style
+        )
 
         val pi = PendingIntent.getActivity(
             context,
@@ -323,28 +345,15 @@ object ClassReminders {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val n = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notif_mju)
             .setContentTitle(title)
             .setContentText(body)
             .setTicker(title)
             .setContentIntent(pi)
             .setAutoCancel(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .build()
-        runCatching { NotificationManagerCompat.from(context).notify(8200 + index, n) }
-    }
-
-    private fun ensureChannel(context: Context) {
-        ReminderAlarms.ensureHighPriorityChannel(
-            context = context,
-            channelId = CHANNEL_ID,
-            name = "上课提醒",
-            desc = "课前 15 分钟、准点上课及前晚早八提醒"
-        )
+        ReminderAlarms.applyStyle(builder, style)
+        runCatching { NotificationManagerCompat.from(context).notify(8200 + index, builder.build()) }
     }
 
     fun canNotify(context: Context): Boolean = ReminderAlarms.canPostNotifications(context)

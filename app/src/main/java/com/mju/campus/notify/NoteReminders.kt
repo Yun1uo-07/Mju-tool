@@ -30,7 +30,7 @@ import kotlinx.coroutines.sync.withLock
 object NoteReminders {
 
     private const val ACTION_TICK = "com.mju.campus.NOTE_REMINDER_TICK"
-    private const val CHANNEL_ID = "note_reminders_v2"
+    private const val CHANNEL_BASE_ID = "note_reminders_v3"
     private const val RC_ALARM = 7301
     private const val NOTIFY_ID = 7302
     private const val RC_NOTIFY = 7303
@@ -65,11 +65,12 @@ object NoteReminders {
                 lock.withLock {
                     val repo = AppRepository.get(app)
                     val notes = repo.notes.first()
+                    val style = repo.settings.first().resolvedReminderStyle
                     val now = System.currentTimeMillis()
                     if (intent.action == ACTION_TICK) {
                         val due = dueNotes(notes, now)
                         if (due.isNotEmpty()) {
-                            notifyDue(app, due)
+                            notifyDue(app, due, style)
                             val dueIds = due.mapTo(HashSet()) { it.id }
                             val updated = notes.map { n ->
                                 if (n.id in dueIds) n.copy(remindAt = null) else n
@@ -102,9 +103,19 @@ object NoteReminders {
         )
     }
 
-    private fun notifyDue(context: Context, due: List<Note>) {
+    private fun notifyDue(
+        context: Context,
+        due: List<Note>,
+        style: com.mju.campus.data.ReminderStyle
+    ) {
         if (due.isEmpty() || !ClassReminders.canNotify(context)) return
-        ensureChannel(context)
+        val channelId = ReminderAlarms.ensureStyledChannel(
+            context = context,
+            baseId = CHANNEL_BASE_ID,
+            baseName = "笔记提醒",
+            desc = "课程作业、笔记与考点到点提醒",
+            style = style
+        )
 
         val first = due.first()
         val title = if (due.size == 1) {
@@ -130,7 +141,7 @@ object NoteReminders {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notif_mju)
             .setContentTitle(title)
             .setContentText(body)
@@ -138,22 +149,9 @@ object NoteReminders {
             .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
             .setContentIntent(pi)
             .setAutoCancel(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .build()
+        ReminderAlarms.applyStyle(builder, style)
 
-        runCatching { NotificationManagerCompat.from(context).notify(NOTIFY_ID, notification) }
-    }
-
-    private fun ensureChannel(context: Context) {
-        ReminderAlarms.ensureHighPriorityChannel(
-            context = context,
-            channelId = CHANNEL_ID,
-            name = "笔记提醒",
-            desc = "课程作业、笔记与考点到点提醒"
-        )
+        runCatching { NotificationManagerCompat.from(context).notify(NOTIFY_ID, builder.build()) }
     }
 
     private fun alarmIntent(context: Context): PendingIntent =

@@ -7,6 +7,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -21,67 +22,59 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.mju.campus.MainActivity
 import com.mju.campus.R
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import com.mju.campus.data.ReminderStyle
 
 /**
- * 全 App 统一高可靠闹钟调度、通知渠道保障与分层诊断工具。
+ * 全 App 统一提醒调度、三档静音/轻震渠道管理与 MIUI 12.5 / 国产 ROM 适配工具。
  *
- * 针对 Android 13–15 与国产 ROM（MIUI / HyperOS / ColorOS / OriginOS）的关键加固：
- * 1. 所有渠道统一显式声明 `IMPORTANCE_HIGH` + 默认通知铃声 + 震动波形 + `VISIBILITY_PUBLIC`；
- * 2. 闹钟优先使用 `AlarmManager.setAlarmClock`，并回传实际使用的调度模式便于自检；
- * 3. 提供「立即发通知（测横幅/铃声）」与「5 秒真实闹钟（带广播回执）」双通道自检，并支持一键直达系统渠道设置页开启悬浮横幅。
+ * 针对 Redmi K20 Pro（MIUI 12.5 / Android 11）与主流国产 ROM 的核心优化：
+ * 1. 默认「仅震动横幅」：无声轻震 + 顶部横幅，教室里绝不响铃社死；另可选「纯静音横幅」或「响铃+震动」；
+ * 2. Android 11 及以下优先 `setExactAndAllowWhileIdle`（避开 MIUI 12.5 对第三方 `setAlarmClock` 的拦截与状态栏闹钟图标）；
+ *    Android 12+ 优先 `setAlarmClock` 穿透 Doze；
+ * 3. 提供 MIUI / ColorOS / OriginOS「自启动管理」一键跳转，并自动清理旧版多余测试渠道。
  */
 object ReminderAlarms {
 
     const val ACTION_TEST_REMINDER = "com.mju.campus.REMINDER_SELF_TEST"
-    const val TEST_CHANNEL_ID = "reminder_self_test_v2"
-    private const val RC_TEST_ALARM = 8191
     private const val NOTIFY_TEST_ID = 8192
+
+    private val VIBRATE_GENTLE = longArrayOf(0L, 180L, 100L, 180L)
 
     data class HealthStatus(
         val notificationsEnabled: Boolean,
         val exactAlarmAllowed: Boolean,
+        val needsExactAlarmSetting: Boolean,
         val ignoringBatteryOptimizations: Boolean,
-        val testChannelImportance: Int
+        val isMiuiOrChineseOem: Boolean
     ) {
         val allGood: Boolean
             get() = notificationsEnabled && exactAlarmAllowed && ignoringBatteryOptimizations
     }
 
-    data class TestFeedback(
-        val scheduledAtMillis: Long = 0L,
-        val firedAtMillis: Long = 0L,
-        val modeLabel: String = "",
-        val deliveredToShade: Boolean = false,
-        val detail: String = ""
-    )
-
-    private val _testFeedback = MutableStateFlow<TestFeedback?>(null)
-    val testFeedback: StateFlow<TestFeedback?> = _testFeedback.asStateFlow()
-
     fun checkHealth(context: Context): HealthStatus {
         val app = context.applicationContext
-        ensureHighPriorityChannel(
-            context = app,
-            channelId = TEST_CHANNEL_ID,
-            name = "提醒自检测试",
-            desc = "用于验证上课、备忘录与洗衣提醒能否横幅弹出并响铃"
-        )
-        val importance = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            app.getSystemService(NotificationManager::class.java)
-                ?.getNotificationChannel(TEST_CHANNEL_ID)?.importance
-                ?: NotificationManager.IMPORTANCE_HIGH
-        } else {
-            NotificationManager.IMPORTANCE_HIGH
-        }
+        cleanupLegacyTestChannels(app)
+        val manufacturer = Build.MANUFACTURER.orEmpty().lowercase()
+        val isCnOem = manufacturer.contains("xiaomi") || manufacturer.contains("redmi") ||
+            manufacturer.contains("poco") || manufacturer.contains("oppo") ||
+            manufacturer.contains("realme") || manufacturer.contains("oneplus") ||
+            manufacturer.contains("vivo") || manufacturer.contains("iqoo") ||
+            manufacturer.contains("huawei") || manufacturer.contains("honor")
         return HealthStatus(
             notificationsEnabled = canPostNotifications(app),
             exactAlarmAllowed = canScheduleExact(app),
+            needsExactAlarmSetting = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
             ignoringBatteryOptimizations = isIgnoringBatteryOptimizations(app),
-            testChannelImportance = importance
+            isMiuiOrChineseOem = isCnOem
         )
+    }
+
+    /** 清理旧版残留的多余独立测试通知渠道，避免系统通知管理里出现两个测试项。 */
+    fun cleanupLegacyTestChannels(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        runCatching { nm.deleteNotificationChannel("reminder_self_test") }
+        runCatching { nm.deleteNotificationChannel("reminder_self_test_v2") }
     }
 
     fun canPostNotifications(context: Context): Boolean {
@@ -103,34 +96,83 @@ object ReminderAlarms {
         return runCatching { pm.isIgnoringBatteryOptimizations(context.packageName) }.getOrDefault(true)
     }
 
-    /** 统一创建带铃声、震动与锁屏可见的高优先级渠道。 */
-    fun ensureHighPriorityChannel(
+    /** 为任意基础渠道按提醒风格生成对应渠道 ID，确保切换无声/轻震/响铃在 Android 8+ 立即生效。 */
+    fun styledChannelId(baseId: String, style: ReminderStyle): String = "${baseId}_${style.code}"
+
+    /** 创建与 [style] 严格匹配的提醒渠道（仅震动 / 纯静音 / 响铃+震动）。 */
+    fun ensureStyledChannel(
         context: Context,
-        channelId: String,
-        name: String,
-        desc: String
-    ) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        if (nm.getNotificationChannel(channelId) != null) return
-        val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        val attrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-        val ch = NotificationChannel(channelId, name, NotificationManager.IMPORTANCE_HIGH).apply {
+        baseId: String,
+        baseName: String,
+        desc: String,
+        style: ReminderStyle
+    ): String {
+        val channelId = styledChannelId(baseId, style)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return channelId
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return channelId
+        if (nm.getNotificationChannel(channelId) != null) return channelId
+
+        val suffix = when (style) {
+            ReminderStyle.VIBRATE -> "（仅震动）"
+            ReminderStyle.SILENT -> "（纯静音）"
+            ReminderStyle.SOUND -> "（响铃）"
+        }
+        val ch = NotificationChannel(channelId, "$baseName$suffix", NotificationManager.IMPORTANCE_HIGH).apply {
             description = desc
-            setSound(soundUri, attrs)
-            enableVibration(true)
-            vibrationPattern = longArrayOf(0L, 260L, 140L, 260L)
-            enableLights(true)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             setShowBadge(true)
+            when (style) {
+                ReminderStyle.VIBRATE -> {
+                    setSound(null, null)
+                    enableVibration(true)
+                    vibrationPattern = VIBRATE_GENTLE
+                    enableLights(true)
+                }
+                ReminderStyle.SILENT -> {
+                    setSound(null, null)
+                    enableVibration(false)
+                    enableLights(false)
+                }
+                ReminderStyle.SOUND -> {
+                    val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                    val attrs = AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                    setSound(soundUri, attrs)
+                    enableVibration(true)
+                    vibrationPattern = VIBRATE_GENTLE
+                    enableLights(true)
+                }
+            }
         }
         nm.createNotificationChannel(ch)
+        return channelId
     }
 
-    /** 在广播接收器异步读盘期间短暂持锁，防止息屏 Doze 下 CPU 中途休眠导致通知未发完。 */
+    /** 按用户提醒风格配置通知构建器，确保无声模式绝不发声。 */
+    fun applyStyle(builder: NotificationCompat.Builder, style: ReminderStyle): NotificationCompat.Builder {
+        builder
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+        when (style) {
+            ReminderStyle.VIBRATE -> {
+                builder.setSound(null)
+                    .setVibrate(VIBRATE_GENTLE)
+            }
+            ReminderStyle.SILENT -> {
+                builder.setSilent(true)
+                    .setSound(null)
+            }
+            ReminderStyle.SOUND -> {
+                builder.setDefaults(NotificationCompat.DEFAULT_ALL)
+            }
+        }
+        return builder
+    }
+
+    /** 在广播接收器异步读盘期间短暂持锁，防止息屏 Doze 下 CPU 中途休眠。 */
     @SuppressLint("WakelockTimeout")
     fun acquireBriefWakeLock(context: Context, tag: String, timeoutMs: Long = 10_000L): PowerManager.WakeLock? {
         return runCatching {
@@ -143,8 +185,9 @@ object ReminderAlarms {
     }
 
     /**
-     * 可靠调度单次闹钟：优先 `setAlarmClock`（穿透 Doze），依次降级 `setExactAndAllowWhileIdle` -> `setAndAllowWhileIdle`。
-     * 返回实际生效的调度方式名称。
+     * 按系统版本采用最稳妥的定时唤醒：
+     * - Android 8–11（含 MIUI 12.5）：优先 `setExactAndAllowWhileIdle`（不挂虚假闹钟图标，避开 MIUI 12.5 拦截第三方 `setAlarmClock`）；
+     * - Android 12–15：优先 `setAlarmClock` 穿透 Doze，失败降级 `setExactAndAllowWhileIdle`。
      */
     @SuppressLint("MissingPermission")
     fun scheduleReliable(
@@ -157,7 +200,13 @@ object ReminderAlarms {
         val app = context.applicationContext
         val am = app.getSystemService(AlarmManager::class.java) ?: return "无 AlarmManager"
         val safeTrigger = triggerAtMillis.coerceAtLeast(System.currentTimeMillis() + 500L)
-        if (canScheduleExact(app)) {
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            val setExact = runCatching {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeTrigger, operation)
+            }.isSuccess
+            if (setExact) return "Exact 精确唤醒"
+        } else if (canScheduleExact(app)) {
             val showPi = PendingIntent.getActivity(
                 app,
                 showRequestCode,
@@ -179,113 +228,42 @@ object ReminderAlarms {
         runCatching {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeTrigger, operation)
         }
-        return "普通兼容闹钟（未获精确闹钟权限）"
+        return "普通兼容唤醒"
     }
 
-    /** 立即发出一条测试通知（绕过 AlarmManager，专用于验证系统通知栏 / 横幅 / 铃声是否被 ROM 屏蔽）。 */
-    fun sendImmediateTestNotification(context: Context): String {
+    /**
+     * 精简后的单一测试入口：直接使用当前选定的上课提醒风格发送一条真实预览通知，
+     * 绝不创建多余的独立测试渠道。
+     */
+    fun sendStylePreviewNotification(context: Context, style: ReminderStyle): Boolean {
         val app = context.applicationContext
-        val now = System.currentTimeMillis()
-        val ok = showSelfTestNotificationInternal(
+        cleanupLegacyTestChannels(app)
+        if (!canPostNotifications(app)) return false
+        val channelId = ensureStyledChannel(
             context = app,
-            title = "闽江校园通 · 即时通知测试",
-            body = "若未在顶部横幅弹出，请在下方点「去开悬浮横幅」允许本渠道横幅通知。"
-        )
-        val detail = if (ok) {
-            "已向系统通知栏投递成功！如未在屏幕顶部弹出横幅，说明系统默认关闭了侧载应用的「悬浮通知」，点下方「去开悬浮横幅」即可。"
-        } else {
-            "系统未允许发送通知，请先开启通知权限。"
-        }
-        _testFeedback.value = TestFeedback(
-            scheduledAtMillis = now,
-            firedAtMillis = now,
-            modeLabel = "即时直发",
-            deliveredToShade = ok,
-            detail = detail
-        )
-        return detail
-    }
-
-    /** 预约 5 秒后的端到端真实闹钟测试（AlarmManager → BroadcastReceiver → Notification）。 */
-    fun scheduleSelfTest(context: Context, delaySeconds: Int = 5): String {
-        val app = context.applicationContext
-        val now = System.currentTimeMillis()
-        val triggerAt = now + delaySeconds.coerceIn(2, 60) * 1000L
-        val pi = PendingIntent.getBroadcast(
-            app,
-            RC_TEST_ALARM,
-            Intent(app, ClassReminderReceiver::class.java).setAction(ACTION_TEST_REMINDER),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val mode = scheduleReliable(app, triggerAt, pi, openTab = "schedule", showRequestCode = 8193)
-        _testFeedback.value = TestFeedback(
-            scheduledAtMillis = now,
-            firedAtMillis = 0L,
-            modeLabel = mode,
-            deliveredToShade = false,
-            detail = "已通过「$mode」排程 ${delaySeconds} 秒后触发，请等待回执…"
-        )
-        return mode
-    }
-
-    internal fun showSelfTestNotification(context: Context) {
-        val app = context.applicationContext
-        val now = System.currentTimeMillis()
-        val prev = _testFeedback.value
-        val elapsedSec = if (prev != null && prev.scheduledAtMillis > 0L) {
-            ((now - prev.scheduledAtMillis) / 100.0).toInt() / 10.0
-        } else 0.0
-        val ok = showSelfTestNotificationInternal(
-            context = app,
-            title = "闽江校园通 · 闹钟提醒通路正常",
-            body = "系统闹钟已准时唤醒（${if (elapsedSec > 0) "耗时 ${elapsedSec}s" else "已送达"}），上课与洗衣提醒将按时触发。"
-        )
-        _testFeedback.value = TestFeedback(
-            scheduledAtMillis = prev?.scheduledAtMillis ?: now,
-            firedAtMillis = now,
-            modeLabel = prev?.modeLabel?.ifBlank { "系统闹钟" } ?: "系统闹钟",
-            deliveredToShade = ok,
-            detail = if (ok) {
-                "系统闹钟广播已准时到达（${if (elapsedSec > 0) "耗时 ${elapsedSec}s" else "已送达"}）并写入通知栏！若顶部无弹窗请开「悬浮通知」。"
-            } else {
-                "闹钟广播已触发，但系统通知权限未开启导致未展示。"
-            }
-        )
-    }
-
-    private fun showSelfTestNotificationInternal(context: Context, title: String, body: String): Boolean {
-        if (!canPostNotifications(context)) return false
-        ensureHighPriorityChannel(
-            context = context,
-            channelId = TEST_CHANNEL_ID,
-            name = "提醒自检测试",
-            desc = "用于验证上课、备忘录与洗衣提醒能否横幅弹出并响铃"
+            baseId = ClassReminders.CHANNEL_BASE_ID,
+            baseName = "上课提醒",
+            desc = "课前 15 分钟、准点上课及前晚早八提醒",
+            style = style
         )
         val pi = PendingIntent.getActivity(
-            context,
+            app,
             8194,
-            Intent(context, MainActivity::class.java)
+            Intent(app, MainActivity::class.java)
                 .putExtra(MainActivity.EXTRA_OPEN, "schedule")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        val n = NotificationCompat.Builder(context, TEST_CHANNEL_ID)
+        val builder = NotificationCompat.Builder(app, channelId)
             .setSmallIcon(R.drawable.ic_notif_mju)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setTicker(title)
+            .setContentTitle("3A216 · 15 分钟后上课（效果预览）")
+            .setContentText("当前模式：${style.label} · ${style.subtitle}")
+            .setTicker("15 分钟后上课")
             .setContentIntent(pi)
             .setAutoCancel(true)
-            .setSound(soundUri)
-            .setVibrate(longArrayOf(0L, 260L, 140L, 260L))
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .build()
+        applyStyle(builder, style)
         return runCatching {
-            NotificationManagerCompat.from(context).notify(NOTIFY_TEST_ID, n)
+            NotificationManagerCompat.from(app).notify(NOTIFY_TEST_ID, builder.build())
             true
         }.getOrDefault(false)
     }
@@ -304,13 +282,14 @@ object ReminderAlarms {
         runCatching { context.startActivity(intent) }
     }
 
-    /** 直达系统渠道设置页，方便用户在 HyperOS / ColorOS / OriginOS 一键开启「悬浮通知 / 横幅 / 响铃」。 */
-    fun openChannelSettings(context: Context, channelId: String = ClassReminders.CHANNEL_ID) {
-        ensureHighPriorityChannel(
-            context = context.applicationContext,
-            channelId = channelId,
-            name = if (channelId == TEST_CHANNEL_ID) "提醒自检测试" else "上课提醒",
-            desc = "高优先级横幅与响铃提醒"
+    fun openChannelSettings(context: Context, style: ReminderStyle) {
+        val app = context.applicationContext
+        val channelId = ensureStyledChannel(
+            context = app,
+            baseId = ClassReminders.CHANNEL_BASE_ID,
+            baseName = "上课提醒",
+            desc = "课前 15 分钟、准点上课及前晚早八提醒",
+            style = style
         )
         val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
@@ -327,6 +306,37 @@ object ReminderAlarms {
         if (runCatching { context.startActivity(intent) }.isFailure) {
             openNotificationSettings(context)
         }
+    }
+
+    /** 一键直达 MIUI / ColorOS / OriginOS / 华为「自启动管理」，允许系统按时唤醒定时广播（不常驻后台）。 */
+    fun openAutostartSettings(context: Context) {
+        val candidates = listOf(
+            Intent().setComponent(
+                ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")
+            ),
+            Intent("miui.intent.action.OP_AUTO_START").addCategory(Intent.CATEGORY_DEFAULT),
+            Intent().setComponent(
+                ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity")
+            ),
+            Intent().setComponent(
+                ComponentName("com.oplus.safecenter", "com.oplus.safecenter.startupapp.StartupAppListActivity")
+            ),
+            Intent().setComponent(
+                ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity")
+            ),
+            Intent().setComponent(
+                ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity")
+            )
+        )
+        for (it in candidates) {
+            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (runCatching { context.startActivity(it) }.isSuccess) return
+        }
+        val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:${context.packageName}")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(fallback) }
     }
 
     fun openExactAlarmSettings(context: Context) {

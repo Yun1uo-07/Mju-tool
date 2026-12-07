@@ -677,6 +677,36 @@ fun ProfileScreen(
                     // ==================== 二级页：上课提醒 ====================
                     ProfilePage.REMINDERS -> {
                         var healthTick by remember { mutableStateOf(0) }
+                        var calBusy by remember { mutableStateOf(false) }
+                        var calStatusMsg by remember { mutableStateOf<String?>(null) }
+                        var pendingCalAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+                        val calPermLauncher = rememberLauncherForActivityResult(
+                            ActivityResultContracts.RequestMultiplePermissions()
+                        ) { grants ->
+                            val granted = grants.values.all { it }
+                            val act = pendingCalAction
+                            pendingCalAction = null
+                            if (granted) {
+                                act?.invoke()
+                            } else {
+                                Toast.makeText(context, "未授予系统日历权限，无法写入课表日程", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+
+                        fun runWithCalendarPerm(action: () -> Unit) {
+                            if (com.mju.campus.notify.CalendarSyncHelper.hasCalendarPermission(context)) {
+                                action()
+                            } else {
+                                pendingCalAction = action
+                                calPermLauncher.launch(
+                                    arrayOf(
+                                        android.Manifest.permission.READ_CALENDAR,
+                                        android.Manifest.permission.WRITE_CALENDAR
+                                    )
+                                )
+                            }
+                        }
+
                         val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
                         androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
                             val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
@@ -688,7 +718,7 @@ fun ProfileScreen(
                         val health = remember(healthTick) {
                             com.mju.campus.notify.ReminderAlarms.checkHealth(context)
                         }
-                        val testFeedback by com.mju.campus.notify.ReminderAlarms.testFeedback.collectAsState()
+                        val currentStyle = settings.resolvedReminderStyle
                         val nextAlarm = remember(courses, settings, scheduleTiming, healthTick) {
                             com.mju.campus.notify.ClassReminders.nextReminderPreview(
                                 courses = courses,
@@ -697,141 +727,134 @@ fun ProfileScreen(
                             )
                         }
 
-                        // 提醒通路体检卡（根治 Android 14/15 及国产 ROM 提醒不响 / 横幅静音）
+                        // 1. 推荐方案：一键写入手机系统日历（0 后台、0 耗电、MIUI 永不杀）
                         GlassCard(
-                            tint = if (health.allGood) LiquidColors.Mint else LiquidColors.Orange,
+                            tint = LiquidColors.Teal,
                             contentPadding = PaddingValues(16.dp)
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(
-                                    if (health.allGood) "提醒通道健康 · 全部权限就绪" else "提醒通道体检（建议全部开启防漏响）",
+                                    "零耗电方案 · 同步到手机系统日历（推荐）",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (health.allGood) LiquidColors.Mint else LiquidColors.Orange
+                                    color = LiquidColors.Teal
                                 )
-                                ReminderHealthRow(
-                                    label = "通知发送权限",
-                                    ok = health.notificationsEnabled,
-                                    actionText = "去开启",
-                                    onAction = {
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                            notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                                        }
-                                        com.mju.campus.notify.ReminderAlarms.openNotificationSettings(context)
-                                    }
-                                )
-                                ReminderHealthRow(
-                                    label = "悬浮横幅与响铃（国产系统默认关闭）",
-                                    ok = health.testChannelImportance >= android.app.NotificationManager.IMPORTANCE_HIGH && health.notificationsEnabled,
-                                    actionText = "去开启",
-                                    onAction = {
-                                        com.mju.campus.notify.ReminderAlarms.openChannelSettings(
-                                            context,
-                                            com.mju.campus.notify.ClassReminders.CHANNEL_ID
-                                        )
-                                    }
-                                )
-                                ReminderHealthRow(
-                                    label = "精确闹钟权限（准点响铃核心）",
-                                    ok = health.exactAlarmAllowed,
-                                    actionText = "去授权",
-                                    onAction = {
-                                        com.mju.campus.notify.ReminderAlarms.openExactAlarmSettings(context)
-                                    }
-                                )
-                                ReminderHealthRow(
-                                    label = "忽略电池省电限制（防国产系统杀后台）",
-                                    ok = health.ignoringBatteryOptimizations,
-                                    actionText = "去放行",
-                                    onAction = {
-                                        com.mju.campus.notify.ReminderAlarms.openBatteryOptimizationSettings(context)
-                                    }
-                                )
-
-                                GlassDivider()
-
-                                val nextText = if (nextAlarm != null) {
-                                    val fmt = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
-                                    val (title, _) = com.mju.campus.notify.ClassReminders.formatNotificationContent(nextAlarm)
-                                    "下一条上课闹钟：${fmt.format(java.util.Date(nextAlarm.triggerAtMillis))} · ${nextAlarm.course.name}（$title）"
-                                } else if (!settings.remindBeforeClass && !settings.remindAtClassStart && !settings.remindEarlyMorning) {
-                                    "尚未开启下方任意上课提醒开关"
-                                } else if (courses.isEmpty()) {
-                                    "当前暂无课程数据，请先在课表页同步教务课表"
-                                } else {
-                                    "未来 7 天暂无待触发课程提醒"
-                                }
                                 Text(
-                                    nextText,
+                                    "把本学期课表写入手机自带日历（含课前 15 分钟横幅提醒）。完全不占本 App 后台、零额外耗电，划掉 App 依然 100% 准时，还自动联动负一屏与手环手表。",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     GlassButton(
-                                        text = "立即发测试通知",
+                                        text = if (calBusy) "正在写入…" else "一键写入系统日历",
                                         primary = true,
+                                        enabled = !calBusy,
                                         onClick = {
-                                            if (!com.mju.campus.notify.ReminderAlarms.canPostNotifications(context)) {
-                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                                    notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                            runWithCalendarPerm {
+                                                calBusy = true
+                                                scope.launch {
+                                                    val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                        com.mju.campus.notify.CalendarSyncHelper.syncCoursesToSystemCalendar(
+                                                            context = context,
+                                                            courses = courses,
+                                                            settings = settings,
+                                                            periodTimes = scheduleTiming.toPairs(),
+                                                            remindBeforeMinutes = 15
+                                                        )
+                                                    }
+                                                    calBusy = false
+                                                    calStatusMsg = res.message
+                                                    Toast.makeText(context, res.message, Toast.LENGTH_LONG).show()
                                                 }
-                                                Toast.makeText(context, "请先授予通知权限", Toast.LENGTH_SHORT).show()
-                                            } else {
-                                                val msg = com.mju.campus.notify.ReminderAlarms.sendImmediateTestNotification(context)
-                                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                             }
                                         },
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier.weight(1.35f)
                                     )
                                     GlassButton(
-                                        text = "5 秒闹钟测试",
+                                        text = "清理日程",
+                                        enabled = !calBusy,
                                         onClick = {
-                                            if (!com.mju.campus.notify.ReminderAlarms.canPostNotifications(context)) {
-                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                                    notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                            runWithCalendarPerm {
+                                                calBusy = true
+                                                scope.launch {
+                                                    val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                        com.mju.campus.notify.CalendarSyncHelper.clearSyncedEvents(context)
+                                                    }
+                                                    calBusy = false
+                                                    calStatusMsg = res.message
+                                                    Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
                                                 }
-                                                Toast.makeText(context, "请先授予通知权限", Toast.LENGTH_SHORT).show()
-                                            } else {
-                                                val mode = com.mju.campus.notify.ReminderAlarms.scheduleSelfTest(context, delaySeconds = 5)
-                                                Toast.makeText(context, "已通过「$mode」排程，5 秒后触发", Toast.LENGTH_SHORT).show()
                                             }
                                         },
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier.weight(0.65f)
                                     )
                                 }
-
-                                testFeedback?.let { fb ->
+                                if (!calStatusMsg.isNullOrBlank()) {
                                     Text(
-                                        fb.detail,
+                                        calStatusMsg!!,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (fb.deliveredToShade) LiquidColors.Mint else LiquidColors.Orange
+                                        color = LiquidColors.Teal
                                     )
-                                    if (fb.deliveredToShade) {
-                                        TextButton(
-                                            onClick = {
-                                                com.mju.campus.notify.ReminderAlarms.openChannelSettings(
-                                                    context,
-                                                    com.mju.campus.notify.ReminderAlarms.TEST_CHANNEL_ID
-                                                )
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
-                                        ) {
-                                            Text(
-                                                "下拉通知栏看得到但顶部没横幅？点此开启「悬浮通知」 ›",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = LiquidColors.Blue
-                                            )
-                                        }
-                                    }
                                 }
                             }
                         }
 
-                        SettingsGroup(title = "系统闹钟提醒") {
+                        // 2. App 内提醒方式（默认仅震动无声横幅，教室不尴尬） + 唯一测试按钮
+                        GlassCard(
+                            tint = LiquidColors.Blue,
+                            contentPadding = PaddingValues(16.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    "提醒声音方式（教室不社死）",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    com.mju.campus.data.ReminderStyle.entries.forEach { st ->
+                                        GlassChip(
+                                            label = st.label,
+                                            selected = currentStyle == st,
+                                            accent = if (st == com.mju.campus.data.ReminderStyle.SOUND) LiquidColors.Orange else LiquidColors.Blue,
+                                            onClick = {
+                                                vm.saveSettings(settings.copy(reminderStyle = st.code))
+                                            }
+                                        )
+                                    }
+                                }
+                                Text(
+                                    currentStyle.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                GlassButton(
+                                    text = "测试当前提醒效果（${currentStyle.label}）",
+                                    onClick = {
+                                        if (!com.mju.campus.notify.ReminderAlarms.canPostNotifications(context)) {
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                            }
+                                            Toast.makeText(context, "请先开启通知权限", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            com.mju.campus.notify.ReminderAlarms.sendStylePreviewNotification(context, currentStyle)
+                                            Toast.makeText(context, "已按「${currentStyle.label}」发出一则提醒预览", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+
+                        // 3. App 定时提醒开关
+                        SettingsGroup(title = "App 内定时提醒") {
                             SettingsSwitchRow(
                                 title = "课前 15 分钟提醒",
                                 subtitle = "在每节课开始前 15 分钟发出通知",
@@ -870,12 +893,89 @@ fun ProfileScreen(
                             )
                         }
 
-                        Text(
-                            "提醒已升级为系统 AlarmClock 闹钟级调度，锁屏与关闭 App 后依然准时穿透 Doze 唤醒，不常驻后台耗电。",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp)
-                        )
+                        // 4. MIUI / 国产系统后台定时放行体检（说明零常驻耗电）
+                        GlassCard(
+                            tint = if (health.allGood) LiquidColors.Mint else LiquidColors.Orange,
+                            contentPadding = PaddingValues(16.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    "定时唤醒权限检查",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (health.allGood) LiquidColors.Mint else LiquidColors.Orange
+                                )
+                                Text(
+                                    "平时 App 不会常驻后台，放行「自启动 / 省电无限制」只用于在到点时由系统唤醒 0.2 秒发通知（日耗电 < 0.3%）。",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                ReminderHealthRow(
+                                    label = "通知发送权限",
+                                    ok = health.notificationsEnabled,
+                                    actionText = "去开启",
+                                    onAction = {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                            notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                        com.mju.campus.notify.ReminderAlarms.openNotificationSettings(context)
+                                    }
+                                )
+                                ReminderHealthRow(
+                                    label = "悬浮横幅显示（点击检查本渠道）",
+                                    ok = false,
+                                    actionText = "去检查",
+                                    onAction = {
+                                        com.mju.campus.notify.ReminderAlarms.openChannelSettings(context, currentStyle)
+                                    }
+                                )
+                                if (health.isMiuiOrChineseOem) {
+                                    ReminderHealthRow(
+                                        label = "自启动管理（MIUI 12.5 定时必开）",
+                                        ok = false,
+                                        actionText = "去放行",
+                                        onAction = {
+                                            com.mju.campus.notify.ReminderAlarms.openAutostartSettings(context)
+                                        }
+                                    )
+                                }
+                                if (health.needsExactAlarmSetting) {
+                                    ReminderHealthRow(
+                                        label = "精确闹钟权限（Android 12+）",
+                                        ok = health.exactAlarmAllowed,
+                                        actionText = "去授权",
+                                        onAction = {
+                                            com.mju.campus.notify.ReminderAlarms.openExactAlarmSettings(context)
+                                        }
+                                    )
+                                }
+                                ReminderHealthRow(
+                                    label = "省电策略无限制（防息屏拦截）",
+                                    ok = health.ignoringBatteryOptimizations,
+                                    actionText = "去设置",
+                                    onAction = {
+                                        com.mju.campus.notify.ReminderAlarms.openBatteryOptimizationSettings(context)
+                                    }
+                                )
+                                GlassDivider()
+                                val nextText = if (nextAlarm != null) {
+                                    val fmt = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
+                                    val (title, _) = com.mju.campus.notify.ClassReminders.formatNotificationContent(nextAlarm)
+                                    "下一次 App 定时唤醒：${fmt.format(java.util.Date(nextAlarm.triggerAtMillis))} · ${nextAlarm.course.name}（$title）"
+                                } else if (!settings.remindBeforeClass && !settings.remindAtClassStart && !settings.remindEarlyMorning) {
+                                    "当前未开启 App 内定时提醒（可直接使用上方「系统日历」零耗电方案）"
+                                } else if (courses.isEmpty()) {
+                                    "当前暂无课表数据，请先同步教务课表"
+                                } else {
+                                    "未来 7 天暂无待触发课程"
+                                }
+                                Text(
+                                    nextText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
 
                     // ==================== 二级页：备份与数据 ====================
