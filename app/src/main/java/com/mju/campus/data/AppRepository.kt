@@ -134,6 +134,9 @@ class AppRepository private constructor(private val context: Context) {
         /** 宿舍洗衣机上次选中的平台："xiaoyi" 或 "leshuang" */
         val WASHER_PLATFORM = stringPreferencesKey("washer_platform")
 
+        /** 是否已完成初次设置引导（未设置时对已有课表/教务/生活配置的老用户自动免打扰） */
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+
         /** 旧版本把凭据存在主 DataStore 里，迁移时要用这几个 key */
         val LEGACY_JW_PWD = stringPreferencesKey("jw_pwd_enc")
         val LEGACY_JW_COOKIE = stringPreferencesKey("jw_cookie_enc")
@@ -253,6 +256,9 @@ class AppRepository private constructor(private val context: Context) {
 
     /** 学习通会话 Cookie（加密），用于打开通知详情页时保持登录态。 */
     val cxCookie: Flow<String> = secure.cxCookieEnc
+
+    /** 学习通可选记住密码密文（仅存在独立 mju_secure）。 */
+    val cxSavedPwdEnc: Flow<String> = secure.cxSavedPwdEnc
 
     /** 小依洗衣机绑定配置与最近缓存状态。 */
     val washerConfig: Flow<WasherConfig> = context.dataStore.data.map { p ->
@@ -757,6 +763,10 @@ class AppRepository private constructor(private val context: Context) {
         secure.saveCxCookie(cookieEnc)
     }
 
+    suspend fun saveCxSavedPwdEnc(enc: String) {
+        secure.saveCxSavedPwd(enc)
+    }
+
     suspend fun saveWhqRoom(room: WhqRoom) {
         context.dataStore.edit { p ->
             p[Keys.WHQ_AREA_ID] = room.areaId
@@ -1184,6 +1194,38 @@ class AppRepository private constructor(private val context: Context) {
     suspend fun clearLeshuangLocalData() {
         secure.saveLeshuangCred("")
         context.dataStore.edit { p -> p.remove(Keys.LESHUANG_CONFIG_JSON) }
+    }
+
+    val onboardingCompleted: Flow<Boolean> = combine(
+        context.dataStore.data,
+        courses
+    ) { p, courseList ->
+        val explicit = p[Keys.ONBOARDING_COMPLETED]
+        if (explicit != null) {
+            explicit
+        } else {
+            // 老用户升级免打扰：已导入课表或已配置教务/宿舍电费/洗浴即视为已完成初次配置
+            courseList.isNotEmpty() ||
+                !p[Keys.JW_USER].isNullOrBlank() ||
+                !p[Keys.WHQ_ROOM_ID].isNullOrBlank() ||
+                !p[Keys.SHOWER_CONFIG_JSON].isNullOrBlank()
+        }
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.dataStore.edit { p -> p[Keys.ONBOARDING_COMPLETED] = completed }
+    }
+
+    val pickupCredsEnc: Flow<String> = secure.pickupCredsEnc
+
+    suspend fun savePickupCredsEnc(enc: String) {
+        secure.savePickupCreds(enc)
+    }
+
+    val reserveAuthEnc: Flow<String> = secure.reserveAuthEnc
+
+    suspend fun saveReserveAuthEnc(enc: String) {
+        secure.saveReserveAuth(enc)
     }
 
     suspend fun saveWasherPlatform(platform: String) {

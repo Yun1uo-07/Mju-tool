@@ -72,7 +72,10 @@ private fun typeLabel(t: NoteType): String = when (t) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NotesScreen(vm: MainViewModel) {
+fun NotesScreen(
+    vm: MainViewModel,
+    onBack: (() -> Unit)? = null
+) {
     val notes by vm.notes.collectAsState()
     var showAdd by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Note?>(null) }
@@ -84,6 +87,7 @@ fun NotesScreen(vm: MainViewModel) {
             LiquidTopBar(
                 title = "笔记",
                 subtitle = if (notes.isEmpty()) "作业 · 课堂笔记 · 考点" else "共 ${notes.size} 条",
+                onBack = onBack,
                 trailing = {
                     GlassIconButton(onClick = { showAdd = true }) {
                         Icon(

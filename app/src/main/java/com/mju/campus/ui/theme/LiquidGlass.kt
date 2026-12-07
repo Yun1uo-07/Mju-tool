@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -225,7 +226,8 @@ fun GlassCard(
 
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
+    // 仅在 graphicsLayer 阶段读值，避免按压回弹触发卡片子树重组
+    val scaleState = animateFloatAsState(
         targetValue = if (pressed && onClick != null) 0.972f else 1f,
         animationSpec = spring(dampingRatio = 0.55f, stiffness = 700f),
         label = "card-press"
@@ -270,7 +272,10 @@ fun GlassCard(
         modifier
             .onGloballyPositioned {
                 val p = it.localToRoot(Offset.Zero)
-                if (originState.value != p) originState.value = p
+                val old = originState.value
+                if (kotlin.math.abs(old.x - p.x) > 0.5f || kotlin.math.abs(old.y - p.y) > 0.5f) {
+                    originState.value = p
+                }
             }
             .clip(shape)
             .background(cardBgBrush)
@@ -285,7 +290,11 @@ fun GlassCard(
             )
             .then(
                 if (onClick != null) {
-                    Modifier.pressScale(scale)
+                    Modifier.graphicsLayer {
+                        val s = scaleState.value
+                        scaleX = s
+                        scaleY = s
+                    }
                 } else Modifier
             )
             .drawBehind {
@@ -665,23 +674,25 @@ fun LiquidBottomBar(
     onSelect: (String) -> Unit
 ) {
     val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val density = LocalDensity.current
     val selectedIndex = tabs.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
     val innerPadding = 4.dp
     val capsuleShape = RoundedCornerShape(50)
+
     val barBg = remember(dark) {
         Brush.verticalGradient(
             listOf(
-                if (dark) Color(0xFF1C2030).copy(alpha = 0.76f) else Color.White.copy(alpha = 0.68f),
-                if (dark) Color(0xFF121521).copy(alpha = 0.64f) else Color.White.copy(alpha = 0.54f)
+                if (dark) Color(0xFF1A1F2E).copy(alpha = 0.86f) else Color.White.copy(alpha = 0.72f),
+                if (dark) Color(0xFF10131D).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.58f)
             )
         )
     }
     val barRim = remember(dark) {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = if (dark) 0.18f else 0.48f),
+                Color.White.copy(alpha = if (dark) 0.22f else 0.52f),
                 Color.Transparent,
-                Color.White.copy(alpha = if (dark) 0.04f else 0.08f)
+                Color.White.copy(alpha = if (dark) 0.06f else 0.10f)
             )
         )
     }
@@ -689,19 +700,34 @@ fun LiquidBottomBar(
         if (dark) {
             Brush.verticalGradient(
                 listOf(
-                    Color.White.copy(alpha = 0.18f),
-                    Color.White.copy(alpha = 0.11f)
+                    LiquidColors.Blue.copy(alpha = 0.26f),
+                    Color.White.copy(alpha = 0.10f)
                 )
             )
         } else {
             Brush.verticalGradient(
                 listOf(
-                    Color(0xFFEAF3FF).copy(alpha = 0.88f),
-                    Color(0xFFDCEBFF).copy(alpha = 0.72f)
+                    Color(0xFFEAF3FF).copy(alpha = 0.90f),
+                    Color(0xFFDCEBFF).copy(alpha = 0.74f)
                 )
             )
         }
     }
+    val pillRim = remember(dark) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (dark) 0.24f else 0.65f),
+                Color.Transparent
+            )
+        )
+    }
+
+    // 关键性能修复：滑块索引动画只在 GPU graphicsLayer 阶段读值，60~120fps 滑动全程 0 次重组
+    val indicatorProgressState = animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = spring(dampingRatio = 0.80f, stiffness = 420f),
+        label = "tab-indicator-gpu"
+    )
 
     BoxWithConstraints(
         Modifier
@@ -709,62 +735,77 @@ fun LiquidBottomBar(
             .navigationBarsPadding()
             .padding(horizontal = 18.dp, vertical = 6.dp)
     ) {
-        // 与 Row 内每个 tab 的实际宽度完全一致，避免选中胶囊「落点偏了」
         val cellWidth: Dp = (maxWidth - innerPadding * 2) / tabs.size
-        val indicatorX by animateDpAsState(
-            targetValue = cellWidth * selectedIndex,
-            animationSpec = spring(dampingRatio = 0.90f, stiffness = 600f),
-            label = "tab-indicator"
-        )
+        val cellWidthPx = with(density) { cellWidth.toPx() }
 
         Box(
             Modifier
                 .fillMaxWidth()
                 .clip(capsuleShape)
                 .background(barBg)
-                .border(0.6.dp, barRim, capsuleShape)
+                .border(0.65.dp, barRim, capsuleShape)
         ) {
             Box(Modifier.padding(innerPadding)) {
-                // iOS 26 液态玻璃无框选中胶囊：通透柔和、无多余白线
+                // 零重组 GPU 滑块胶囊：暗色下带柔和蓝光折射与顶部高光线，丝滑不掉帧
                 Box(
                     Modifier
-                        .offset(x = indicatorX)
+                        .graphicsLayer {
+                            translationX = indicatorProgressState.value * cellWidthPx
+                        }
                         .width(cellWidth)
                         .height(48.dp)
                         .clip(capsuleShape)
                         .background(pillBg)
+                        .border(0.55.dp, pillRim, capsuleShape)
                 )
 
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     tabs.forEach { tab ->
                         val selected = tab.route == currentRoute
-                        val iconScale by animateFloatAsState(
-                            targetValue = if (selected) 1.06f else 1f,
-                            animationSpec = spring(dampingRatio = 0.85f, stiffness = 700f),
-                            label = "tab-icon"
+                        val interaction = remember { MutableInteractionSource() }
+                        val pressed by interaction.collectIsPressedAsState()
+                        val iconScaleState = animateFloatAsState(
+                            targetValue = when {
+                                pressed -> 0.90f
+                                selected -> 1.07f
+                                else -> 1f
+                            },
+                            animationSpec = spring(dampingRatio = 0.78f, stiffness = 560f),
+                            label = "tab-icon-gpu"
                         )
+                        val activeTint = if (dark) Color(0xFF5EB0FF) else LiquidColors.Blue
+                        val inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant
                         Box(
                             Modifier
                                 .width(cellWidth)
                                 .height(48.dp)
                                 .clip(capsuleShape)
-                                .clickable { onSelect(tab.route) },
+                                .clickable(
+                                    interactionSource = interaction,
+                                    indication = null,
+                                    onClick = { onSelect(tab.route) }
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.graphicsLayer {
+                                    val s = iconScaleState.value
+                                    scaleX = s
+                                    scaleY = s
+                                }
+                            ) {
                                 Icon(
                                     tab.icon,
                                     contentDescription = tab.label,
-                                    tint = if (selected) LiquidColors.Blue else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .pressScale(iconScale)
+                                    tint = if (selected) activeTint else inactiveTint,
+                                    modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(Modifier.height(1.dp))
                                 Text(
                                     tab.label,
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                                    color = if (selected) LiquidColors.Blue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (selected) activeTint else inactiveTint,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                                 )
                             }

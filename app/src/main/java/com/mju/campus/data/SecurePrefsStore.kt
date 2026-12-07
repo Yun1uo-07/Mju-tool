@@ -37,10 +37,13 @@ class SecurePrefsStore private constructor(private val context: Context) {
         val JW_PWD = stringPreferencesKey("jw_pwd_enc")
         val JW_COOKIE = stringPreferencesKey("jw_cookie_enc")
         val CX_COOKIE = stringPreferencesKey("cx_cookie_enc")
+        val CX_SAVED_PWD = stringPreferencesKey("cx_saved_pwd_enc")
         val XY_TOKEN = stringPreferencesKey("xy_token_enc")
         val QZXY_SESSION = stringPreferencesKey("qzxy_session_enc")
         val QZXY_SAVED_PWD = stringPreferencesKey("qzxy_saved_pwd_enc")
         val LESHUANG_CRED = stringPreferencesKey("ls_cred_enc")
+        val PICKUP_CREDS = stringPreferencesKey("pickup_creds_enc")
+        val RESERVE_AUTH = stringPreferencesKey("reserve_auth_enc")
     }
 
     /** 读失败（文件损坏/权限）时给空值，不抛异常打断整个 App */
@@ -50,10 +53,13 @@ class SecurePrefsStore private constructor(private val context: Context) {
     val jwPasswordEnc: Flow<String> = prefs.map { it[Keys.JW_PWD] ?: "" }
     val jwCookieEnc: Flow<String> = prefs.map { it[Keys.JW_COOKIE] ?: "" }
     val cxCookieEnc: Flow<String> = prefs.map { it[Keys.CX_COOKIE] ?: "" }
+    val cxSavedPwdEnc: Flow<String> = prefs.map { it[Keys.CX_SAVED_PWD] ?: "" }
     val xyTokenEnc: Flow<String> = prefs.map { it[Keys.XY_TOKEN] ?: "" }
     val qzxySessionEnc: Flow<String> = prefs.map { it[Keys.QZXY_SESSION] ?: "" }
     val qzxySavedPwdEnc: Flow<String> = prefs.map { it[Keys.QZXY_SAVED_PWD] ?: "" }
     val leshuangCredEnc: Flow<String> = prefs.map { it[Keys.LESHUANG_CRED] ?: "" }
+    val pickupCredsEnc: Flow<String> = prefs.map { it[Keys.PICKUP_CREDS] ?: "" }
+    val reserveAuthEnc: Flow<String> = prefs.map { it[Keys.RESERVE_AUTH] ?: "" }
 
     suspend fun saveJwPassword(enc: String) {
         context.secureStore.edit { it[Keys.JW_PWD] = enc }
@@ -65,6 +71,10 @@ class SecurePrefsStore private constructor(private val context: Context) {
 
     suspend fun saveCxCookie(enc: String) {
         context.secureStore.edit { it[Keys.CX_COOKIE] = enc }
+    }
+
+    suspend fun saveCxSavedPwd(enc: String) {
+        context.secureStore.edit { it[Keys.CX_SAVED_PWD] = enc }
     }
 
     suspend fun saveXyToken(enc: String) {
@@ -81,6 +91,14 @@ class SecurePrefsStore private constructor(private val context: Context) {
 
     suspend fun saveLeshuangCred(enc: String) {
         context.secureStore.edit { it[Keys.LESHUANG_CRED] = enc }
+    }
+
+    suspend fun savePickupCreds(enc: String) {
+        context.secureStore.edit { it[Keys.PICKUP_CREDS] = enc }
+    }
+
+    suspend fun saveReserveAuth(enc: String) {
+        context.secureStore.edit { it[Keys.RESERVE_AUTH] = enc }
     }
 
     suspend fun clearAll() {

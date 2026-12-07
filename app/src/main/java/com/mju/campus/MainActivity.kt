@@ -83,7 +83,8 @@ class MainActivity : ComponentActivity() {
             "jwgl_login" -> runCatching {
                 startActivity(Intent(this, JiaowuLoginActivity::class.java))
             }
-            "notes" -> initialTabState.value = "notes"
+            "notes" -> initialRouteState.value = "notes"
+            "pickup" -> initialRouteState.value = "pickup"
             "schedule_today" -> {
                 initialTabState.value = "schedule"
                 openTodayTrigger.intValue += 1

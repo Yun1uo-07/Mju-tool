@@ -14,10 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +25,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +40,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.mju.campus.ui.campus.CampusHubScreen
 import com.mju.campus.ui.chaoxing.ChaoxingScreen
 import com.mju.campus.ui.classroom.ClassroomScreen
 import com.mju.campus.ui.comprehensive.ComprehensiveScreen
@@ -48,7 +49,10 @@ import com.mju.campus.ui.exams.ExamsScreen
 import com.mju.campus.ui.grades.GradesScreen
 import com.mju.campus.ui.jiaowu.JiaowuScreen
 import com.mju.campus.ui.notes.NotesScreen
+import com.mju.campus.ui.onboarding.OnboardingScreen
+import com.mju.campus.ui.pickup.PickupScreen
 import com.mju.campus.ui.profile.ProfileScreen
+import com.mju.campus.ui.reserve.ReserveScreen
 import com.mju.campus.ui.schedule.ScheduleScreen
 import com.mju.campus.ui.services.CourseSelectionScreen
 import com.mju.campus.ui.services.JwglServicesScreen
@@ -104,13 +108,30 @@ fun AppRoot(
         }
     }
 
-    val tabs = listOf(
-        LiquidTab("schedule", "课表", Icons.Filled.DateRange),
-        LiquidTab("map", "地图", Icons.Filled.Place),
-        LiquidTab("chaoxing", "通知", Icons.Filled.Notifications),
-        LiquidTab("notes", "笔记", Icons.Filled.Edit),
-        LiquidTab("profile", "我的", Icons.Filled.Person)
-    )
+    val onboardingCompleted by vm.onboardingCompleted.collectAsState()
+    var autoOnboardingTriggered by rememberSaveable { mutableStateOf(false) }
+
+    // 仅针对全新安装（onboardingCompleted == false 且无桌面快捷方式直达）自动进入 5 步初次设置向导；
+    // 老用户升级已由 AppRepository 自动标记跳过，不打扰日常使用。
+    LaunchedEffect(onboardingCompleted, requestedRoute, requestedTab) {
+        if (onboardingCompleted == false &&
+            !autoOnboardingTriggered &&
+            requestedRoute == null &&
+            requestedTab == null
+        ) {
+            autoOnboardingTriggered = true
+            navController.navigate("onboarding") { launchSingleTop = true }
+        }
+    }
+
+    val tabs = remember {
+        listOf(
+            LiquidTab("schedule", "课表", Icons.Filled.DateRange),
+            LiquidTab("campus", "校园", Icons.Filled.GridView),
+            LiquidTab("chaoxing", "通知", Icons.Filled.Notifications),
+            LiquidTab("profile", "我的", Icons.Filled.Person)
+        )
+    }
     val courses by vm.courses.collectAsState()
     val settings by vm.settings.collectAsState()
     val selectedTerm by vm.selectedTerm.collectAsState()
@@ -121,7 +142,7 @@ fun AppRoot(
     val context = LocalContext.current
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
-    val mainTabs = remember { setOf("schedule", "map", "chaoxing", "notes", "profile") }
+    val mainTabs = remember { setOf("schedule", "campus", "chaoxing", "profile") }
     val showBottomBar = currentDestination?.route in mainTabs
 
     LiquidBackground(Modifier.fillMaxSize()) {
@@ -153,7 +174,7 @@ fun AppRoot(
                         val isTabSwitch = initialState.destination.route in mainTabs &&
                             targetState.destination.route in mainTabs
                         if (isTabSwitch) {
-                            fadeIn(tween(130, easing = FastOutSlowInEasing))
+                            fadeIn(tween(90, easing = FastOutSlowInEasing))
                         } else {
                             fadeIn(tween(180, easing = FastOutSlowInEasing)) +
                                 slideInHorizontally(
@@ -166,7 +187,7 @@ fun AppRoot(
                         val isTabSwitch = initialState.destination.route in mainTabs &&
                             targetState.destination.route in mainTabs
                         if (isTabSwitch) {
-                            fadeOut(tween(100))
+                            fadeOut(tween(70))
                         } else {
                             fadeOut(tween(140))
                         }
@@ -175,7 +196,7 @@ fun AppRoot(
                         val isTabSwitch = initialState.destination.route in mainTabs &&
                             targetState.destination.route in mainTabs
                         if (isTabSwitch) {
-                            fadeIn(tween(130))
+                            fadeIn(tween(90))
                         } else {
                             fadeIn(tween(170)) +
                                 slideInHorizontally(
@@ -188,7 +209,7 @@ fun AppRoot(
                         val isTabSwitch = initialState.destination.route in mainTabs &&
                             targetState.destination.route in mainTabs
                         if (isTabSwitch) {
-                            fadeOut(tween(100))
+                            fadeOut(tween(70))
                         } else {
                             fadeOut(tween(140)) +
                                 slideOutHorizontally(
@@ -204,12 +225,26 @@ fun AppRoot(
                             openTodayTrigger = openTodayTrigger,
                             onNavigateToRoom = { room ->
                                 pendingMapRoom = room
-                                navController.navigate("map") {
-                                    popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
+                                navController.navigate("map") { launchSingleTop = true }
                             }
+                        )
+                    }
+                    composable("campus") {
+                        CampusHubScreen(
+                            vm = vm,
+                            onOpenPickup = { navController.navigate("pickup") },
+                            onOpenElectricity = { navController.navigate("electricity") },
+                            onOpenShower = { navController.navigate("shower") },
+                            onOpenWasher = { navController.navigate("washer") },
+                            onOpenWater = { navController.navigate("water") },
+                            onOpenMap = { navController.navigate("map") },
+                            onOpenReserve = { navController.navigate("reserve") },
+                            onOpenGrades = { navController.navigate("grades") },
+                            onOpenExams = { navController.navigate("exams") },
+                            onOpenClassroom = { navController.navigate("classroom") },
+                            onOpenNotes = { navController.navigate("notes") },
+                            onOpenComprehensive = { navController.navigate("comprehensive") },
+                            onOpenServices = { navController.navigate("services") }
                         )
                     }
                     composable("map") {
@@ -221,25 +256,35 @@ fun AppRoot(
                             onConsumePendingRoom = { pendingMapRoom = null },
                             onNavStateChanged = { navState = it },
                             stopNavTrigger = stopNavTrigger,
-                            openRouteTrigger = openRouteTrigger
+                            openRouteTrigger = openRouteTrigger,
+                            onBack = { navController.popBackStack() }
                         )
                     }
                     composable("chaoxing") { ChaoxingScreen(vm) }
-                    composable("notes") { NotesScreen(vm) }
+                    composable("notes") { NotesScreen(vm, onBack = { navController.popBackStack() }) }
+                    composable("pickup") { PickupScreen(vm, onBack = { navController.popBackStack() }) }
+                    composable("reserve") { ReserveScreen(vm, onBack = { navController.popBackStack() }) }
+                    composable("onboarding") {
+                        OnboardingScreen(
+                            vm = vm,
+                            onOpenJiaowu = { navController.navigate("jiaowu") },
+                            onOpenPickup = { navController.navigate("pickup") },
+                            onOpenElectricity = { navController.navigate("electricity") },
+                            onOpenShower = { navController.navigate("shower") },
+                            onOpenWasher = { navController.navigate("washer") },
+                            onOpenWater = { navController.navigate("water") },
+                            onOpenWidgetStudio = { navController.navigate("widget_studio") },
+                            onFinish = {
+                                navController.popBackStack("onboarding", inclusive = true)
+                            }
+                        )
+                    }
                     composable("profile") {
                         ProfileScreen(
-                            vm,
+                            vm = vm,
                             onOpenJiaowu = { navController.navigate("jiaowu") },
-                            onOpenGrades = { navController.navigate("grades") },
-                            onOpenExams = { navController.navigate("exams") },
-                            onOpenServices = { navController.navigate("services") },
-                            onOpenComprehensive = { navController.navigate("comprehensive") },
-                            onOpenClassroom = { navController.navigate("classroom") },
-                            onOpenElectricity = { navController.navigate("electricity") },
-                            onOpenWater = { navController.navigate("water") },
-                            onOpenWasher = { navController.navigate("washer") },
-                            onOpenShower = { navController.navigate("shower") },
-                            onOpenWidgetStudio = { navController.navigate("widget_studio") }
+                            onOpenWidgetStudio = { navController.navigate("widget_studio") },
+                            onOpenOnboarding = { navController.navigate("onboarding") }
                         )
                     }
                     composable("jiaowu") { JiaowuScreen(vm, onBack = { navController.popBackStack() }) }
@@ -279,11 +324,7 @@ fun AppRoot(
             state = navState,
             onOpenRoute = {
                 if (currentDestination?.route != "map") {
-                    navController.navigate("map") {
-                        popUpTo(navController.graph.startDestinationId) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
+                    navController.navigate("map") { launchSingleTop = true }
                 }
                 openRouteTrigger++
             },

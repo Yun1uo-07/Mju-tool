@@ -18,6 +18,8 @@
     <string name="widget_empty_hint">点这里打开 Mju 查看课表</string>
 
     <!-- 桌面快捷方式 -->
+    <string name="shortcut_pickup_short">驿站取件码</string>
+    <string name="shortcut_pickup_long">一秒亮出五平台驿站身份码</string>
     <string name="shortcut_jwgl_short">教务课表</string>
     <string name="shortcut_jwgl_long">直接打开教务课表（统一身份认证）</string>
     <string name="shortcut_today_short">今日课表</string>

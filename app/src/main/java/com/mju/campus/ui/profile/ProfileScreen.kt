@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -38,13 +39,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.CloudDownload
@@ -52,18 +50,13 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.LocalLaundryService
-import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Security
-import androidx.compose.material.icons.outlined.Shower
 import androidx.compose.material.icons.outlined.UploadFile
-import androidx.compose.material.icons.outlined.WaterDrop
-import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -88,6 +81,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -179,30 +173,14 @@ private fun fmtBalance(v: Double): String =
 fun ProfileScreen(
     vm: MainViewModel,
     onOpenJiaowu: () -> Unit,
-    onOpenGrades: () -> Unit,
-    onOpenExams: () -> Unit,
-    onOpenServices: () -> Unit,
-    onOpenComprehensive: () -> Unit,
-    onOpenClassroom: () -> Unit,
-    onOpenElectricity: () -> Unit,
-    onOpenWater: () -> Unit,
-    onOpenWasher: () -> Unit,
-    onOpenShower: () -> Unit,
-    onOpenWidgetStudio: () -> Unit
+    onOpenWidgetStudio: () -> Unit,
+    onOpenOnboarding: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     val settings by vm.settings.collectAsState()
     val jwglConfig by vm.jwglConfig.collectAsState()
-    val whqConfig by vm.whqConfig.collectAsState()
-    val waterConfig by vm.waterConfig.collectAsState()
-    val washerConfig by vm.washerConfig.collectAsState()
-    val leshuangConfig by vm.leshuangConfig.collectAsState()
-    val washerPlatform by vm.washerPlatform.collectAsState()
-    val showerConfig by vm.showerConfig.collectAsState()
-    val grades by vm.grades.collectAsState()
-    val exams by vm.exams.collectAsState()
     val studentProfile by vm.studentProfile.collectAsState()
     val scheduleTiming by vm.scheduleTiming.collectAsState()
     val schedulePresets by vm.schedulePresets.collectAsState()
@@ -403,202 +381,89 @@ fun ProfileScreen(
                             }
 
                             Spacer(Modifier.height(14.dp))
-                            GlassDivider(alpha = 0.25f)
+                            GlassDivider(alpha = 0.22f)
                             Spacer(Modifier.height(12.dp))
 
-                            // 三栏状态概览（点击直达）
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                ProfileStatPill(
-                                    label = "本学期课程",
-                                    value = if (courses.isEmpty()) "未导入" else "${courses.size} 门",
-                                    accent = if (courses.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else LiquidColors.Blue,
-                                    onClick = onOpenJiaowu,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                ProfileStatPill(
-                                    label = "教务连接",
-                                    value = if (jwglConfig.cookieEnc.isNotBlank()) "已连接" else "去登录",
-                                    accent = if (jwglConfig.cookieEnc.isNotBlank()) LiquidColors.Mint else LiquidColors.Orange,
-                                    onClick = onOpenJiaowu,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                val elecValue = whqConfig.lastBalance?.let { "${fmtBalance(it)} 度" }
-                                    ?: if (whqConfig.hasRoom) whqConfig.roomLabel else "去设置"
-                                val elecLow = whqConfig.lastBalance != null && whqConfig.lastBalance!! < whqConfig.threshold
-                                ProfileStatPill(
-                                    label = "宿舍电费",
-                                    value = elecValue,
-                                    accent = when {
-                                        elecLow -> LiquidColors.Red
-                                        whqConfig.lastBalance != null -> LiquidColors.Mint
-                                        else -> LiquidColors.Orange
-                                    },
-                                    onClick = onOpenElectricity,
-                                    modifier = Modifier.weight(1f)
-                                )
+                            // 极简本学期进度光条（Apple ID 卡片克制美学，点击直达学期设置）
+                            val totalWeeks = settings.totalWeeks.coerceAtLeast(1)
+                            val clampedWeek = currentWeek.coerceIn(0, totalWeeks)
+                            val targetProgress = when {
+                                settings.weekStartMillis <= 0L -> 0f
+                                clampedWeek <= 0 -> 0f
+                                else -> (clampedWeek.toFloat() / totalWeeks.toFloat()).coerceIn(0f, 1f)
                             }
-                        }
-
-                        // -------- 分区 1：学习与校园 --------
-                        SettingsGroup(title = "学习与校园") {
-                            SettingsNavRow(
-                                title = "成绩与学业",
-                                subtitle = if (grades.isEmpty()) "加权绩点 · 分项明细 · 学业完成进度"
-                                else "已同步 ${grades.size} 门 · ${settings.gpaFormula.displayName}",
-                                icon = Icons.Outlined.BarChart,
-                                iconTint = LiquidColors.Blue,
-                                divider = true,
-                                onClick = onOpenGrades
+                            val animatedProgress by animateFloatAsState(
+                                targetValue = targetProgress,
+                                animationSpec = tween(420, easing = FastOutSlowInEasing),
+                                label = "term-progress"
                             )
-                            SettingsNavRow(
-                                title = "考试安排",
-                                subtitle = if (exams.isEmpty()) "考场时间、地点、座位号与倒计时"
-                                else "本学期共 ${exams.size} 场考试",
-                                value = if (exams.isNotEmpty()) "${exams.size} 场" else null,
-                                valueColor = LiquidColors.Orange,
-                                icon = Icons.AutoMirrored.Outlined.EventNote,
-                                iconTint = LiquidColors.Orange,
-                                divider = true,
-                                onClick = onOpenExams
-                            )
-                            SettingsNavRow(
-                                title = "综测计算",
-                                subtitle = "德智体美劳各模块学分折算",
-                                icon = Icons.Outlined.Calculate,
-                                iconTint = LiquidColors.Indigo,
-                                divider = true,
-                                onClick = onOpenComprehensive
-                            )
-                            SettingsNavRow(
-                                title = "空闲教室",
-                                subtitle = "按周次 / 星期 / 节次查询空教室",
-                                icon = Icons.Outlined.MeetingRoom,
-                                iconTint = LiquidColors.Teal,
-                                divider = true,
-                                onClick = onOpenClassroom
-                            )
-                            val elecBadge = whqConfig.lastBalance?.let { "${fmtBalance(it)} 度" }
-                            val elecLow = whqConfig.lastBalance != null && whqConfig.lastBalance!! < whqConfig.threshold
-                            SettingsNavRow(
-                                title = "宿舍电费",
-                                subtitle = if (whqConfig.hasRoom) "${whqConfig.roomLabel} · 免登录直连查询"
-                                else "选定宿舍即可查电量与低电预警",
-                                value = elecBadge ?: if (whqConfig.hasRoom) "待查询" else "未选宿舍",
-                                valueColor = when {
-                                    elecLow -> LiquidColors.Red
-                                    elecBadge != null -> LiquidColors.Mint
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                icon = Icons.Outlined.Bolt,
-                                iconTint = LiquidColors.Orange,
-                                divider = true,
-                                onClick = onOpenElectricity
-                            )
-                            val waterBadge = waterConfig.lastBalance?.let { "${fmtBalance(it)} 元" }
-                            SettingsNavRow(
-                                title = "直饮水余额",
-                                subtitle = if (waterConfig.isBound) "${waterConfig.displayTitle} · 余额、水卡状态与流水"
-                                else "绑定本人直饮水账号，查余额与用水流水",
-                                value = waterBadge ?: if (waterConfig.isBound) "待刷新" else "未绑定",
-                                valueColor = if (waterBadge != null) LiquidColors.Teal else MaterialTheme.colorScheme.onSurfaceVariant,
-                                icon = Icons.Outlined.WaterDrop,
-                                iconTint = LiquidColors.Teal,
-                                divider = true,
-                                onClick = onOpenWater
-                            )
-                            val useLeshuang = washerPlatform == "leshuang" || (!washerConfig.isLoggedIn && leshuangConfig.isBound)
-                            val washerBadge = if (useLeshuang) {
-                                when {
-                                    leshuangConfig.activeOrder != null -> "运行中"
-                                    leshuangConfig.isBound -> "¥${fmtBalance(leshuangConfig.totalBalance)}"
-                                    leshuangConfig.pinnedFloor.isNotBlank() -> leshuangConfig.pinnedFloor
-                                    leshuangConfig.hasSharedQueryCred -> "免登录查空闲"
-                                    else -> "双平台"
-                                }
+                            val percentText = if (settings.weekStartMillis <= 0L) {
+                                "点击设置开学日 ›"
                             } else {
-                                when {
-                                    !washerConfig.isLoggedIn -> "未登录"
-                                    washerConfig.lastStatusCode == 2 && washerConfig.lastLeftMinutes > 0 ->
-                                        "剩 ${washerConfig.lastLeftMinutes} 分"
-                                    washerConfig.lastRemainDays > 0 -> "月卡 ${washerConfig.lastRemainDays} 天"
-                                    washerConfig.hasDevice -> "待机"
-                                    else -> "已登录"
+                                "${(targetProgress * 100).toInt()}%"
+                            }
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { currentPage = ProfilePage.SCHEDULE }
+                                    .padding(vertical = 2.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "${selectedTerm.label} · $weekSummary",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        percentText,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = LiquidColors.Blue
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                                        )
+                                ) {
+                                    if (animatedProgress > 0.01f) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(animatedProgress.coerceAtLeast(0.05f))
+                                                .height(6.dp)
+                                                .clip(RoundedCornerShape(50))
+                                                .background(
+                                                    Brush.horizontalGradient(
+                                                        listOf(
+                                                            LiquidColors.Blue,
+                                                            LiquidColors.Indigo,
+                                                            LiquidColors.Teal
+                                                        )
+                                                    )
+                                                )
+                                        )
+                                    }
                                 }
                             }
-                            SettingsNavRow(
-                                title = "宿舍洗衣机",
-                                subtitle = if (useLeshuang) {
-                                    when {
-                                        leshuangConfig.isBound -> {
-                                            val floorText = leshuangConfig.pinnedFloor.ifBlank { "乐爽 107 台设备" }
-                                            "$floorText · 乐爽 / 小依双平台控机与取衣提醒"
-                                        }
-                                        leshuangConfig.hasSharedQueryCred -> "乐爽免登录直连查全校 107 台空闲，点机直跳微信付款"
-                                        else -> "支持小依 & 乐爽双平台，查空闲、跳微信付款与取衣提醒"
-                                    }
-                                } else if (washerConfig.isLoggedIn) {
-                                    val devText = washerConfig.deviceName.ifBlank { "小依账号" }
-                                    "$devText · 实时状态、联网/蓝牙控制与取衣提醒"
-                                } else {
-                                    "支持小依 & 乐爽双平台，查空闲、月卡/余额与启动"
-                                },
-                                value = washerBadge,
-                                valueColor = when {
-                                    useLeshuang && leshuangConfig.activeOrder != null -> LiquidColors.Blue
-                                    useLeshuang && (leshuangConfig.isBound || leshuangConfig.hasSharedQueryCred) -> LiquidColors.Teal
-                                    !useLeshuang && washerConfig.lastStatusCode == 2 -> LiquidColors.Blue
-                                    !useLeshuang && washerConfig.lastRemainDays > 0 -> LiquidColors.Mint
-                                    !useLeshuang && washerConfig.isLoggedIn -> LiquidColors.Indigo
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                icon = Icons.Outlined.LocalLaundryService,
-                                iconTint = LiquidColors.Blue,
-                                divider = true,
-                                onClick = onOpenWasher
-                            )
-                            val showerRunning = showerConfig.activeOrder != null
-                            val showerBadge = when {
-                                showerRunning -> "使用中"
-                                !showerConfig.isBound -> "未绑定"
-                                else -> showerConfig.displayBalanceText ?: "已绑定"
-                            }
-                            SettingsNavRow(
-                                title = "宿舍洗浴",
-                                subtitle = when {
-                                    showerRunning -> "${showerConfig.activeOrder?.deviceName.orEmpty()} · 热水使用中，点击管理或关水"
-                                    showerConfig.isBound -> {
-                                        val devText = showerConfig.lastDevice?.name
-                                            ?: showerConfig.projectName.ifBlank { "趣智校园账号" }
-                                        "$devText · 扫码/蓝牙开水、双通道控阀与结算"
-                                    }
-                                    else -> "绑定趣智校园账号，支持 4G / 蓝牙直连控水"
-                                },
-                                value = showerBadge,
-                                valueColor = when {
-                                    showerRunning -> LiquidColors.Orange
-                                    showerConfig.displayBalanceText != null -> LiquidColors.Teal
-                                    showerConfig.isBound -> LiquidColors.Blue
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                icon = Icons.Outlined.Shower,
-                                iconTint = LiquidColors.Teal,
-                                divider = true,
-                                onClick = onOpenShower
-                            )
-                            SettingsNavRow(
-                                title = "教务服务",
-                                subtitle = "自主选课 · 培养方案 · 评教 · 重修等入口",
-                                icon = Icons.Outlined.Widgets,
-                                iconTint = LiquidColors.Purple,
-                                divider = false,
-                                onClick = onOpenServices
-                            )
                         }
 
-                        // -------- 分区 2：教务与课表 --------
+                        // -------- 分区 1：教务与课表 --------
                         SettingsGroup(title = "教务与课表") {
                             SettingsNavRow(
                                 title = "教务账号与同步",
@@ -645,7 +510,7 @@ fun ProfileScreen(
                             )
                         }
 
-                        // -------- 分区 3：个人与数据 --------
+                        // -------- 分区 2：个人与数据 --------
                         SettingsGroup(title = "个人与数据") {
                             SettingsNavRow(
                                 title = "个人资料与偏好",
@@ -659,6 +524,14 @@ fun ProfileScreen(
                                     editFormulaId = settings.gpaFormulaId
                                     showProfileDialog = true
                                 }
+                            )
+                            SettingsNavRow(
+                                title = "重新运行初次设置",
+                                subtitle = "分步引导配置教务、宿舍服务、驿站与提醒",
+                                icon = Icons.Outlined.AutoAwesome,
+                                iconTint = LiquidColors.Blue,
+                                divider = true,
+                                onClick = onOpenOnboarding
                             )
                             SettingsNavRow(
                                 title = "备份与数据管理",
@@ -1202,39 +1075,6 @@ private fun SettingsValueRow(label: String, value: String, divider: Boolean) {
     }
     if (divider) {
         GlassDivider(modifier = Modifier.padding(horizontal = 16.dp), alpha = 0.22f)
-    }
-}
-
-@Composable
-private fun ProfileStatPill(
-    label: String,
-    value: String,
-    accent: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 6.dp, horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            value,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = accent,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
-        )
     }
 }
 

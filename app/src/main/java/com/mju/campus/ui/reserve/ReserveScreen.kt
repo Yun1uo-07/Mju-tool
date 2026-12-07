@@ -1,0 +1,772 @@
+package com.mju.campus.ui.reserve
+
+import android.app.Activity
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.EventSeat
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.LocalLibrary
+import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mju.campus.data.reserve.ReserveController
+import com.mju.campus.data.reserve.ReserveRecord
+import com.mju.campus.data.reserve.ReserveRoomType
+import com.mju.campus.data.reserve.ReserveUiState
+import com.mju.campus.data.reserve.ReserveVenue
+import com.mju.campus.ui.MainViewModel
+import com.mju.campus.ui.common.QrScanActivity
+import com.mju.campus.ui.theme.GlassButton
+import com.mju.campus.ui.theme.GlassCard
+import com.mju.campus.ui.theme.GlassChip
+import com.mju.campus.ui.theme.GlassDivider
+import com.mju.campus.ui.theme.GlassIconButton
+import com.mju.campus.ui.theme.GlassSectionLabel
+import com.mju.campus.ui.theme.GlassTextButton
+import com.mju.campus.ui.theme.LiquidColors
+import com.mju.campus.ui.theme.LiquidTopBar
+
+/**
+ * 液态玻璃图书馆预约中心（reserve.mju.edu.cn:7090）：
+ * - 统一身份认证一次授权取加密 Blade-Auth Token（401 自动 refresh_token 续期）；
+ * - 原生展示「我的当前预约」（签到倒计时 / 扫码落座 / 暂离 / 退座 / 取消）与 5 类场馆余位；
+ * - 阅览室 / 微学习空间 / 5D 影院支持原生选日期、连续时段与选座预约；
+ * - 顶部右上角与研讨/特色空间提供「官方网页版」一键兜底，支持平面座位图与申请表上传。
+ */
+@Composable
+fun ReserveScreen(
+    vm: MainViewModel,
+    onBack: () -> Unit
+) {
+    val controller = vm.reserveController
+    val state by controller.state.collectAsState()
+    val context = LocalContext.current
+    var showHistorySheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        controller.ensureLoadedAndRefresh(force = false)
+    }
+
+    LaunchedEffect(state.notice) {
+        val msg = state.notice
+        if (!msg.isNullOrBlank()) {
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            controller.consumeNotice()
+        }
+    }
+
+    val loginLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            val raw = res.data?.getStringExtra(ReserveWebActivity.EXTRA_SESSION_JSON).orEmpty()
+            if (raw.isNotBlank()) controller.saveSessionFromWeb(raw)
+        }
+    }
+
+    val qrScanLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            val scanned = res.data?.getStringExtra(QrScanActivity.EXTRA_RESULT).orEmpty()
+            if (scanned.isNotBlank()) controller.signInWithScannedQr(scanned)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding()
+    ) {
+        LiquidTopBar(
+            title = "图书馆预约",
+            subtitle = if (state.session.isLoggedIn) {
+                "${state.session.displayName} · 座位 / 空间 / 扫码落座"
+            } else {
+                "闽江学院图书馆 · 需校园网或校内 VPN"
+            },
+            onBack = onBack,
+            trailing = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state.session.isLoggedIn) {
+                        GlassIconButton(onClick = {
+                            qrScanLauncher.launch(
+                                QrScanActivity.createIntent(context, "对准图书馆签到屏或会议室二维码")
+                            )
+                        }) {
+                            Icon(Icons.Outlined.QrCodeScanner, contentDescription = "扫码落座", tint = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                    GlassIconButton(onClick = {
+                        context.startActivity(ReserveWebActivity.createWebIntent(context))
+                    }) {
+                        Icon(Icons.Outlined.Language, contentDescription = "官方网页版", tint = MaterialTheme.colorScheme.onSurface)
+                    }
+                    if (state.session.isLoggedIn) {
+                        GlassIconButton(onClick = { controller.refreshDashboard() }) {
+                            Icon(Icons.Outlined.Refresh, contentDescription = "刷新", tint = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+            }
+        )
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            if (!state.session.isLoggedIn) {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    tint = LiquidColors.Teal,
+                    contentPadding = PaddingValues(20.dp)
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            Modifier
+                                .size(54.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(LiquidColors.Teal.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Outlined.LocalLibrary, null, tint = LiquidColors.Teal, modifier = Modifier.size(30.dp))
+                        }
+                        Text("登录图书馆预约系统", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "通过统一身份认证授权一次，原生查看 5 类场馆实时余位、一键选座预约与扫码落座；令牌仅 AES-256 加密保存在本机。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        GlassButton(
+                            text = "统一身份认证登录",
+                            primary = true,
+                            onClick = { loginLauncher.launch(ReserveWebActivity.createLoginIntent(context)) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        GlassButton(
+                            text = "直接打开官方 H5 网页版",
+                            icon = Icons.Outlined.Language,
+                            onClick = { context.startActivity(ReserveWebActivity.createWebIntent(context)) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
+                if (!state.error.isNullOrBlank()) {
+                    Text(state.error.orEmpty(), style = MaterialTheme.typography.bodySmall, color = LiquidColors.Red)
+                }
+            } else {
+                // 黑名单提醒
+                state.blacklist?.let { bl ->
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        tint = LiquidColors.Red,
+                        contentPadding = PaddingValues(14.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Outlined.WarningAmber, null, tint = LiquidColors.Red, modifier = Modifier.size(22.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("当前处于预约黑名单", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = LiquidColors.Red)
+                                Text(
+                                    "${bl.reason.ifBlank { "违约限制" }}（${bl.blackBeginTime} ~ ${bl.blackEndTime}）",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 我的当前预约
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    GlassSectionLabel("我的当前预约")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        GlassTextButton(
+                            text = "历史记录",
+                            onClick = {
+                                showHistorySheet = true
+                                controller.loadHistoryRecords()
+                            }
+                        )
+                        GlassTextButton(
+                            text = "退出账号",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            onClick = controller::logout
+                        )
+                    }
+                }
+
+                if (state.currentRecords.isEmpty()) {
+                    GlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+                        Text(
+                            "暂无进行中的预约，请在下方选择场馆与座位。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    state.currentRecords.forEach { rec ->
+                        CurrentReserveCard(
+                            record = rec,
+                            onScanSignIn = {
+                                qrScanLauncher.launch(
+                                    QrScanActivity.createIntent(context, "扫描图书馆签到屏或会议室二维码")
+                                )
+                            },
+                            onShortLeave = { controller.shortLeave(rec) },
+                            onReturnSeat = { controller.returnSeat(rec) },
+                            onCancel = { controller.cancelRecord(rec) }
+                        )
+                    }
+                }
+
+                // 5 大场馆分类
+                GlassSectionLabel("选择场馆空间")
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ReserveRoomType.entries.forEach { type ->
+                        GlassChip(
+                            label = type.label,
+                            selected = state.selectedType == type,
+                            accent = if (type.supportsNativeSeatBooking) LiquidColors.Teal else LiquidColors.Indigo,
+                            onClick = { controller.selectRoomType(type) }
+                        )
+                    }
+                }
+
+                if (state.loading) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("正在查询实时余位…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+
+                if (!state.error.isNullOrBlank()) {
+                    GlassCard(modifier = Modifier.fillMaxWidth(), tint = LiquidColors.Red, contentPadding = PaddingValues(14.dp)) {
+                        Text(state.error.orEmpty(), style = MaterialTheme.typography.bodySmall, color = LiquidColors.Red)
+                    }
+                }
+
+                if (!state.loading && state.venues.isEmpty() && state.error.isNullOrBlank()) {
+                    GlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
+                        Text(
+                            "当前类型暂无开放场馆，可点右上角「网页版」查看官方公告。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    state.venues.forEach { venue ->
+                        VenueCard(
+                            venue = venue,
+                            roomType = state.selectedType,
+                            onClick = {
+                                if (venue.isClosed) {
+                                    Toast.makeText(context, "该场馆当前暂停运营", Toast.LENGTH_SHORT).show()
+                                } else if (state.selectedType.supportsNativeSeatBooking) {
+                                    controller.openSeatBooking(venue)
+                                } else {
+                                    context.startActivity(ReserveWebActivity.createWebIntent(context))
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+
+    // 原生液态玻璃选座弹窗
+    if (state.activeVenue != null) {
+        SeatBookingSheet(
+            controller = controller,
+            state = state,
+            onOpenOfficialWeb = {
+                controller.closeSeatBooking()
+                context.startActivity(ReserveWebActivity.createWebIntent(context))
+            },
+            onDismiss = controller::closeSeatBooking
+        )
+    }
+
+    // 近 30 天历史记录弹窗
+    if (showHistorySheet) {
+        ReserveHistorySheet(
+            loading = state.historyLoading,
+            records = state.historyRecords,
+            onDismiss = { showHistorySheet = false }
+        )
+    }
+}
+
+@Composable
+private fun CurrentReserveCard(
+    record: ReserveRecord,
+    onScanSignIn: () -> Unit,
+    onShortLeave: () -> Unit,
+    onReturnSeat: () -> Unit,
+    onCancel: () -> Unit
+) {
+    val badgeColor = when (record.usingStatus) {
+        0 -> LiquidColors.Orange
+        1 -> LiquidColors.Mint
+        3 -> LiquidColors.Blue
+        4 -> LiquidColors.Red
+        else -> LiquidColors.Indigo
+    }
+    GlassCard(modifier = Modifier.fillMaxWidth(), tint = badgeColor, contentPadding = PaddingValues(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    listOf(record.venueName, record.roomName, record.seatName)
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                        .joinToString(" · ")
+                        .ifBlank { "图书馆预约" },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(badgeColor.copy(alpha = 0.16f))
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                ) {
+                    Text(record.statusLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = badgeColor)
+                }
+            }
+            if (record.reservePeriod.isNotBlank() || record.firstReserveTime.isNotBlank()) {
+                Text(
+                    "时段：${record.reservePeriod.ifBlank { "${record.firstReserveTime} ~ ${record.endReserveTime}" }}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (record.requireSignInTime.isNotBlank()) {
+                Text(
+                    "最迟签到：${record.requireSignInTime}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LiquidColors.Orange,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+            if (record.requireSitDownTime.isNotBlank()) {
+                Text(
+                    "暂离返回截止：${record.requireSitDownTime}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LiquidColors.Blue
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (record.usingStatus == 0 || record.usingStatus == 3) {
+                    GlassTextButton(text = "扫码签到", color = LiquidColors.Mint, onClick = onScanSignIn)
+                }
+                if (record.usingStatus == 1 && !record.isMeetingType) {
+                    GlassTextButton(text = "暂离", color = LiquidColors.Blue, onClick = onShortLeave)
+                }
+                if (record.usingStatus == 1 || record.usingStatus == 3) {
+                    GlassTextButton(text = "退座", color = LiquidColors.Orange, onClick = onReturnSeat)
+                }
+                if (record.usingStatus == 0) {
+                    GlassTextButton(text = "取消预约", color = LiquidColors.Red, onClick = onCancel)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VenueCard(
+    venue: ReserveVenue,
+    roomType: ReserveRoomType,
+    onClick: () -> Unit
+) {
+    val accent = when {
+        venue.isClosed -> MaterialTheme.colorScheme.onSurfaceVariant
+        venue.canReserveNum > 0 -> LiquidColors.Mint
+        else -> LiquidColors.Orange
+    }
+    val statusText = when {
+        venue.isClosed -> "暂停运营"
+        !roomType.supportsNativeSeatBooking -> "网页申请 ›"
+        venue.canReserveNum > 0 -> "余 ${venue.canReserveNum} 座"
+        else -> "已满"
+    }
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(15.dp),
+        onClick = onClick
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(accent.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Outlined.EventSeat, null, tint = accent, modifier = Modifier.size(21.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    venue.venueName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    venue.address.ifBlank { roomType.subtitle },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(accent.copy(alpha = 0.14f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(statusText, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accent)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SeatBookingSheet(
+    controller: ReserveController,
+    state: ReserveUiState,
+    onOpenOfficialWeb: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val venue = state.activeVenue ?: return
+    val page = state.pageData
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = if (dark) Color(0xFF141824) else Color(0xFFF7F9FE)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(venue.venueName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        "选择日期与连续时段，然后点选空闲座位",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row {
+                    GlassTextButton(text = "平面图", onClick = onOpenOfficialWeb)
+                    IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, contentDescription = "关闭") }
+                }
+            }
+
+            if (state.pageLoading || page == null) {
+                Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                }
+            } else {
+                // 日期选择
+                Text("预约日期", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    page.openDateList.forEach { d ->
+                        GlassChip(
+                            label = d.substringAfter('-'),
+                            selected = state.selectedDate == d,
+                            onClick = { controller.selectBookingDate(d) }
+                        )
+                    }
+                }
+
+                // 连续时段选择
+                val periods = controller.periodsForDate(page, state.selectedDate)
+                Text(
+                    "预约时段（可连选多个连续时段）",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (periods.isEmpty()) {
+                    Text("所选日期暂无可预约时段", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        periods.forEach { p ->
+                            GlassChip(
+                                label = p,
+                                selected = p in state.selectedPeriods,
+                                accent = LiquidColors.Indigo,
+                                onClick = { controller.toggleBookingPeriod(p) }
+                            )
+                        }
+                    }
+                }
+
+                // 座位网格
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val availCount = page.seatList.count { seat ->
+                        val avail = state.seatAvailability[seat.id]
+                        if (state.seatAvailability.isEmpty()) seat.status == 0 else avail == true
+                    }
+                    Text(
+                        "选择座位（空闲 $availCount / ${page.seatList.size}）",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (state.seatsLoading) {
+                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                    }
+                }
+
+                if (page.seatList.isEmpty()) {
+                    Text("未返回座位列表，请使用右上角「平面图」网页选座", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        page.seatList.chunked(4).forEach { rowSeats ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                rowSeats.forEach { seat ->
+                                    val available = if (state.seatAvailability.isEmpty()) {
+                                        seat.status == 0
+                                    } else {
+                                        state.seatAvailability[seat.id] == true
+                                    }
+                                    val selected = state.selectedSeatId == seat.id
+                                    val bg = when {
+                                        selected -> LiquidColors.Blue
+                                        available -> LiquidColors.Mint.copy(alpha = 0.14f)
+                                        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                    }
+                                    val fg = when {
+                                        selected -> Color.White
+                                        available -> MaterialTheme.colorScheme.onSurface
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(40.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(bg)
+                                            .border(
+                                                width = if (selected) 1.5.dp else 0.75.dp,
+                                                color = if (selected) Color.White.copy(alpha = 0.6f)
+                                                else if (available) LiquidColors.Mint.copy(alpha = 0.35f)
+                                                else Color.Transparent,
+                                                shape = RoundedCornerShape(10.dp)
+                                            )
+                                            .clickable(enabled = available) { controller.selectSeat(seat.id) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            seat.seatName,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = fg,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                repeat(4 - rowSeats.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+                val chosenSeatName = page.seatList.firstOrNull { it.id == state.selectedSeatId }?.seatName
+                GlassButton(
+                    text = when {
+                        state.bookingBusy -> "正在提交预约…"
+                        chosenSeatName != null -> "确认预约 $chosenSeatName 座位"
+                        else -> "请先点选一个空闲座位"
+                    },
+                    primary = true,
+                    enabled = !state.bookingBusy && state.selectedSeatId != null && state.selectedPeriods.isNotEmpty(),
+                    onClick = controller::submitSeatBooking,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReserveHistorySheet(
+    loading: Boolean,
+    records: List<ReserveRecord>,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Outlined.History, null, tint = LiquidColors.Blue, modifier = Modifier.size(20.dp))
+                    Text("近 30 天预约记录", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, contentDescription = "关闭") }
+            }
+            if (loading) {
+                Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                }
+            } else if (records.isEmpty()) {
+                Text("最近 30 天暂无预约记录", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                records.forEachIndexed { idx, r ->
+                    if (idx > 0) GlassDivider()
+                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(
+                                listOf(r.venueName, r.seatName).filter { it.isNotBlank() }.joinToString(" · "),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(r.statusLabel, style = MaterialTheme.typography.labelSmall, color = LiquidColors.Blue)
+                        }
+                        Text(
+                            r.reservePeriod.ifBlank { "${r.firstReserveTime} ~ ${r.endReserveTime}" },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

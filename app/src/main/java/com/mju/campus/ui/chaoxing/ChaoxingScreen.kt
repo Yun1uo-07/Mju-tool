@@ -91,6 +91,7 @@ fun ChaoxingScreen(vm: MainViewModel) {
     var segment by remember { mutableStateOf(0) }
     var sheetUrl by remember { mutableStateOf("") }
     var sheetTitle by remember { mutableStateOf("") }
+    var showLoginSheet by remember { mutableStateOf(false) }
 
     val cookie = remember(cookieEnc) {
         runCatching { SecureStore.decrypt(cookieEnc) }.getOrDefault("")
@@ -135,20 +136,17 @@ fun ChaoxingScreen(vm: MainViewModel) {
         }
     }
 
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        if (res.resultCode == Activity.RESULT_OK) {
-            val ck = res.data?.getStringExtra(ChaoxingLoginActivity.EXTRA_COOKIE).orEmpty()
-            if (ck.isNotBlank()) {
-                loading = true; ok = false; status = "已获取学习通会话，正在同步通知…"
-                val year = Calendar.getInstance().get(Calendar.YEAR).toString()
-                vm.syncChaoxing(ck, year) { s, msg ->
-                    loading = false; ok = s; status = msg
-                    if (s) syncStudy()
-                }
-            } else {
-                ok = false
-                status = "没有拿到学习通会话，请重新登录"
+    fun handleCookieReady(ck: String) {
+        if (ck.isNotBlank()) {
+            loading = true; ok = false; status = "已获取学习通会话，正在同步通知…"
+            val year = Calendar.getInstance().get(Calendar.YEAR).toString()
+            vm.syncChaoxing(ck, year) { s, msg ->
+                loading = false; ok = s; status = msg
+                if (s) syncStudy()
             }
+        } else {
+            ok = false
+            status = "没有拿到学习通会话，请重新登录"
         }
     }
 
@@ -237,7 +235,7 @@ fun ChaoxingScreen(vm: MainViewModel) {
                         GlassChip(
                             label = if (cookie.isBlank()) "登录" else "重登",
                             selected = false,
-                            onClick = { launcher.launch(Intent(context, ChaoxingLoginActivity::class.java)) }
+                            onClick = { showLoginSheet = true }
                         )
                     }
                     AnimatedVisibility(
@@ -399,6 +397,14 @@ fun ChaoxingScreen(vm: MainViewModel) {
                 }
             }
         }
+    }
+
+    if (showLoginSheet) {
+        ChaoxingLoginSheet(
+            vm = vm,
+            onDismiss = { showLoginSheet = false },
+            onLoggedIn = { ck -> handleCookieReady(ck) }
+        )
     }
 
     if (sheetUrl.isNotBlank()) {

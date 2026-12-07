@@ -1,0 +1,424 @@
+package com.mju.campus.data.reserve
+
+import com.mju.campus.data.net.MjuHttp
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+
+/**
+ * 闽江学院图书馆预约系统（SpringBlade `mj-library`）REST 客户端。
+ * - 自动携带 `Tenant-Id` / `Authorization` / `Blade-Auth` / `User-Type`
+ * - 遇到 401 时由上层通过 `refreshToken` 自动续期并重放
+ */
+class ReserveApi {
+
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val http get() = MjuHttp.reserve
+
+    class UnauthorizedException(message: String = "图书馆登录态已过期") : Exception(message)
+
+    fun refreshToken(refreshToken: String): ReserveSession? {
+        if (refreshToken.isBlank()) return null
+        val form = FormBody.Builder()
+            .add("refresh_token", refreshToken)
+            .add("grant_type", "refresh_token")
+            .add("tenantId", TENANT_ID)
+            .add("scope", "all")
+            .build()
+        val req = Request.Builder()
+            .url("$API_BASE/blade-auth/oauth/token")
+            .header("Accept", "application/json, text/plain, */*")
+            .header("Tenant-Id", TENANT_ID)
+            .header("Authorization", BASIC_AUTH)
+            .header("User-Type", "APP")
+            .header("Origin", ORIGIN)
+            .header("Referer", "$ORIGIN/")
+            .header("User-Agent", MjuHttp.UA)
+            .post(form)
+            .build()
+        val text = http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return null
+            resp.body?.string().orEmpty()
+        }
+        val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
+        val newToken = root.str("access_token")
+        if (newToken.isBlank()) return null
+        return ReserveSession(
+            token = newToken,
+            refreshToken = root.str("refresh_token").ifBlank { refreshToken },
+            userId = root.str("user_id"),
+            userName = root.str("user_name"),
+            realName = root.str("real_name"),
+            roleName = root.str("role_name"),
+            updatedAt = System.currentTimeMillis()
+        )
+    }
+
+    fun getServerTime(token: String): String? {
+        val root = getJson(token, "/mj-library/home/getServerTime")
+        return root["data"]?.asStrOrNull()
+    }
+
+    fun isInBlackList(token: String): ReserveBlacklistInfo? {
+        val root = getJson(token, "/mj-library/blacklist/isInBlackList")
+        val data = root["data"] as? JsonObject ?: return null
+        val reason = data.str("reason")
+        val begin = data.str("blackBeginTime")
+        val end = data.str("blackEndTime")
+        if (reason.isBlank() && begin.isBlank() && end.isBlank()) return null
+        return ReserveBlacklistInfo(reason = reason, blackBeginTime = begin, blackEndTime = end)
+    }
+
+    fun getCurReserveRecord(token: String): List<ReserveRecord> {
+        val root = getJson(token, "/mj-library/seatReserve/getCurReserveRecord")
+        return parseRecords(root["data"])
+    }
+
+    fun getAllReserveRecord(token: String, beginDate: String, endDate: String): List<ReserveRecord> {
+        val root = getJson(
+            token,
+            "/mj-library/seatReserve/getAllReserveRecord",
+            mapOf("reserveBeginTime" to beginDate, "reserveEndTime" to endDate)
+        )
+        return parseRecords(root["data"])
+    }
+
+    fun listVenuesByType(token: String, roomType: String): List<ReserveVenue> {
+        val root = getJson(token, "/mj-library/venue/listNoPageByType", mapOf("roomType" to roomType))
+        val arr = root["data"] as? JsonArray ?: return emptyList()
+        return arr.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val id = o.str("id")
+            val name = o.str("venueName").ifBlank { o.str("roomName") }
+            if (id.isBlank() || name.isBlank()) return@mapNotNull null
+            ReserveVenue(
+                id = id,
+                venueName = name,
+                address = o.str("address"),
+                status = o.str("status").ifBlank { "0" },
+                canReserveNum = o.int("canReserveNum") ?: 0,
+                roomType = o.str("roomType").ifBlank { roomType }
+            )
+        }
+    }
+
+    fun enterReservePage(token: String, venueId: String, roomType: String): ReservePageData {
+        val root = getJson(
+            token,
+            "/mj-library/seatReserve/enterReservePage",
+            mapOf("venueId" to venueId, "roomType" to roomType)
+        )
+        val data = root["data"] as? JsonObject ?: error(root.str("msg").ifBlank { "未获取到预约页数据" })
+        return parseReservePage(venueId, data)
+    }
+
+    fun getAvailableInfoBySeat(
+        token: String,
+        venueId: String,
+        roomId: String,
+        selectDate: String,
+        selectPeriod: String,
+        roomType: String,
+        seatIds: List<String>
+    ): Map<String, Boolean> {
+        val payload = buildJsonObject {
+            put("venueId", venueId)
+            put("roomIds", buildJsonArray { if (roomId.isNotBlank()) add(JsonPrimitive(roomId)) })
+            put("selectDate", selectDate)
+            put("selectPeriod", selectPeriod)
+            put("roomType", roomType)
+            put("seatIds", buildJsonArray { seatIds.forEach { add(JsonPrimitive(it)) } })
+        }
+        val root = postJson(token, "/mj-library/roomSeatUsage/getAvailableInfoBySeat", payload)
+        val data = root["data"] as? JsonObject ?: return emptyMap()
+        val out = LinkedHashMap<String, Boolean>()
+        for ((k, v) in data) {
+            val b = (v as? JsonPrimitive)?.booleanOrNull
+                ?: ((v as? JsonPrimitive)?.content?.equals("true", ignoreCase = true) == true)
+            out[k] = b
+        }
+        return out
+    }
+
+    fun hasReserveByType(token: String, selectDate: String, roomType: String): Boolean {
+        val root = getJson(
+            token,
+            "/mj-library/roomSeatUsage/hasReserveByType",
+            mapOf("selectDate" to selectDate, "roomType" to roomType)
+        )
+        return (root["data"] as? JsonPrimitive)?.booleanOrNull == true
+    }
+
+    fun addSeatReserve(
+        token: String,
+        venueId: String,
+        roomId: String,
+        roomType: String,
+        seatId: String,
+        reserveDate: String,
+        reservePeriod: String,
+        userId: String
+    ): ReserveActionResult {
+        val payload = buildJsonObject {
+            put("venueId", venueId)
+            put("roomId", roomId)
+            put("roomType", roomType)
+            put("seatId", seatId)
+            put("reserveDate", reserveDate)
+            put("reservePeriod", reservePeriod)
+            put("userId", userId)
+        }
+        val root = postJson(token, "/mj-library/seatReserve/save", payload)
+        return parseAction(root, "预约成功")
+    }
+
+    fun cancelReserve(token: String, record: ReserveRecord, fallbackUserId: String): ReserveActionResult {
+        val uid = record.userId.ifBlank { fallbackUserId }
+        return if (record.isMeetingType) {
+            val payload = buildJsonObject {
+                put("id", record.id)
+                put("roomType", record.roomType)
+                put("reviewStatus", record.reviewStatus)
+                put("userId", uid)
+                put("roomId", record.roomId)
+                put("applyBeginTime", record.firstReserveTime)
+            }
+            parseAction(postJson(token, "/mj-library/roomApply/cancelApply", payload), "已取消申请")
+        } else {
+            val payload = buildJsonObject {
+                put("id", record.id)
+                put("roomType", record.roomType)
+                put("userId", uid)
+                put("roomId", record.roomId)
+                put("seatId", record.seatId)
+                put("reserveBeginTime", record.firstReserveTime)
+            }
+            parseAction(postJson(token, "/mj-library/seatReserve/cancelReserve", payload), "已取消预约")
+        }
+    }
+
+    fun shortLeaveSeat(token: String, record: ReserveRecord, fallbackUserName: String): ReserveActionResult {
+        val root = getJson(
+            token,
+            "/mj-library/roomSeatUsage/shortLeaveSeat",
+            mapOf(
+                "id" to record.id,
+                "roomType" to record.roomType,
+                "seatId" to record.seatId,
+                "userName" to record.userName.ifBlank { fallbackUserName },
+                "reserveBeginTime" to record.firstReserveTime,
+                "reserveEndTime" to record.endReserveTime
+            )
+        )
+        return parseAction(root, "已设为暂离，请按时返回签到")
+    }
+
+    fun returnSeat(token: String, record: ReserveRecord, fallbackUserId: String): ReserveActionResult {
+        val path = if (record.isMeetingType) {
+            "/mj-library/roomSeatUsage/returnSeatOfMeeting"
+        } else {
+            "/mj-library/roomSeatUsage/returnSeat"
+        }
+        val root = getJson(
+            token,
+            path,
+            mapOf(
+                "id" to record.id,
+                "roomType" to record.roomType,
+                "venueId" to record.venueId,
+                "roomId" to record.roomId,
+                "seatId" to record.seatId,
+                "userId" to record.userId.ifBlank { fallbackUserId },
+                "uuid" to record.uuid,
+                "reserveBeginTime" to record.firstReserveTime
+            )
+        )
+        return parseAction(root, "退座成功")
+    }
+
+    fun signInByScan(token: String, scannedCode: String): ReserveActionResult {
+        val trimmed = scannedCode.trim()
+        return when {
+            trimmed.contains("meeting", ignoreCase = true) -> {
+                val clean = trimmed.replace("meeting", "", ignoreCase = true).trim()
+                val check = postJson(
+                    token,
+                    "/mj-library/qrcode/checkCode",
+                    buildJsonObject { put("qrCode", clean) }
+                )
+                val checkRes = parseAction(check, "二维码校验通过")
+                if (!checkRes.ok) return checkRes
+                val finish = getJson(token, "/mj-library/roomSeatSignIn/finishSignInOfMeeting")
+                parseAction(finish, "研讨/特色空间签到成功")
+            }
+            trimmed.contains("@@") -> {
+                val finish = getJson(
+                    token,
+                    "/mj-library/roomSeatSignIn/finishSignInByDynamicCode",
+                    mapOf("qrCode" to trimmed)
+                )
+                parseAction(finish, "扫码签到落座成功")
+            }
+            else -> ReserveActionResult(false, "未识别到有效的图书馆签到二维码（请扫描签到屏动态码或会议室码）")
+        }
+    }
+
+    // ── 内部解析（internal 便于单测） ──
+
+    internal fun parseReservePage(fallbackVenueId: String, data: JsonObject): ReservePageData {
+        val roomList = data["roomList"] as? JsonArray
+        val firstRoom = roomList?.firstOrNull() as? JsonObject
+        val realVenueId = firstRoom?.str("venueId")?.ifBlank { fallbackVenueId } ?: fallbackVenueId
+        val realRoomId = firstRoom?.str("id").orEmpty()
+        val roomName = firstRoom?.str("roomName").orEmpty()
+        val openDates = (data["openDateList"] as? JsonArray)?.mapNotNull { it.asStrOrNull() }.orEmpty()
+        val todayPeriods = (data["todayOpenPeriodList"] as? JsonArray)?.mapNotNull { it.asStrOrNull() }.orEmpty()
+        val normalPeriods = (data["openPeriodList"] as? JsonArray)?.mapNotNull { it.asStrOrNull() }.orEmpty()
+        val seats = (data["seatList"] as? JsonArray)?.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val sid = o.str("id")
+            val sname = o.str("seatName")
+            if (sid.isBlank() || sname.isBlank()) return@mapNotNull null
+            ReserveSeat(id = sid, seatName = sname, status = o.int("status") ?: 0)
+        }.orEmpty()
+        return ReservePageData(
+            venueId = realVenueId,
+            roomId = realRoomId,
+            roomName = roomName,
+            openDateList = openDates,
+            todayOpenPeriodList = todayPeriods,
+            openPeriodList = normalPeriods,
+            seatList = seats
+        )
+    }
+
+    internal fun parseRecords(el: JsonElement?): List<ReserveRecord> {
+        val arr = when (el) {
+            is JsonArray -> el
+            is JsonObject -> (el["records"] as? JsonArray) ?: return emptyList()
+            else -> return emptyList()
+        }
+        return arr.mapNotNull { item ->
+            val o = item as? JsonObject ?: return@mapNotNull null
+            val id = o.str("id")
+            if (id.isBlank()) return@mapNotNull null
+            val seatInfo = o["seatInfo"] as? JsonObject
+            val roomInfo = o["roomInfo"] as? JsonObject
+            ReserveRecord(
+                id = id,
+                venueId = o.str("venueId"),
+                venueName = o.str("venueName"),
+                roomId = o.str("roomId"),
+                roomName = o.str("roomName"),
+                roomType = o.str("roomType"),
+                reservePeriod = o.str("reservePeriod"),
+                firstReserveTime = o.str("firstReserveTime"),
+                endReserveTime = o.str("endReserveTime"),
+                usingStatus = o.int("usingStatus") ?: 0,
+                requireSignInTime = o.str("requireSignInTime"),
+                seatId = seatInfo?.str("seatId").orEmpty().ifBlank { o.str("seatId") },
+                seatName = seatInfo?.str("seatName").orEmpty().ifBlank { o.str("seatName") },
+                requireSitDownTime = seatInfo?.str("requireSitDownTime").orEmpty(),
+                reviewStatus = roomInfo?.str("reviewStatus").orEmpty().ifBlank { o.str("reviewStatus") },
+                reviewStatusName = roomInfo?.str("reviewStatusName").orEmpty(),
+                failureReason = roomInfo?.str("failureReason").orEmpty(),
+                userName = o.str("userName"),
+                userId = o.str("userId"),
+                uuid = o.str("uuid")
+            )
+        }
+    }
+
+    internal fun parseAction(root: JsonObject, defaultOkMsg: String): ReserveActionResult {
+        val code = root.int("code")
+        val success = (root["success"] as? JsonPrimitive)?.booleanOrNull
+        val ok = success == true || code == 200
+        val msg = root.str("msg").ifBlank { if (ok) defaultOkMsg else "操作失败" }
+        return ReserveActionResult(ok = ok, message = msg)
+    }
+
+    // ── HTTP 基础请求 ──
+
+    private fun getJson(
+        token: String,
+        path: String,
+        params: Map<String, String> = emptyMap()
+    ): JsonObject {
+        val urlBuilder = "$API_BASE$path".toHttpUrl().newBuilder()
+        params.forEach { (k, v) -> if (v.isNotEmpty()) urlBuilder.addQueryParameter(k, v) }
+        val req = baseRequest(token, urlBuilder.build().toString())
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .get()
+            .build()
+        return executeJson(req)
+    }
+
+    private fun postJson(token: String, path: String, payload: JsonObject): JsonObject {
+        val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+        val req = baseRequest(token, "$API_BASE$path")
+            .post(body)
+            .build()
+        return executeJson(req)
+    }
+
+    private fun baseRequest(token: String, url: String): Request.Builder =
+        Request.Builder()
+            .url(url)
+            .header("Accept", "application/json, text/plain, */*")
+            .header("Tenant-Id", TENANT_ID)
+            .header("Authorization", BASIC_AUTH)
+            .header("Blade-Auth", "bearer $token")
+            .header("User-Type", "WEB")
+            .header("Origin", ORIGIN)
+            .header("Referer", "$ORIGIN/")
+            .header("User-Agent", MjuHttp.UA)
+
+    private fun executeJson(req: Request): JsonObject {
+        val (httpCode, body) = http.newCall(req).execute().use { resp ->
+            resp.code to resp.body?.string().orEmpty().trim()
+        }
+        if (httpCode == 401) throw UnauthorizedException()
+        if (!body.startsWith("{")) {
+            error(if (httpCode >= 400) "图书馆服务异常（HTTP $httpCode），请确认已连接校园网" else "服务返回非 JSON 数据")
+        }
+        val root = json.parseToJsonElement(body).jsonObject
+        if (root.int("code") == 401) throw UnauthorizedException(root.str("msg").ifBlank { "登录态已过期" })
+        return root
+    }
+
+    private fun JsonObject.str(key: String): String = this[key]?.asStrOrNull().orEmpty()
+
+    private fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.intOrNull
+        ?: (this[key] as? JsonPrimitive)?.content?.toIntOrNull()
+
+    private fun JsonElement.asStrOrNull(): String? = when (this) {
+        is JsonNull -> null
+        is JsonPrimitive -> content.takeIf { it != "null" }
+        else -> null
+    }
+
+    companion object {
+        const val ORIGIN = "http://reserve.mju.edu.cn:7090"
+        const val API_BASE = "$ORIGIN/api"
+        const val OAUTH_AUTHORIZE_URL =
+            "https://authserver.mju.edu.cn/authserver/oauth2.0/authorize" +
+                "?response_type=code&client_id=wGMDOBUKg17TYeoEoX&redirect_uri=http://reserve.mju.edu.cn:7090"
+        private const val TENANT_ID = "000000"
+        private const val BASIC_AUTH = "Basic c2FiZXI6c2FiZXJfc2VjcmV0"
+    }
+}

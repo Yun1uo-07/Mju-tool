@@ -23,8 +23,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import com.mju.campus.ui.theme.GlassIconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -83,6 +89,7 @@ fun MapScreen(
     onNavStateChanged: (NavLiveState?) -> Unit = {},
     stopNavTrigger: Int = 0,
     openRouteTrigger: Int = 0,
+    onBack: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var webView by remember { mutableStateOf<WebView?>(null) }
@@ -264,6 +271,23 @@ fun MapScreen(
             },
             update = { webView = it },
         )
+
+        // 从校园页或课表教室进入时，左上角提供悬浮液态玻璃返回按钮
+        if (onBack != null) {
+            GlassIconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(start = 14.dp, top = 10.dp)
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "返回",
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
 
         // 出错时盖一层提示：不然用户只看到黑屏，什么都不知道
         errorText?.let { msg ->

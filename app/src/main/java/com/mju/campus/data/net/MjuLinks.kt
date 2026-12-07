@@ -19,6 +19,7 @@ import java.util.Locale
 object MjuLinks {
 
     const val JWGL_HOST = "jwgl.mju.edu.cn"
+    const val RESERVE_HOST = "reserve.mju.edu.cn"
 
     private val explicitChaoxingHosts = setOf(
         "passport2.chaoxing.com",
@@ -70,6 +71,23 @@ object MjuLinks {
         return when (scheme) {
             "http" -> host == JWGL_HOST && (authority == host || authority == "$host:80")
             "https" -> (authority == host || authority == "$host:443") && isMjuDomain
+            else -> false
+        }
+    }
+
+    /** 图书馆预约白名单：放行 reserve.mju.edu.cn:7090 明文与校内 HTTPS（统一身份认证）。 */
+    fun allowedReserve(url: String): Boolean {
+        val trimmed = url.trim()
+        if (trimmed == "about:blank" || inlineImage(trimmed)) return true
+        val uri = parse(trimmed) ?: return false
+        val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return false
+        val host = uri.host?.lowercase(Locale.ROOT) ?: return false
+        val authority = uri.rawAuthority?.lowercase(Locale.ROOT) ?: return false
+        if (authority.contains("@")) return false
+        val isMjuDomain = host == "mju.edu.cn" || host.endsWith(".mju.edu.cn")
+        return when (scheme) {
+            "http" -> host == RESERVE_HOST && (authority == host || authority == "$host:7090")
+            "https" -> isMjuDomain && (authority == host || authority == "$host:443")
             else -> false
         }
     }

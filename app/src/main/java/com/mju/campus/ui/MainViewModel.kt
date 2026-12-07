@@ -35,7 +35,10 @@ import com.mju.campus.data.WidgetStyleConfig
 import com.mju.campus.data.WidgetStyleStore
 import com.mju.campus.widget.WidgetRefresher
 import com.mju.campus.data.chaoxing.ChaoxingClient
+import com.mju.campus.data.chaoxing.ChaoxingLoginClient
+import com.mju.campus.data.chaoxing.ChaoxingLoginResult
 import com.mju.campus.data.chaoxing.ChaoxingStudyClient
+import com.mju.campus.data.chaoxing.SavedChaoxingPassword
 import com.mju.campus.data.chaoxing.SignClient
 import com.mju.campus.data.jwglxt.ClassroomClient
 import com.mju.campus.data.jwglxt.CourseFilterOption
@@ -55,6 +58,8 @@ import com.mju.campus.data.jwglxt.SelectedCourse
 import com.mju.campus.data.jwglxt.SelectionOutcome
 import com.mju.campus.data.leshuang.LeshuangConfig
 import com.mju.campus.data.leshuang.LeshuangController
+import com.mju.campus.data.pickup.PickupController
+import com.mju.campus.data.reserve.ReserveController
 import com.mju.campus.data.shower.ShowerConfig
 import com.mju.campus.data.shower.ShowerController
 import com.mju.campus.data.water.WaterConfig
@@ -162,6 +167,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val leshuangController: LeshuangController by lazy {
         LeshuangController(repo)
+    }
+
+    val pickupController: PickupController by lazy {
+        PickupController(getApplication(), repo, viewModelScope)
+    }
+
+    val reserveController: ReserveController by lazy {
+        ReserveController(repo, viewModelScope)
+    }
+
+    /** null 表示 DataStore 尚未加载完成，避免闪现初次设置页 */
+    val onboardingCompleted: StateFlow<Boolean?> =
+        repo.onboardingCompleted.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun completeOnboarding() {
+        viewModelScope.launch { repo.setOnboardingCompleted(true) }
+    }
+
+    fun resetOnboarding() {
+        viewModelScope.launch { repo.setOnboardingCompleted(false) }
     }
 
     fun setWasherPlatform(platform: String) {
@@ -1135,6 +1160,51 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             onDone(list)
         }
+    }
+
+    /** 学习通原生直连登录（AES-128-CBC 协议），成功后保存加密会话与可选记住密码。 */
+    fun loginChaoxingNative(
+        phone: String,
+        password: String,
+        rememberPassword: Boolean,
+        onDone: (ok: Boolean, msg: String, cookie: String?, suggestWeb: Boolean) -> Unit
+    ) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                ChaoxingLoginClient().login(phone, password)
+            }
+            when (res) {
+                is ChaoxingLoginResult.Success -> {
+                    withContext(Dispatchers.IO) {
+                        repo.saveCxCookie(SecureStore.encrypt(res.cookie))
+                        if (rememberPassword) {
+                            val raw = kotlinx.serialization.json.Json.encodeToString(
+                                SavedChaoxingPassword.serializer(),
+                                SavedChaoxingPassword(res.phone, password)
+                            )
+                            repo.saveCxSavedPwdEnc(SecureStore.encrypt(raw))
+                        } else {
+                            repo.saveCxSavedPwdEnc("")
+                        }
+                    }
+                    onDone(true, "学习通登录成功", res.cookie, false)
+                }
+                is ChaoxingLoginResult.Failure -> {
+                    onDone(false, res.message, null, res.suggestWebFallback)
+                }
+            }
+        }
+    }
+
+    /** 读取本机加密记住的学习通账号密码（用于原生登录弹窗自动回填）。 */
+    suspend fun loadSavedChaoxingLogin(): SavedChaoxingPassword? = withContext(Dispatchers.IO) {
+        runCatching {
+            val enc = repo.cxSavedPwdEnc.first()
+            if (enc.isBlank()) return@runCatching null
+            val raw = SecureStore.decrypt(enc)
+            if (raw.isBlank()) return@runCatching null
+            kotlinx.serialization.json.Json.decodeFromString(SavedChaoxingPassword.serializer(), raw)
+        }.getOrNull()
     }
 
     /** 学习通签到：拉取待签到活动列表并入库。 */

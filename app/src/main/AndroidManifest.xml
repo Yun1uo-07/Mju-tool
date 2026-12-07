@@ -96,6 +96,18 @@
             android:exported="false"
             android:theme="@style/Theme.MjuCampus" />
 
+        <!-- 驿站取件安全验证（京东滑块 / 顺丰极验 v4，纯 View 承载 WebView 避免 Compose 弹窗白屏） -->
+        <activity
+            android:name=".ui.pickup.PickupCaptchaActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- 图书馆预约 OAuth 登录与官方 H5 兜底容器 -->
+        <activity
+            android:name=".ui.reserve.ReserveWebActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MjuCampus" />
+
         <!-- 桌面长按单个小组件进入的独立液态玻璃装扮页 -->
         <activity
             android:name=".widget.WidgetConfigActivity"
