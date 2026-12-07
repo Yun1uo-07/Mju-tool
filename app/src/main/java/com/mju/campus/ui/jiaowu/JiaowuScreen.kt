@@ -493,8 +493,12 @@ private fun SilentJwglLoginRunner(
                             if (txt === '账号登录' && tabs[t].click) { tabs[t].click(); break; }
                           }
                           var u = document.querySelector('#username, input[name="username"]');
-                          var p = document.querySelector('#password, input[name="password"]');
+                          // 线上 CAS 可见密码框是 #ppassword（#password 是放 RSA 密文的隐藏域），必须填可见框再点 #dl 触发 checkForm()
+                          var p = document.querySelector('#ppassword') || document.querySelector('#password, input[name="password"]');
                           if (!u || !p) return 'NO_FORM';
+                          if (p.id === 'ppassword' && (typeof Modulus === 'undefined' || !Modulus)) {
+                            return 'WAIT_KEY';
+                          }
                           var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
                           setter.call(u, $uEsc);
                           u.dispatchEvent(new Event('input', { bubbles: true }));
@@ -503,10 +507,11 @@ private fun SilentJwglLoginRunner(
                           p.dispatchEvent(new Event('input', { bubbles: true }));
                           p.dispatchEvent(new Event('change', { bubbles: true }));
                           setTimeout(function() {
-                            var btn = document.querySelector('#login_submit, button[type="submit"], input[type="submit"], .auth_login_btn, a.login_btn');
+                            var btn = document.querySelector('#dl, #login_submit, button[type="submit"], input[type="submit"], .auth_login_btn, a.login_btn');
                             if (btn) btn.click();
+                            else if (typeof checkForm === 'function') checkForm();
                             else if (p.form) p.form.submit();
-                          }, 180);
+                          }, 220);
                           return 'SUBMITTED';
                         })()
                     """.trimIndent()
@@ -516,11 +521,11 @@ private fun SilentJwglLoginRunner(
                             res.startsWith("ERR:") -> onError(res.removePrefix("ERR:").trim())
                             res == "CAPTCHA" -> onNeedManual("需要验证码或滑块验证")
                             res == "SUBMITTED" -> submitted = true
-                            res == "NO_FORM" && formTries < 5 -> {
+                            (res == "NO_FORM" || res == "WAIT_KEY") && formTries < 8 -> {
                                 formTries++
                                 view.postDelayed({ tryCasAutoSubmit(view) }, 450)
                             }
-                            res == "NO_FORM" -> onNeedManual("未识别到认证表单")
+                            res == "NO_FORM" || res == "WAIT_KEY" -> onNeedManual("认证页公钥或表单未就绪")
                         }
                     }
                 }

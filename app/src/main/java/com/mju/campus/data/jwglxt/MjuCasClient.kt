@@ -142,6 +142,21 @@ class MjuCasClient {
      * 全程同步阻塞，调用方负责放到 IO 线程。
      */
     fun login(username: String, password: String): String {
+        val cleanUser = username.trim()
+        return try {
+            loginOnce(cleanUser, password)
+        } catch (e: CasException) {
+            // 仅对协议/节点会话瞬态失败（如 CAS 集群节点切换导致「闲置时间过长」）用全新会话自动重试 1 次；
+            // 绝不对真实密码错重试，避免多消耗一次账号试错次数。
+            if (e.reason == Reason.PROTOCOL_CHANGED) {
+                MjuCasClient().loginOnce(cleanUser, password)
+            } else {
+                throw e
+            }
+        }
+    }
+
+    private fun loginOnce(username: String, password: String): String {
         val loginUrl = "$casBase/login?service=" + URLEncoder.encode(service, "UTF-8")
 
         // ---- ① 取登录页，拿 execution ----
@@ -257,6 +272,23 @@ class MjuCasClient {
      * 不再发起对目标业务页面的 GET，避免浪费一次性 code。
      */
     fun loginForOAuthCode(
+        username: String,
+        password: String,
+        authorizeUrl: String
+    ): String {
+        val cleanUser = username.trim()
+        return try {
+            loginForOAuthCodeOnce(cleanUser, password, authorizeUrl)
+        } catch (e: CasException) {
+            if (e.reason == Reason.PROTOCOL_CHANGED) {
+                MjuCasClient().loginForOAuthCodeOnce(cleanUser, password, authorizeUrl)
+            } else {
+                throw e
+            }
+        }
+    }
+
+    private fun loginForOAuthCodeOnce(
         username: String,
         password: String,
         authorizeUrl: String
@@ -423,8 +455,13 @@ class MjuCasClient {
         }
 
         val c = BigInteger(1, bytes).modPow(e, m)
-        // 与 jsbn 的 biToHex 一致：小写 hex，不补前导零
-        return c.toString(16)
+        // 严格对齐学校 security.js 的 RSAUtils.biToHex：
+        // digitToHex 对每个 16-bit 段固定输出 4 位小写 hex（总长恒为 4 的倍数、必为偶数）。
+        // 此前直接 c.toString(16) 在密文最高 4-bit 为 0 时会产出 127 位奇数长 hex（概率约 6.25%），
+        // 服务端按字节解码失败或错位，导致正确密码偶发被误判为「账号密码错误 / 闲置过长」。
+        val rawHex = c.toString(16)
+        val paddedLen = ((rawHex.length + 3) / 4) * 4
+        return rawHex.padStart(paddedLen, '0')
     }
 
     /**
