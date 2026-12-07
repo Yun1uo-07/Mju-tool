@@ -36,6 +36,18 @@ data class ShowerSession(
     }
 }
 
+/**
+ * 用户主动勾选「记住密码」后经 SecureStore AES-GCM 加密保存在本机的趣智账号凭据。
+ * 仅用于 `loginCode` 过期或被挤下线后在登录卡片预填实现一键重登，绝不用于后台静默自动重登。
+ */
+@Serializable
+data class SavedShowerPassword(
+    val telephone: String = "",
+    val password: String = ""
+) {
+    fun isValid(): Boolean = telephone.length == 11 && password.isNotEmpty()
+}
+
 data class ShowerProjectAccount(
     val userId: Long,
     val projectId: Long,

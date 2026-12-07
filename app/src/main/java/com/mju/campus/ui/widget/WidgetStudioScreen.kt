@@ -73,6 +73,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mju.campus.data.ResolvedWidgetPalette
+import com.mju.campus.data.Semester
+import com.mju.campus.data.WeekWidgetLayout
 import com.mju.campus.data.WidgetPaletteResolver
 import com.mju.campus.data.WidgetStyleConfig
 import com.mju.campus.data.WidgetStylePresets
@@ -88,6 +90,7 @@ import com.mju.campus.ui.theme.GlassSectionLabel
 import com.mju.campus.ui.theme.LiquidColors
 import com.mju.campus.ui.theme.LiquidTopBar
 import com.mju.campus.widget.CampusWidgetKind
+import com.mju.campus.widget.WidgetWeekGridRenderer
 import com.mju.campus.widget.NextClassWidget
 import com.mju.campus.widget.PinWidgetStatus
 import com.mju.campus.widget.PlacedWidgetInfo
@@ -456,12 +459,13 @@ fun WidgetStudioEditor(
                             accentArgb = preset.config.accentColorArgb,
                             selected = selected,
                             onClick = {
-                                // 切换预设时保留用户的功能偏好开关（如地点/刷新按钮/隐藏已结束）
+                                // 切换预设时保留用户的功能偏好开关（如地点/刷新按钮/隐藏已结束/周课表排版）
                                 draft = preset.config.copy(
                                     textScale = draft.textScale,
                                     showLocation = draft.showLocation,
                                     hideFinishedToday = draft.hideFinishedToday,
-                                    showRefreshButton = draft.showRefreshButton
+                                    showRefreshButton = draft.showRefreshButton,
+                                    weekLayout = draft.weekLayout
                                 )
                             }
                         )
@@ -726,6 +730,52 @@ fun WidgetStudioEditor(
 
             // 6) 内容与交互开关
             GlassCard(contentPadding = PaddingValues(16.dp)) {
+                GlassSectionLabel("周课表排版风格（本周 / 七天组件）")
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "可自由选择紧凑卡片流或对标课表的时间网格视图；时间网格把无课时段直接留白，一眼看清何时有空。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    GlassChip(
+                        label = "紧凑卡片",
+                        selected = draft.weekLayout == WeekWidgetLayout.COMPACT_LIST,
+                        accent = Color(draft.accentColorArgb),
+                        onClick = {
+                            draft = draft.copy(weekLayout = WeekWidgetLayout.COMPACT_LIST)
+                            if (allowKindSwitch &&
+                                previewKind != CampusWidgetKind.WEEK_SCHEDULE &&
+                                previewKind != CampusWidgetKind.WEEK7_SCHEDULE
+                            ) {
+                                onPreviewKindChange(CampusWidgetKind.WEEK_SCHEDULE)
+                            }
+                        }
+                    )
+                    GlassChip(
+                        label = "时间网格 · 看空课",
+                        selected = draft.weekLayout == WeekWidgetLayout.TIME_GRID,
+                        accent = Color(draft.accentColorArgb),
+                        onClick = {
+                            draft = draft.copy(weekLayout = WeekWidgetLayout.TIME_GRID)
+                            if (allowKindSwitch &&
+                                previewKind != CampusWidgetKind.WEEK_SCHEDULE &&
+                                previewKind != CampusWidgetKind.WEEK7_SCHEDULE
+                            ) {
+                                onPreviewKindChange(CampusWidgetKind.WEEK_SCHEDULE)
+                            }
+                        }
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                GlassDivider()
+                Spacer(Modifier.height(10.dp))
                 GlassSectionLabel("显示内容与快捷交互")
                 Spacer(Modifier.height(4.dp))
                 StudioSwitchRow(
@@ -1280,53 +1330,89 @@ private fun WidgetPreviewOverlayContent(
                     }
                 }
                 Spacer(Modifier.height(5.dp))
-                Row(
-                    Modifier.fillMaxWidth().weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(if (is7Day) 2.dp else 3.dp)
-                ) {
-                    dayLabels.forEachIndexed { i, day ->
-                        val isToday = i == 2
-                        Column(
-                            Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(if (isToday) Color(palette.todayColBgArgb) else Color.Transparent)
-                                .padding(if (is7Day) 1.5.dp else 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                day,
-                                color = if (isToday) accent else secondary,
-                                fontSize = ((if (is7Day) 8f else 8.5f) * scale).sp,
-                                fontWeight = FontWeight.Bold
+                if (style.weekLayout == WeekWidgetLayout.TIME_GRID) {
+                    val gridPreviewBmp by produceState<Bitmap?>(
+                        initialValue = null,
+                        key1 = is7Day,
+                        key2 = palette,
+                        key3 = Triple(style.textScale, style.showLocation, style.accentColorArgb)
+                    ) {
+                        value = withContext(Dispatchers.Default) {
+                            WidgetWeekGridRenderer.renderTimeGridBitmap(
+                                columns = WidgetWeekGridRenderer.samplePreviewColumns(is7Day),
+                                periodTimes = Semester.periodTimes,
+                                palette = palette,
+                                style = style,
+                                widthDp = if (is7Day) 304 else 288,
+                                heightDp = 244,
+                                is7Day = is7Day,
+                                maxPixelBudget = WidgetWeekGridRenderer.PREVIEW_GRID_PIXEL_BUDGET
                             )
-                            Spacer(Modifier.height(3.dp))
-                            if (!is7Day || i != 6) {
-                                val blockColor = when (i % 5) {
-                                    0 -> LiquidColors.Blue
-                                    1 -> LiquidColors.Purple
-                                    2 -> LiquidColors.Mint
-                                    3 -> LiquidColors.Orange
-                                    else -> LiquidColors.Pink
-                                }
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(5.dp))
-                                        .background(blockColor.copy(alpha = 0.86f))
-                                        .padding(if (is7Day) 2.dp else 3.dp)
-                                ) {
-                                    Text(
-                                        when (i) {
-                                            2 -> "算法"
-                                            5 -> "选修"
-                                            else -> "高数"
-                                        },
-                                        color = Color.White,
-                                        fontSize = ((if (is7Day) 7f else 7.5f) * scale).sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
-                                    )
+                        }
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    ) {
+                        if (gridPreviewBmp != null) {
+                            Image(
+                                bitmap = gridPreviewBmp!!.asImageBitmap(),
+                                contentDescription = null,
+                                contentScale = ContentScale.FillBounds,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth().weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(if (is7Day) 2.dp else 3.dp)
+                    ) {
+                        dayLabels.forEachIndexed { i, day ->
+                            val isToday = i == 2
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(if (isToday) Color(palette.todayColBgArgb) else Color.Transparent)
+                                    .padding(if (is7Day) 1.5.dp else 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    day,
+                                    color = if (isToday) accent else secondary,
+                                    fontSize = ((if (is7Day) 8f else 8.5f) * scale).sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(Modifier.height(3.dp))
+                                if (!is7Day || i != 6) {
+                                    val blockColor = when (i % 5) {
+                                        0 -> LiquidColors.Blue
+                                        1 -> LiquidColors.Purple
+                                        2 -> LiquidColors.Mint
+                                        3 -> LiquidColors.Orange
+                                        else -> LiquidColors.Pink
+                                    }
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(blockColor.copy(alpha = 0.86f))
+                                            .padding(if (is7Day) 2.dp else 3.dp)
+                                    ) {
+                                        Text(
+                                            when (i) {
+                                                2 -> "算法"
+                                                5 -> "选修"
+                                                else -> "高数"
+                                            },
+                                            color = Color.White,
+                                            fontSize = ((if (is7Day) 7f else 7.5f) * scale).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }

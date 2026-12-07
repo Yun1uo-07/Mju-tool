@@ -85,14 +85,16 @@ object WidgetGlassRenderer {
         rawStyle: WidgetStyleConfig,
         widthDp: Int,
         heightDp: Int,
-        isSystemNight: Boolean = isSystemNight(context)
+        isSystemNight: Boolean = isSystemNight(context),
+        maxPixelBudget: Double = MAX_PIXEL_BUDGET
     ): RenderedGlassBackdrop {
         val style = rawStyle.normalized()
         val safeWdp = widthDp.coerceIn(72, 600)
         val safeHdp = heightDp.coerceIn(56, 600)
 
         val aspect = safeWdp.toDouble() / safeHdp.toDouble()
-        val idealW = kotlin.math.sqrt(MAX_PIXEL_BUDGET * aspect)
+        val budget = maxPixelBudget.coerceIn(24_000.0, MAX_PIXEL_BUDGET)
+        val idealW = kotlin.math.sqrt(budget * aspect)
         val idealH = idealW / aspect
         val clampScale = min(1.0, MAX_LONG_EDGE_PX.toDouble() / max(idealW, idealH))
         val bmpW = (idealW * clampScale).roundToInt().coerceIn(MIN_EDGE_PX, MAX_LONG_EDGE_PX)

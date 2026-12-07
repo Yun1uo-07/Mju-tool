@@ -110,10 +110,28 @@ class ShowerController(
         http.sendSmsCode(clean, typeId = 3)
     }
 
+    suspend fun loadSavedPasswordLogin(): SavedShowerPassword? = withContext(Dispatchers.IO) {
+        val enc = repo.qzxySavedPwdEnc.first()
+        if (enc.isBlank()) return@withContext null
+        runCatching {
+            val plain = SecureStore.decrypt(enc)
+            json.decodeFromString<SavedShowerPassword>(plain).takeIf { it.isValid() }
+        }.getOrNull()
+    }
+
+    suspend fun clearSavedPasswordLogin() = withContext(Dispatchers.IO) {
+        repo.saveQzxySavedPwdEnc("")
+    }
+
     suspend fun bindBySms(telephone: String, smsCode: String): ShowerResult<ShowerAccountSnapshot> =
         withContext(Dispatchers.IO) {
-            when (val r = http.loginBySms(telephone, smsCode)) {
+            val cleanPhone = telephone.trim()
+            when (val r = http.loginBySms(cleanPhone, smsCode)) {
                 is ShowerResult.Ok -> {
+                    val saved = loadSavedPasswordLogin()
+                    if (saved != null && saved.telephone != cleanPhone) {
+                        repo.saveQzxySavedPwdEnc("")
+                    }
                     saveSession(r.value)
                     refreshAccount()
                 }
@@ -121,10 +139,25 @@ class ShowerController(
             }
         }
 
-    suspend fun bindByPassword(telephone: String, password: String): ShowerResult<ShowerAccountSnapshot> =
+    suspend fun bindByPassword(
+        telephone: String,
+        password: String,
+        rememberPassword: Boolean = false
+    ): ShowerResult<ShowerAccountSnapshot> =
         withContext(Dispatchers.IO) {
-            when (val r = http.loginByPassword(telephone, password)) {
+            val cleanPhone = telephone.trim()
+            when (val r = http.loginByPassword(cleanPhone, password)) {
                 is ShowerResult.Ok -> {
+                    if (rememberPassword && cleanPhone.length == 11 && password.isNotEmpty()) {
+                        val enc = runCatching {
+                            SecureStore.encrypt(
+                                json.encodeToString(SavedShowerPassword(cleanPhone, password))
+                            )
+                        }.getOrNull()
+                        if (enc != null) repo.saveQzxySavedPwdEnc(enc)
+                    } else {
+                        repo.saveQzxySavedPwdEnc("")
+                    }
                     saveSession(r.value)
                     refreshAccount()
                 }
@@ -132,21 +165,25 @@ class ShowerController(
             }
         }
 
-    private suspend fun saveSession(newSession: ShowerSession) = sessionLock.withLock {
-        session = newSession
-        sessionLoaded = true
-        cachedProjects = emptyList()
-        deviceCache.clear()
-        val enc = SecureStore.encrypt(json.encodeToString(newSession))
-        repo.saveQzxySessionEnc(enc)
-        repo.updateShowerConfig {
-            it.copy(
-                isBound = true,
-                telephone = newSession.telephone,
-                projectId = newSession.projectId
-            )
+    private suspend fun saveSession(newSession: ShowerSession) {
+        stopNearbyScan()
+        watchJob?.cancel()
+        sessionLock.withLock {
+            session = newSession
+            sessionLoaded = true
+            cachedProjects = emptyList()
+            deviceCache.clear()
+            val enc = SecureStore.encrypt(json.encodeToString(newSession))
+            repo.saveQzxySessionEnc(enc)
+            repo.updateShowerConfig {
+                it.copy(
+                    isBound = true,
+                    telephone = newSession.telephone,
+                    projectId = newSession.projectId
+                )
+            }
+            _kickedNotice.value = null
         }
-        _kickedNotice.value = null
     }
 
     /**
@@ -169,15 +206,33 @@ class ShowerController(
         _kickedNotice.value = null
     }
 
-    private suspend fun handleSessionExpired(reason: String = "账号登录已失效（可能在其他设备登录），请重新绑定") {
-        watchJob?.cancel()
-        sessionLock.withLock {
-            session = ShowerSession.EMPTY
-            sessionLoaded = true
-            cachedProjects = emptyList()
+    /**
+     * 处理 `loginCode` 过期或被其他设备挤下线：
+     * - 校验 [forLoginCode] 必须与当前会话一致，防止旧会话在途请求延迟返回把刚重登的新会话踢掉；
+     * - 清理本机 `loginCode` 并将 `isBound` 置为 `false`，但**保留**常用设备、手机号、已记住密码、
+     *   进行中的 `activeOrder` 与 `pendingBleOpen`；
+     * - 将界面状态复位为 `Idle`，以便用户重新登录后 `reconcileOnEnter()` 能立即恢复未结束订单。
+     */
+    private suspend fun handleSessionExpired(
+        forLoginCode: String,
+        reason: String = "趣智校园登录态已过期或在其他设备登录，请重新登录后继续（常用设备与进行中订单已保留）"
+    ) {
+        val shouldExpire = sessionLock.withLock {
+            if (forLoginCode.isBlank() || session.loginCode != forLoginCode) {
+                false
+            } else {
+                session = ShowerSession.EMPTY
+                sessionLoaded = true
+                cachedProjects = emptyList()
+                true
+            }
         }
+        if (!shouldExpire) return
+        stopNearbyScan()
+        watchJob?.cancel()
         repo.saveQzxySessionEnc("")
         repo.updateShowerConfig { it.copy(isBound = false) }
+        _usageState.value = ShowerUsageState.Idle
         _kickedNotice.value = reason
     }
 
@@ -191,26 +246,48 @@ class ShowerController(
 
     suspend fun refreshAccount(): ShowerResult<ShowerAccountSnapshot> = withContext(Dispatchers.IO) {
         if (!ensureSessionLoaded()) return@withContext ShowerResult.SessionExpired
+        val sentLoginCode = session.loginCode
 
         val walletRes = http.getWallet()
         if (walletRes is ShowerResult.SessionExpired) {
-            handleSessionExpired()
+            handleSessionExpired(sentLoginCode)
             return@withContext walletRes
         }
         val wallet = walletRes.valueOrNull()
 
         val campusRes = http.getCampusBalance()
         if (campusRes is ShowerResult.SessionExpired) {
-            handleSessionExpired()
+            handleSessionExpired(sentLoginCode)
             return@withContext campusRes
         }
         val campus = campusRes.valueOrNull()
 
-        val info = http.getAccountInfo().valueOrNull()
-        val projectName = http.getProjectName().valueOrNull()
+        val infoRes = http.getAccountInfo()
+        if (infoRes is ShowerResult.SessionExpired) {
+            handleSessionExpired(sentLoginCode)
+            return@withContext infoRes
+        }
+        val info = infoRes.valueOrNull()
 
-        // 顺手缓存多项目列表（失败不影响主流程）
-        http.getProjects().valueOrNull()?.let { if (it.isNotEmpty()) cachedProjects = it }
+        val projectNameRes = http.getProjectName()
+        if (projectNameRes is ShowerResult.SessionExpired) {
+            handleSessionExpired(sentLoginCode)
+            return@withContext projectNameRes
+        }
+        val projectName = projectNameRes.valueOrNull()
+
+        // 顺手缓存多项目列表（失败不影响主流程，但会话过期必须立刻感知）
+        val projectsRes = http.getProjects()
+        if (projectsRes is ShowerResult.SessionExpired) {
+            handleSessionExpired(sentLoginCode)
+            return@withContext projectsRes
+        }
+        projectsRes.valueOrNull()?.let { if (it.isNotEmpty()) cachedProjects = it }
+
+        // 防止换号/失效期间旧请求把过期数据写回本地
+        if (session.loginCode != sentLoginCode) {
+            return@withContext ShowerResult.SessionExpired
+        }
 
         if (wallet == null && campus?.amount == null) {
             return@withContext (walletRes as? ShowerResult.Network)
@@ -262,12 +339,14 @@ class ShowerController(
         ShowerResult.Ok(snap)
     }
 
-    /** 25s 前台挤号心跳：只拉轻量 `/account/wallet`，不静默重登。 */
+    /** 25s 前台挤号/过期心跳：只拉轻量 `/account/wallet`，不静默重登。 */
     suspend fun checkKickHeartbeat() = withContext(Dispatchers.IO) {
         if (!ensureSessionLoaded()) return@withContext
+        val sentLoginCode = session.loginCode
         when (val r = http.getWallet()) {
-            ShowerResult.SessionExpired -> handleSessionExpired()
+            ShowerResult.SessionExpired -> handleSessionExpired(sentLoginCode)
             is ShowerResult.Ok -> {
+                if (session.loginCode != sentLoginCode) return@withContext
                 repo.updateShowerConfig { cfg ->
                     val newWalletLi = r.value.real.milli
                     val newPrimary = cfg.lastCampusLi ?: newWalletLi
@@ -296,6 +375,7 @@ class ShowerController(
 
     suspend fun lookupDeviceByMac(mac: String): ShowerResult<ShowerDevice?> = withContext(Dispatchers.IO) {
         if (!ensureSessionLoaded()) return@withContext ShowerResult.SessionExpired
+        val sentLoginCode = session.loginCode
         val now = System.currentTimeMillis()
         val key = ShowerMacFormat.normalizePlain(mac) ?: mac.uppercase()
         deviceCache[key]?.let { (ts, dev) ->
@@ -313,7 +393,7 @@ class ShowerController(
                     }
                 }
                 ShowerResult.SessionExpired -> {
-                    handleSessionExpired()
+                    handleSessionExpired(sentLoginCode)
                     return@withContext r
                 }
                 else -> lastErr = r
@@ -466,7 +546,7 @@ class ShowerController(
                         }
                     }
                 }
-                ShowerResult.SessionExpired -> handleSessionExpired()
+                ShowerResult.SessionExpired -> handleSessionExpired(targetSession.loginCode)
                 else -> {
                     // 网络失败不能悄悄删单，恢复 Running 让用户能手动关水或刷新
                     if (_usageState.value is ShowerUsageState.Idle) {
@@ -548,7 +628,12 @@ class ShowerController(
                 isBle = forceBle || saved.isBle,
                 stepText = "正在获取设备最新状态…"
             )
-            val fresh = lookupDeviceByMac(saved.mac).valueOrNull()
+            val lookup = lookupDeviceByMac(saved.mac)
+            if (lookup is ShowerResult.SessionExpired) {
+                _usageState.value = ShowerUsageState.Idle
+                return@launch
+            }
+            val fresh = lookup.valueOrNull()
             val target = fresh ?: ShowerDevice(
                 deviceId = saved.deviceId,
                 snCode = saved.snCode,
@@ -610,8 +695,7 @@ class ShowerController(
                 }
             }
             ShowerResult.SessionExpired -> {
-                handleSessionExpired()
-                _usageState.value = ShowerUsageState.Idle
+                handleSessionExpired(targetSession.loginCode)
                 return
             }
             is ShowerResult.DeviceBusy -> {
@@ -633,8 +717,7 @@ class ShowerController(
         when (val openRes = http.openValve(device.snCode, overrideSession = targetSession)) {
             is ShowerResult.Ok -> Unit
             ShowerResult.SessionExpired -> {
-                handleSessionExpired()
-                _usageState.value = ShowerUsageState.Idle
+                handleSessionExpired(targetSession.loginCode)
                 return
             }
             is ShowerResult.DeviceOffline -> {
@@ -697,8 +780,7 @@ class ShowerController(
                     }
                 }
                 ShowerResult.SessionExpired -> {
-                    handleSessionExpired()
-                    _usageState.value = ShowerUsageState.Idle
+                    handleSessionExpired(targetSession.loginCode)
                     return
                 }
                 else -> {
@@ -794,7 +876,7 @@ class ShowerController(
                         }
                     }
                     ShowerResult.SessionExpired -> {
-                        handleSessionExpired()
+                        handleSessionExpired(targetSession.loginCode)
                         break
                     }
                     else -> Unit
@@ -915,7 +997,9 @@ class ShowerController(
                     )
                     val recovered = settleBlePending(st, targetSession)
                     ble.disconnect()
-                    if (recovered.uploaded && recovered.recordCleared) {
+                    if (recovered.sessionExpired) {
+                        return
+                    } else if (recovered.uploaded && recovered.recordCleared) {
                         refreshAccount()
                         _usageState.value = ShowerUsageState.Failed(
                             device.snCode, device.displayName, "上一笔遗留账单已自动结清，请再次点击「开始洗澡」"
@@ -967,8 +1051,11 @@ class ShowerController(
             )
             if (rateRes !is ShowerResult.Ok) {
                 ble.disconnect()
-                if (rateRes is ShowerResult.SessionExpired) handleSessionExpired()
-                _usageState.value = ShowerUsageState.Failed(device.snCode, device.displayName, rateRes.describe())
+                if (rateRes is ShowerResult.SessionExpired) {
+                    handleSessionExpired(targetSession.loginCode)
+                } else {
+                    _usageState.value = ShowerUsageState.Failed(device.snCode, device.displayName, rateRes.describe())
+                }
                 return
             }
             val pkg = rateRes.value
@@ -1123,7 +1210,7 @@ class ShowerController(
 
         val closeRes = http.closeValve(snCode, effectiveOrderNo, overrideSession = targetSession)
         if (closeRes is ShowerResult.SessionExpired) {
-            handleSessionExpired()
+            handleSessionExpired(targetSession.loginCode)
             return
         }
         val closeAccepted = closeRes is ShowerResult.Ok ||
@@ -1151,7 +1238,7 @@ class ShowerController(
                     }
                 }
                 ShowerResult.SessionExpired -> {
-                    handleSessionExpired()
+                    handleSessionExpired(targetSession.loginCode)
                     return
                 }
                 else -> Unit
@@ -1226,7 +1313,8 @@ class ShowerController(
         val uploaded: Boolean,
         val recordCleared: Boolean,
         val upMoneyLi: Long? = null,
-        val errorMessage: String? = null
+        val errorMessage: String? = null,
+        val sessionExpired: Boolean = false
     )
 
     private suspend fun stopBleChannel(
@@ -1350,6 +1438,9 @@ class ShowerController(
             ble.disconnect()
 
             if (!settled.uploaded) {
+                if (settled.sessionExpired) {
+                    return
+                }
                 if (consumeDate.isNotBlank()) {
                     http.bleFailOrder(consumeDate, overrideSession = targetSession)
                 }
@@ -1396,8 +1487,14 @@ class ShowerController(
             overrideSession = targetSession
         )
         if (uploadRes !is ShowerResult.Ok) {
-            if (uploadRes is ShowerResult.SessionExpired) handleSessionExpired()
-            return BlePendingSettleResult(false, false, errorMessage = uploadRes.describe())
+            val expired = uploadRes is ShowerResult.SessionExpired
+            if (expired) handleSessionExpired(targetSession.loginCode)
+            return BlePendingSettleResult(
+                uploaded = false,
+                recordCleared = false,
+                errorMessage = uploadRes.describe(),
+                sessionExpired = expired
+            )
         }
         val uploadData = uploadRes.value
         val writeBackBytes = ShowerCrypto.extractWriteBackHex(uploadData.clData)
@@ -1461,7 +1558,7 @@ class ShowerController(
                             refreshAccount()
                         }
                     }
-                    ShowerResult.SessionExpired -> handleSessionExpired()
+                    ShowerResult.SessionExpired -> handleSessionExpired(targetSession.loginCode)
                     else -> {
                         _usageState.value = cur.copy(reason = "核对失败（${r.describe()}），请稍后重试")
                     }
@@ -1514,7 +1611,9 @@ class ShowerController(
                             val targetSession = sessionForDevice(cfg.pendingBleOpen?.projectId ?: session.projectId)
                             val res = settleBlePending(st, targetSession)
                             ble.disconnect()
-                            if (res.uploaded) {
+                            if (res.sessionExpired) {
+                                return@withLock
+                            } else if (res.uploaded) {
                                 repo.updateShowerConfig { it.copy(activeOrder = null, pendingBleOpen = null) }
                                 _usageState.value = ShowerUsageState.Settled(
                                     snCode = cur.snCode,

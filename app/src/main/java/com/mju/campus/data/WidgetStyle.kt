@@ -28,6 +28,17 @@ enum class WidgetTextTone {
 }
 
 /**
+ * 本周/七天课表小组件排版风格：
+ * - [COMPACT_LIST]：原版紧凑卡片流（按天紧凑堆叠课程卡片）
+ * - [TIME_GRID]：对标课表的时间网格视图（左侧节次+上下课时间，空余时段直观留白）
+ */
+@Serializable
+enum class WeekWidgetLayout {
+    COMPACT_LIST,
+    TIME_GRID
+}
+
+/**
  * 桌面小组件液态玻璃装扮配置。
  *
  * 所有颜色字段统一保存不透明 RGB（高 8 位 `0xFF`），具体透明度由独立比例控制，
@@ -50,6 +61,7 @@ data class WidgetStyleConfig(
     val showLocation: Boolean = true,
     val hideFinishedToday: Boolean = false,
     val showRefreshButton: Boolean = true,
+    val weekLayout: WeekWidgetLayout = WeekWidgetLayout.COMPACT_LIST,
     val customPhotoPath: String = "",
     val photoBlurRadius: Int = 14,
     val photoScrimOpacity: Float = 0.28f

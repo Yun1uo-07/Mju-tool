@@ -24,7 +24,9 @@ data class WidgetWeekItem(
     val courseName: String,
     val location: String,
     val colorIndex: Int,
-    val isConflict: Boolean
+    val isConflict: Boolean,
+    val startPeriod: Int = 1,
+    val endPeriod: Int = 1
 )
 
 /** 周课表小组件单日列（默认周一..周五） */
@@ -58,7 +60,8 @@ data class CampusWidgetSnapshot(
     val weekColumns: List<WidgetDayColumn>,
     val fullWeekColumns: List<WidgetDayColumn>,
     val weekendCount: Int,
-    val weekTotalCount: Int
+    val weekTotalCount: Int,
+    val periodTimes: List<Pair<String, String>> = Semester.periodTimes
 ) {
     companion object {
         private val dayNames = listOf("一", "二", "三", "四", "五", "六", "日")
@@ -144,8 +147,10 @@ data class CampusWidgetSnapshot(
                         else "${b.startPeriod}-${b.endPeriod}",
                         courseName = name,
                         location = loc,
-                        colorIndex = if (b.isConflict) -1 else (first.colorIndex.coerceAtLeast(0) % 6),
-                        isConflict = b.isConflict
+                        colorIndex = if (b.isConflict) -1 else first.colorIndex.coerceAtLeast(0),
+                        isConflict = b.isConflict,
+                        startPeriod = b.startPeriod,
+                        endPeriod = b.endPeriod
                     )
                 }
                 WidgetDayColumn(
@@ -185,7 +190,8 @@ data class CampusWidgetSnapshot(
                 weekColumns = columns,
                 fullWeekColumns = fullColumns,
                 weekendCount = weekendCount,
-                weekTotalCount = weekTotal
+                weekTotalCount = weekTotal,
+                periodTimes = periodTimes
             )
         }
 

@@ -70,6 +70,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.mju.campus.data.shower.Money
 import com.mju.campus.data.shower.NearbyShowerDevice
 import com.mju.campus.data.shower.SavedShowerDevice
+import com.mju.campus.data.shower.SavedShowerPassword
 import com.mju.campus.data.shower.ShowerConstants
 import com.mju.campus.data.shower.ShowerDevice
 import com.mju.campus.data.shower.ShowerResult
@@ -113,6 +114,14 @@ fun ShowerScreen(
     var showManualMacDialog by remember { mutableStateOf(false) }
     var manualMacInput by remember { mutableStateOf("") }
     var showUnbindConfirm by remember { mutableStateOf(false) }
+    var savedPasswordLogin by remember { mutableStateOf<SavedShowerPassword?>(null) }
+
+    // 每次进入或解绑/过期返回登录态时读取本机加密保存的密码凭据（若用户曾勾选记住密码）
+    LaunchedEffect(config.isBound) {
+        if (!config.isBound) {
+            savedPasswordLogin = controller.loadSavedPasswordLogin()
+        }
+    }
 
     // 进入页面时加载加密会话、核对僵尸订单并刷新轻量余额
     LaunchedEffect(Unit) {
@@ -244,9 +253,16 @@ fun ShowerScreen(
             if (!config.isBound) {
                 ShowerLoginCard(
                     initialPhone = config.telephone,
+                    savedPasswordLogin = savedPasswordLogin,
                     onSendSms = { controller.sendSmsCode(it) },
                     onLoginBySms = { p, c -> controller.bindBySms(p, c) },
-                    onLoginByPassword = { p, pwd -> controller.bindByPassword(p, pwd) },
+                    onLoginByPassword = { p, pwd, rememberPwd ->
+                        controller.bindByPassword(p, pwd, rememberPwd)
+                    },
+                    onClearSavedPassword = {
+                        savedPasswordLogin = null
+                        scope.launch { controller.clearSavedPasswordLogin() }
+                    },
                     onLoginSuccess = {
                         Toast.makeText(context, "趣智校园账号已绑定", Toast.LENGTH_SHORT).show()
                         scope.launch { controller.reconcileOnEnter() }
@@ -692,14 +708,14 @@ fun ShowerScreen(
         )
     }
 
-    // 挤号 / 会话失效弹窗（严禁自动重登，提示用户手动重新绑定）
+    // loginCode 过期 / 挤号弹窗（严禁后台静默重登，保留本地恢复线索并提示重新登录）
     if (!kickedNotice.isNullOrBlank()) {
         AlertDialog(
             onDismissRequest = { controller.dismissKickedNotice() },
-            title = { Text("登录已失效") },
+            title = { Text("登录态已失效") },
             text = { Text(kickedNotice!!) },
             confirmButton = {
-                TextButton(onClick = { controller.dismissKickedNotice() }) { Text("重新绑定") }
+                TextButton(onClick = { controller.dismissKickedNotice() }) { Text("去重新登录") }
             }
         )
     }

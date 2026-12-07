@@ -110,15 +110,15 @@ class ShowerHttpClient(
             resp.code to (resp.body?.string() ?: "")
         }
         if (httpCode == 401 || httpCode == 403) {
-            throw ShowerApiException(ShowerErrorCode.SESSION_EXPIRED, "登录已失效", path)
+            throw ShowerApiException(ShowerErrorCode.SESSION_EXPIRED, "登录已失效", path, withAuth = withAuth)
         }
         if (httpCode == 404) {
-            throw ShowerApiException(-404, "接口不存在", path)
+            throw ShowerApiException(-404, "接口不存在", path, withAuth = withAuth)
         }
         val root = try {
             json.parseToJsonElement(body).jsonObject
         } catch (_: Exception) {
-            throw ShowerApiException(-1, "服务端返回非 JSON 数据", path)
+            throw ShowerApiException(-1, "服务端返回非 JSON 数据", path, withAuth = withAuth)
         }
         return root
     }
@@ -138,7 +138,7 @@ class ShowerHttpClient(
             val msg = root["errorMessage"]?.asStr()
                 ?: root["msg"]?.asStr()
                 ?: ""
-            throw ShowerApiException(code, msg, path)
+            throw ShowerApiException(code, msg, path, withAuth = withAuth)
         }
         val data = root["data"]
         return if (data == null || data is JsonNull) null else data
@@ -154,17 +154,18 @@ class ShowerHttpClient(
         ShowerResult.Network(e)
     }
 
-    private fun mapError(e: ShowerApiException, snHint: String): ShowerResult<Nothing> {
+    internal fun mapError(e: ShowerApiException, snHint: String = ""): ShowerResult<Nothing> {
         val msg = e.message
-        if (e.code == ShowerErrorCode.SESSION_EXPIRED) {
+        if (e.withAuth && e.code == ShowerErrorCode.SESSION_EXPIRED) {
             return if (msg.contains("项目权限")) {
                 ShowerResult.NoProjectAccess(sessionProvider().projectId.toString())
             } else {
                 ShowerResult.SessionExpired
             }
         }
-        // 非 8 错误码但文案明确提示登录失效/挤号时（排除登录接口本身密码错）
-        if (e.code != ShowerErrorCode.BAD_PASSWORD &&
+        // 非 8 错误码但文案明确提示登录失效/过期/挤号时（仅针对需鉴权接口，避免把登录/发验证码错误误判成 SessionExpired）
+        if (e.withAuth &&
+            e.code != ShowerErrorCode.BAD_PASSWORD &&
             e.code != ShowerErrorCode.ACCOUNT_LOCKED &&
             e.code != ShowerErrorCode.SMS_EXPIRED &&
             isKickOutMessage(msg)
@@ -221,7 +222,7 @@ class ShowerHttpClient(
             ),
             withAuth = false,
             minIntervalMs = 500L
-        )?.asObj() ?: throw ShowerApiException(-1, "登录响应为空", "/user/login")
+        )?.asObj() ?: throw ShowerApiException(-1, "登录响应为空", "/user/login", withAuth = false)
         parseLoginSession(data, cleanPhone)
     }
 
@@ -239,7 +240,7 @@ class ShowerHttpClient(
             ),
             withAuth = false,
             minIntervalMs = 500L
-        )?.asObj() ?: throw ShowerApiException(-1, "登录响应为空", "/user/registerAndLogin")
+        )?.asObj() ?: throw ShowerApiException(-1, "登录响应为空", "/user/registerAndLogin", withAuth = false)
         parseLoginSession(data, cleanPhone)
     }
 

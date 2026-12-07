@@ -22,6 +22,7 @@ import com.mju.campus.data.CampusWidgetSnapshot
 import com.mju.campus.data.NextClassInfo
 import com.mju.campus.data.ResolvedWidgetPalette
 import com.mju.campus.data.Semester
+import com.mju.campus.data.WeekWidgetLayout
 import com.mju.campus.data.WidgetCourseStatus
 import com.mju.campus.data.WidgetStyleConfig
 import com.mju.campus.data.WidgetStyleStore
@@ -555,12 +556,17 @@ class NextClassWidget : AppWidgetProvider() {
             kind: CampusWidgetKind,
             style: WidgetStyleConfig,
             views: RemoteViews,
-            bgImageId: Int
+            bgImageId: Int,
+            maxPixelBudget: Double? = null
         ): ResolvedWidgetPalette {
             val (wDp, hDp) = WidgetGlassRenderer.resolveWidgetSizeDp(
                 mgr, widgetId, kind.defaultWidthDp, kind.defaultHeightDp
             )
-            val rendered = WidgetGlassRenderer.renderBackdrop(context, style, wDp, hDp)
+            val rendered = if (maxPixelBudget != null) {
+                WidgetGlassRenderer.renderBackdrop(context, style, wDp, hDp, maxPixelBudget = maxPixelBudget)
+            } else {
+                WidgetGlassRenderer.renderBackdrop(context, style, wDp, hDp)
+            }
             views.setImageViewBitmap(bgImageId, rendered.bitmap)
             return rendered.palette
         }
@@ -1037,8 +1043,16 @@ class NextClassWidget : AppWidgetProvider() {
             style: WidgetStyleConfig
         ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_week_schedule)
+            val useTimeGrid = style.weekLayout == WeekWidgetLayout.TIME_GRID && snapshot.hasScheduleData
             val palette = applyGlassBackdrop(
-                context, mgr, widgetId, CampusWidgetKind.WEEK_SCHEDULE, style, views, R.id.week_bg_image
+                context = context,
+                mgr = mgr,
+                widgetId = widgetId,
+                kind = CampusWidgetKind.WEEK_SCHEDULE,
+                style = style,
+                views = views,
+                bgImageId = R.id.week_bg_image,
+                maxPixelBudget = if (useTimeGrid) WidgetWeekGridRenderer.REMOTE_BACKDROP_PIXEL_BUDGET else null
             )
             views.setOnClickPendingIntent(R.id.week_root, launchIntent(context, openToday = false))
             bindRefreshButton(context, views, R.id.week_refresh, style, palette)
@@ -1063,61 +1077,86 @@ class NextClassWidget : AppWidgetProvider() {
 
             if (!snapshot.hasScheduleData) {
                 views.setViewVisibility(R.id.week_grid, View.GONE)
+                views.setViewVisibility(R.id.week_time_grid_image, View.GONE)
                 views.setViewVisibility(R.id.week_footer, View.GONE)
                 views.setViewVisibility(R.id.week_empty, View.VISIBLE)
                 views.setTextViewText(R.id.week_empty, "还没有课表数据，点此打开 Mju 同步")
                 return views
             }
 
-            views.setViewVisibility(R.id.week_grid, View.VISIBLE)
             views.setViewVisibility(R.id.week_empty, View.GONE)
 
-            WEEK_COLS.forEachIndexed { dIdx, colIds ->
-                val dayCol = snapshot.weekColumns.getOrNull(dIdx)
-                if (dayCol == null) {
-                    views.setViewVisibility(colIds.col, View.GONE)
-                    return@forEachIndexed
-                }
-                views.setViewVisibility(colIds.col, View.VISIBLE)
-                views.setTextViewText(colIds.header, dayCol.dayLabel)
-                views.setTextColor(
-                    colIds.header,
-                    if (dayCol.isToday) palette.accentText else palette.secondaryText
+            if (useTimeGrid) {
+                views.setViewVisibility(R.id.week_grid, View.GONE)
+                views.setViewVisibility(R.id.week_time_grid_image, View.VISIBLE)
+                val (wDp, hDp) = WidgetGlassRenderer.resolveWidgetSizeDp(
+                    mgr,
+                    widgetId,
+                    CampusWidgetKind.WEEK_SCHEDULE.defaultWidthDp,
+                    CampusWidgetKind.WEEK_SCHEDULE.defaultHeightDp
                 )
-                setScaledTextSize(views, colIds.header, 10f, scale)
-                applyTodayColStyle(views, colIds.col, dayCol.isToday, palette)
+                val footerReserveDp = if (snapshot.weekendCount > 0) 18 else 0
+                val gridBmp = WidgetWeekGridRenderer.renderTimeGridBitmap(
+                    columns = snapshot.weekColumns,
+                    periodTimes = snapshot.periodTimes,
+                    palette = palette,
+                    style = style,
+                    widthDp = (wDp - 22).coerceAtLeast(160),
+                    heightDp = (hDp - 44 - footerReserveDp).coerceAtLeast(140),
+                    is7Day = false
+                )
+                views.setImageViewBitmap(R.id.week_time_grid_image, gridBmp)
+            } else {
+                views.setViewVisibility(R.id.week_time_grid_image, View.GONE)
+                views.setViewVisibility(R.id.week_grid, View.VISIBLE)
 
-                colIds.cards.forEachIndexed { cIdx, cardIds ->
-                    val item = dayCol.items.getOrNull(cIdx)
-                    if (item == null) {
-                        views.setViewVisibility(cardIds.card, View.GONE)
-                    } else {
-                        views.setViewVisibility(cardIds.card, View.VISIBLE)
-                        val bg = if (item.isConflict) R.drawable.widget_course_conflict
-                        else COURSE_BG_RES[item.colorIndex.coerceIn(0, COURSE_BG_RES.lastIndex)]
-                        views.setInt(cardIds.card, "setBackgroundResource", bg)
-                        views.setTextViewText(cardIds.period, item.periodText)
-                        views.setTextViewText(cardIds.name, item.courseName)
-                        setScaledTextSize(views, cardIds.period, 8.5f, scale)
-                        setScaledTextSize(views, cardIds.name, 9.5f, scale)
-                        if (style.showLocation && item.location.isNotBlank()) {
-                            views.setViewVisibility(cardIds.room, View.VISIBLE)
-                            views.setTextViewText(cardIds.room, "@${item.location}")
-                            setScaledTextSize(views, cardIds.room, 8f, scale)
+                WEEK_COLS.forEachIndexed { dIdx, colIds ->
+                    val dayCol = snapshot.weekColumns.getOrNull(dIdx)
+                    if (dayCol == null) {
+                        views.setViewVisibility(colIds.col, View.GONE)
+                        return@forEachIndexed
+                    }
+                    views.setViewVisibility(colIds.col, View.VISIBLE)
+                    views.setTextViewText(colIds.header, dayCol.dayLabel)
+                    views.setTextColor(
+                        colIds.header,
+                        if (dayCol.isToday) palette.accentText else palette.secondaryText
+                    )
+                    setScaledTextSize(views, colIds.header, 10f, scale)
+                    applyTodayColStyle(views, colIds.col, dayCol.isToday, palette)
+
+                    colIds.cards.forEachIndexed { cIdx, cardIds ->
+                        val item = dayCol.items.getOrNull(cIdx)
+                        if (item == null) {
+                            views.setViewVisibility(cardIds.card, View.GONE)
                         } else {
-                            views.setViewVisibility(cardIds.room, View.GONE)
+                            views.setViewVisibility(cardIds.card, View.VISIBLE)
+                            val bg = if (item.isConflict) R.drawable.widget_course_conflict
+                            else COURSE_BG_RES[Math.floorMod(item.colorIndex, COURSE_BG_RES.size)]
+                            views.setInt(cardIds.card, "setBackgroundResource", bg)
+                            views.setTextViewText(cardIds.period, item.periodText)
+                            views.setTextViewText(cardIds.name, item.courseName)
+                            setScaledTextSize(views, cardIds.period, 8.5f, scale)
+                            setScaledTextSize(views, cardIds.name, 9.5f, scale)
+                            if (style.showLocation && item.location.isNotBlank()) {
+                                views.setViewVisibility(cardIds.room, View.VISIBLE)
+                                views.setTextViewText(cardIds.room, "@${item.location}")
+                                setScaledTextSize(views, cardIds.room, 8f, scale)
+                            } else {
+                                views.setViewVisibility(cardIds.room, View.GONE)
+                            }
                         }
                     }
-                }
 
-                val extra = dayCol.items.size - colIds.cards.size
-                if (extra > 0) {
-                    views.setViewVisibility(colIds.more, View.VISIBLE)
-                    views.setTextViewText(colIds.more, "+$extra")
-                    views.setTextColor(colIds.more, palette.secondaryText)
-                    setScaledTextSize(views, colIds.more, 9f, scale)
-                } else {
-                    views.setViewVisibility(colIds.more, View.GONE)
+                    val extra = dayCol.items.size - colIds.cards.size
+                    if (extra > 0) {
+                        views.setViewVisibility(colIds.more, View.VISIBLE)
+                        views.setTextViewText(colIds.more, "+$extra")
+                        views.setTextColor(colIds.more, palette.secondaryText)
+                        setScaledTextSize(views, colIds.more, 9f, scale)
+                    } else {
+                        views.setViewVisibility(colIds.more, View.GONE)
+                    }
                 }
             }
 
@@ -1290,8 +1329,16 @@ class NextClassWidget : AppWidgetProvider() {
             style: WidgetStyleConfig
         ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_week7_schedule)
+            val useTimeGrid = style.weekLayout == WeekWidgetLayout.TIME_GRID && snapshot.hasScheduleData
             val palette = applyGlassBackdrop(
-                context, mgr, widgetId, CampusWidgetKind.WEEK7_SCHEDULE, style, views, R.id.week7_bg_image
+                context = context,
+                mgr = mgr,
+                widgetId = widgetId,
+                kind = CampusWidgetKind.WEEK7_SCHEDULE,
+                style = style,
+                views = views,
+                bgImageId = R.id.week7_bg_image,
+                maxPixelBudget = if (useTimeGrid) WidgetWeekGridRenderer.REMOTE_BACKDROP_PIXEL_BUDGET else null
             )
             views.setOnClickPendingIntent(R.id.week7_root, launchIntent(context, openToday = false))
             bindRefreshButton(context, views, R.id.week7_refresh, style, palette)
@@ -1314,13 +1361,38 @@ class NextClassWidget : AppWidgetProvider() {
 
             if (!snapshot.hasScheduleData) {
                 views.setViewVisibility(R.id.week7_grid, View.GONE)
+                views.setViewVisibility(R.id.week7_time_grid_image, View.GONE)
                 views.setViewVisibility(R.id.week7_empty, View.VISIBLE)
                 views.setTextViewText(R.id.week7_empty, "还没有课表数据，点此打开 Mju 同步")
                 return views
             }
 
-            views.setViewVisibility(R.id.week7_grid, View.VISIBLE)
             views.setViewVisibility(R.id.week7_empty, View.GONE)
+
+            if (useTimeGrid) {
+                views.setViewVisibility(R.id.week7_grid, View.GONE)
+                views.setViewVisibility(R.id.week7_time_grid_image, View.VISIBLE)
+                val (wDp, hDp) = WidgetGlassRenderer.resolveWidgetSizeDp(
+                    mgr,
+                    widgetId,
+                    CampusWidgetKind.WEEK7_SCHEDULE.defaultWidthDp,
+                    CampusWidgetKind.WEEK7_SCHEDULE.defaultHeightDp
+                )
+                val gridBmp = WidgetWeekGridRenderer.renderTimeGridBitmap(
+                    columns = snapshot.fullWeekColumns,
+                    periodTimes = snapshot.periodTimes,
+                    palette = palette,
+                    style = style,
+                    widthDp = (wDp - 16).coerceAtLeast(180),
+                    heightDp = (hDp - 42).coerceAtLeast(140),
+                    is7Day = true
+                )
+                views.setImageViewBitmap(R.id.week7_time_grid_image, gridBmp)
+                return views
+            }
+
+            views.setViewVisibility(R.id.week7_time_grid_image, View.GONE)
+            views.setViewVisibility(R.id.week7_grid, View.VISIBLE)
 
             val shortDays = listOf("一", "二", "三", "四", "五", "六", "日")
             WEEK7_COLS.forEachIndexed { dIdx, colIds ->
@@ -1345,7 +1417,7 @@ class NextClassWidget : AppWidgetProvider() {
                     } else {
                         views.setViewVisibility(cardIds.card, View.VISIBLE)
                         val bg = if (item.isConflict) R.drawable.widget_course_conflict
-                        else COURSE_BG_RES[item.colorIndex.coerceIn(0, COURSE_BG_RES.lastIndex)]
+                        else COURSE_BG_RES[Math.floorMod(item.colorIndex, COURSE_BG_RES.size)]
                         views.setInt(cardIds.card, "setBackgroundResource", bg)
                         views.setTextViewText(cardIds.period, item.periodText)
                         views.setTextViewText(cardIds.name, item.courseName)

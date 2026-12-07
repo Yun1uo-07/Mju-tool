@@ -18,6 +18,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import com.mju.campus.data.shower.SavedShowerPassword
 import com.mju.campus.data.shower.ShowerResult
 import com.mju.campus.data.shower.describe
 import com.mju.campus.ui.theme.GlassButton
@@ -56,9 +58,11 @@ import kotlinx.coroutines.launch
 @Composable
 fun ShowerLoginCard(
     initialPhone: String = "",
+    savedPasswordLogin: SavedShowerPassword? = null,
     onSendSms: suspend (String) -> ShowerResult<Unit>,
     onLoginBySms: suspend (String, String) -> ShowerResult<*>,
-    onLoginByPassword: suspend (String, String) -> ShowerResult<*>,
+    onLoginByPassword: suspend (String, String, Boolean) -> ShowerResult<*>,
+    onClearSavedPassword: () -> Unit = {},
     onLoginSuccess: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -67,10 +71,33 @@ fun ShowerLoginCard(
     var phone by rememberSaveable { mutableStateOf(initialPhone) }
     var smsCode by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    var rememberPassword by rememberSaveable { mutableStateOf(false) }
+    var appliedSavedCred by rememberSaveable { mutableStateOf(false) }
     var showPassword by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var infoMsg by remember { mutableStateOf<String?>(null) }
+
+    // 异步读取到上次手机号时自动回填，避免 DataStore 首帧未就绪时输入框空白
+    LaunchedEffect(initialPhone) {
+        if (phone.isBlank() && initialPhone.isNotBlank()) {
+            phone = initialPhone
+        }
+    }
+
+    // 若用户曾主动开启「记住密码」，在 loginCode 过期重登时自动预填，点一下即可续期
+    LaunchedEffect(savedPasswordLogin) {
+        val saved = savedPasswordLogin ?: return@LaunchedEffect
+        if (!appliedSavedCred && saved.isValid()) {
+            appliedSavedCred = true
+            if (phone.isBlank() || phone == saved.telephone) {
+                phone = saved.telephone
+                if (password.isBlank()) password = saved.password
+                useSmsMode = false
+                rememberPassword = true
+            }
+        }
+    }
 
     // 按手机号保存冷却截止时间，避免换号时串倒计时
     val cooldownUntilByPhone = remember { mutableStateMapOf<String, Long>() }
@@ -127,9 +154,21 @@ fun ShowerLoginCard(
 
         GlassTextField(
             value = phone,
-            onValueChange = {
-                phone = it.filter { ch -> ch.isDigit() }.take(11)
+            onValueChange = { raw ->
+                val next = raw.filter { ch -> ch.isDigit() }.take(11)
+                val prev = phone
+                phone = next
                 errorMsg = null
+                if (!useSmsMode) {
+                    val matched = savedPasswordLogin?.takeIf { it.telephone == next }
+                    if (matched != null) {
+                        password = matched.password
+                        rememberPassword = true
+                    } else if (prev.length == 11 && next != prev) {
+                        password = ""
+                        rememberPassword = false
+                    }
+                }
             },
             label = "手机号（11 位）",
             keyboardType = KeyboardType.Phone,
@@ -209,6 +248,36 @@ fun ShowerLoginCard(
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "本机加密记住密码",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        "loginCode 过期后自动预填，一键重新登录（不后台静默重登）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Switch(
+                    checked = rememberPassword,
+                    enabled = !busy,
+                    onCheckedChange = { checked ->
+                        rememberPassword = checked
+                        if (!checked && savedPasswordLogin?.telephone == normalizedPhone) {
+                            onClearSavedPassword()
+                        }
+                    }
+                )
+            }
         }
 
         if (!infoMsg.isNullOrBlank()) {
@@ -237,7 +306,7 @@ fun ShowerLoginCard(
                     val r = if (useSmsMode) {
                         onLoginBySms(targetPhone, smsCode.trim())
                     } else {
-                        onLoginByPassword(targetPhone, password)
+                        onLoginByPassword(targetPhone, password, rememberPassword)
                     }
                     busy = false
                     if (r is ShowerResult.Ok) {

@@ -1146,6 +1146,12 @@ class AppRepository private constructor(private val context: Context) {
         secure.saveQzxySession(enc)
     }
 
+    val qzxySavedPwdEnc: Flow<String> = secure.qzxySavedPwdEnc
+
+    suspend fun saveQzxySavedPwdEnc(enc: String) {
+        secure.saveQzxySavedPwd(enc)
+    }
+
     suspend fun updateShowerConfig(transform: (ShowerConfig) -> ShowerConfig) {
         context.dataStore.edit { p ->
             val current = p[Keys.SHOWER_CONFIG_JSON]?.let {
@@ -1158,6 +1164,7 @@ class AppRepository private constructor(private val context: Context) {
 
     suspend fun clearShowerLocalData() {
         secure.saveQzxySession("")
+        secure.saveQzxySavedPwd("")
         context.dataStore.edit { p -> p.remove(Keys.SHOWER_CONFIG_JSON) }
     }
 

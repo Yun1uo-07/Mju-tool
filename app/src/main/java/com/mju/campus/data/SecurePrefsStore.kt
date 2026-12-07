@@ -39,6 +39,7 @@ class SecurePrefsStore private constructor(private val context: Context) {
         val CX_COOKIE = stringPreferencesKey("cx_cookie_enc")
         val XY_TOKEN = stringPreferencesKey("xy_token_enc")
         val QZXY_SESSION = stringPreferencesKey("qzxy_session_enc")
+        val QZXY_SAVED_PWD = stringPreferencesKey("qzxy_saved_pwd_enc")
         val LESHUANG_CRED = stringPreferencesKey("ls_cred_enc")
     }
 
@@ -51,6 +52,7 @@ class SecurePrefsStore private constructor(private val context: Context) {
     val cxCookieEnc: Flow<String> = prefs.map { it[Keys.CX_COOKIE] ?: "" }
     val xyTokenEnc: Flow<String> = prefs.map { it[Keys.XY_TOKEN] ?: "" }
     val qzxySessionEnc: Flow<String> = prefs.map { it[Keys.QZXY_SESSION] ?: "" }
+    val qzxySavedPwdEnc: Flow<String> = prefs.map { it[Keys.QZXY_SAVED_PWD] ?: "" }
     val leshuangCredEnc: Flow<String> = prefs.map { it[Keys.LESHUANG_CRED] ?: "" }
 
     suspend fun saveJwPassword(enc: String) {
@@ -71,6 +73,10 @@ class SecurePrefsStore private constructor(private val context: Context) {
 
     suspend fun saveQzxySession(enc: String) {
         context.secureStore.edit { it[Keys.QZXY_SESSION] = enc }
+    }
+
+    suspend fun saveQzxySavedPwd(enc: String) {
+        context.secureStore.edit { it[Keys.QZXY_SAVED_PWD] = enc }
     }
 
     suspend fun saveLeshuangCred(enc: String) {

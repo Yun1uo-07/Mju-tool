@@ -48,12 +48,13 @@ sealed class ShowerResult<out T> {
 class ShowerApiException(
     val code: Int,
     override val message: String,
-    val path: String = ""
+    val path: String = "",
+    val withAuth: Boolean = true
 ) : IOException(message + if (path.isNotEmpty()) " ($path)" else "")
 
 fun ShowerResult<*>.describe(): String = when (this) {
     is ShowerResult.Ok -> "成功"
-    ShowerResult.SessionExpired -> "登录已失效（可能在其他设备登录），请重新绑定"
+    ShowerResult.SessionExpired -> "登录态已过期或在其他设备登录，请重新登录"
     is ShowerResult.NoProjectAccess -> "当前账号无权操作该校区设备"
     ShowerResult.AccountLocked -> "登录失败次数过多，账号已暂时锁定，请稍后再试"
     ShowerResult.BadCredentials -> "手机号或密码错误"
