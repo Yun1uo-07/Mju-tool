@@ -33,15 +33,13 @@ object WasherReminders {
         val am = app.getSystemService(AlarmManager::class.java) ?: return triggerAt
         val pi = alarmIntent(app, deviceName)
         runCatching { am.cancel(pi) }
-        try {
-            if (ClassReminders.exactAllowed(app)) {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
-            } else {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
-            }
-        } catch (_: SecurityException) {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
-        }
+        ReminderAlarms.scheduleReliable(
+            context = app,
+            triggerAtMillis = triggerAt,
+            operation = pi,
+            openTab = "washer",
+            showRequestCode = 7524
+        )
         return triggerAt
     }
 
@@ -51,7 +49,12 @@ object WasherReminders {
         runCatching { am.cancel(alarmIntent(app, "")) }
     }
 
-    internal fun showDoneNotification(context: Context, deviceName: String) {
+    internal fun showDoneNotification(
+        context: Context,
+        deviceName: String,
+        customBody: String? = null
+    ) {
+        if (!ReminderAlarms.canPostNotifications(context)) return
         ensureChannel(context)
         val openIntent = Intent(context, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_OPEN, "washer")
@@ -64,10 +67,12 @@ object WasherReminders {
         )
         val label = if (deviceName.isNotBlank()) "洗衣机 $deviceName" else "宿舍洗衣机"
         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_notif_mju)
             .setContentTitle("洗衣已完成，记得取衣")
-            .setContentText("$label 预计已洗完，请及时前往取出衣物")
+            .setContentText(customBody ?: "$label 预计已洗完，请及时前往取出衣物")
             .setAutoCancel(true)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(contentPi)
             .build()
@@ -85,7 +90,9 @@ object WasherReminders {
             "洗衣完成提醒",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "宿舍洗衣倒计时结束时提醒取衣"
+            description = "宿舍洗衣倒计时结束或设备变空闲时提醒取衣"
+            enableVibration(true)
+            enableLights(true)
         }
         nm.createNotificationChannel(ch)
     }

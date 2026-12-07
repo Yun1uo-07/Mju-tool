@@ -1,5 +1,6 @@
 package com.mju.campus.ui.washer
 
+import android.Manifest
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -7,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -86,6 +88,9 @@ import com.mju.campus.data.leshuang.LeshuangClient
 import com.mju.campus.data.leshuang.LeshuangMachine
 import com.mju.campus.data.leshuang.LeshuangMachineState
 import com.mju.campus.data.leshuang.LeshuangPriceTier
+import com.mju.campus.notify.LeshuangWatchService
+import com.mju.campus.notify.LeshuangWatchState
+import com.mju.campus.notify.ReminderAlarms
 import com.mju.campus.notify.WasherReminders
 import com.mju.campus.ui.MainViewModel
 import com.mju.campus.ui.common.QrScanActivity
@@ -105,7 +110,8 @@ private data class WeChatQrAction(
     val url: String,
     val tip: String,
     val reminderLabel: String? = null,
-    val reminderMinutes: Int? = null
+    val reminderMinutes: Int? = null,
+    val machine: LeshuangMachine? = null
 )
 
 /**
@@ -121,6 +127,7 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
     val scope = rememberCoroutineScope()
     val controller = vm.leshuangController
     val config by vm.leshuangConfig.collectAsState()
+    val activeWatch by LeshuangWatchService.activeWatch.collectAsState()
 
     val canQuery = config.isBound || config.hasSharedQueryCred
 
@@ -132,6 +139,8 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
     var districtMachines by remember { mutableStateOf(controller.cachedDistrict(selectedDistrict)) }
     var expandedSn by remember { mutableStateOf<Int?>(null) }
     var singleMachine by remember { mutableStateOf<LeshuangMachine?>(null) }
+    var customTimerMachine by remember { mutableStateOf<LeshuangMachine?>(null) }
+    var customMinutesInput by remember { mutableStateOf("35") }
     var pendingOrderConfirm by remember { mutableStateOf<Pair<LeshuangMachine, LeshuangPriceTier>?>(null) }
     var ordering by remember { mutableStateOf(false) }
     var stopping by remember { mutableStateOf(false) }
@@ -246,6 +255,33 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
         )
     }
 
+    val notifPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
+    fun ensureNotifPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !ReminderAlarms.canPostNotifications(context)) {
+            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    fun startWatchMachine(machine: LeshuangMachine) {
+        ensureNotifPermission()
+        LeshuangWatchService.start(context, machine)
+        val hint = if (machine.isIdle) {
+            "已开始盯防 #${machine.sn}：等它启动洗完恢复空闲后立刻响铃提醒"
+        } else {
+            "已开始盯防 #${machine.sn}：每 60 秒自动检测，停止运行/空闲立刻提醒"
+        }
+        Toast.makeText(context, hint, Toast.LENGTH_LONG).show()
+    }
+
+    fun scheduleCustomTimer(label: String, minutes: Int) {
+        ensureNotifPermission()
+        WasherReminders.schedule(context, label, minutes)
+        Toast.makeText(context, "已设置 $minutes 分钟后「$label」取衣闹钟", Toast.LENGTH_LONG).show()
+    }
+
     fun openMachinePayDialog(machine: LeshuangMachine, tier: LeshuangPriceTier? = null) {
         val url = "https://c.cooleasy.net/${machine.sn}"
         val modeHint = tier?.let { "（${it.name} ¥${String.format(Locale.US, "%.2f", it.effectivePrice)} · 约 ${it.times} 分钟）" }.orEmpty()
@@ -253,9 +289,10 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
             title = "微信付款 · ${machine.address} ${machine.sn}",
             subtitle = "直达该台${machine.typeName}官方微信入口$modeHint",
             url = url,
-            tip = "在微信扫上方二维码，或点「复制并打开微信」发给文件传输助手点开，点「开始使用」即可直接调起官方微信付款。付完款别忘了顺手点下方预约取衣提醒！",
+            tip = "在微信扫上方二维码，或点「复制并打开微信」发给文件传输助手点开，点「开始使用」即可直接调起官方微信付款。如果不确定洗多久，直接点下方「盯紧这台机器」自动检测结束！",
             reminderLabel = "乐爽 ${machine.address} ${machine.sn}",
-            reminderMinutes = tier?.times?.takeIf { it > 0 }
+            reminderMinutes = tier?.times?.takeIf { it > 0 } ?: 35,
+            machine = machine
         )
     }
 
@@ -504,6 +541,21 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
             }
         }
 
+        // ==================== 3.5 自动盯防中实时状态卡 ====================
+        activeWatch?.let { watch ->
+            LeshuangWatchingCard(
+                watch = watch,
+                onCheckNow = {
+                    LeshuangWatchService.checkNow(context)
+                    Toast.makeText(context, "正在立即复查 #${watch.sn} 状态…", Toast.LENGTH_SHORT).show()
+                },
+                onStopWatch = {
+                    LeshuangWatchService.stop(context)
+                    Toast.makeText(context, "已停止盯防 #${watch.sn}", Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
+
         // ==================== 4. 常驻楼层置顶（秒查本层 1-3 台） ====================
         GlassSectionLabel("常驻楼层（打开秒查本层）")
         if (config.pinnedFloor.isBlank()) {
@@ -534,11 +586,24 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                 loading = loadingPinned,
                 isPinned = true,
                 expandedSn = expandedSn,
+                watchingSn = activeWatch?.sn,
                 onToggleExpand = { sn -> expandedSn = if (expandedSn == sn) null else sn },
                 onRefresh = { loadPinnedFloor(config.pinnedFloor) },
                 onChangePin = { showFloorPicker = true },
                 onPickTier = { m, t -> handlePickTier(m, t) },
-                onOpenWeChatPay = { m -> openMachinePayDialog(m) }
+                onOpenWeChatPay = { m -> openMachinePayDialog(m) },
+                onWatchMachine = { m ->
+                    if (activeWatch?.sn == m.sn) {
+                        LeshuangWatchService.stop(context)
+                        Toast.makeText(context, "已停止盯防 #${m.sn}", Toast.LENGTH_SHORT).show()
+                    } else {
+                        startWatchMachine(m)
+                    }
+                },
+                onOpenCustomTimer = { m ->
+                    customMinutesInput = (m.remainingMinutes.takeIf { it > 0 } ?: 35).toString()
+                    customTimerMachine = m
+                }
             )
         }
 
@@ -601,6 +666,7 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                         loading = false,
                         isPinned = config.pinnedFloor == floor,
                         expandedSn = expandedSn,
+                        watchingSn = activeWatch?.sn,
                         onToggleExpand = { sn -> expandedSn = if (expandedSn == sn) null else sn },
                         onRefresh = { loadPinnedFloor(floor) },
                         onChangePin = {
@@ -610,7 +676,19 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                             }
                         },
                         onPickTier = { m, t -> handlePickTier(m, t) },
-                        onOpenWeChatPay = { m -> openMachinePayDialog(m) }
+                        onOpenWeChatPay = { m -> openMachinePayDialog(m) },
+                        onWatchMachine = { m ->
+                            if (activeWatch?.sn == m.sn) {
+                                LeshuangWatchService.stop(context)
+                                Toast.makeText(context, "已停止盯防 #${m.sn}", Toast.LENGTH_SHORT).show()
+                            } else {
+                                startWatchMachine(m)
+                            }
+                        },
+                        onOpenCustomTimer = { m ->
+                            customMinutesInput = (m.remainingMinutes.takeIf { it > 0 } ?: 35).toString()
+                            customTimerMachine = m
+                        }
                     )
                 }
             }
@@ -794,18 +872,30 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    if (action.reminderMinutes != null && !action.reminderLabel.isNullOrBlank()) {
+                    if (action.machine != null) {
                         GlassButton(
-                            text = "预约 ${action.reminderMinutes} 分钟后取衣提醒",
+                            text = "盯紧这台机器 · 结束/空闲自动提醒",
+                            primary = true,
                             icon = Icons.Outlined.NotificationsActive,
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {
-                                WasherReminders.schedule(context, action.reminderLabel, action.reminderMinutes)
-                                Toast.makeText(
-                                    context,
-                                    "已设置 ${action.reminderMinutes} 分钟后取衣提醒",
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                startWatchMachine(action.machine)
+                            }
+                        )
+                    }
+                    if (action.reminderMinutes != null && !action.reminderLabel.isNullOrBlank()) {
+                        GlassButton(
+                            text = "设 ${action.reminderMinutes} 分钟倒计时（点此可自定义）",
+                            icon = Icons.Outlined.NotificationsActive,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                if (action.machine != null) {
+                                    weChatQrDialog = null
+                                    customMinutesInput = action.reminderMinutes.toString()
+                                    customTimerMachine = action.machine
+                                } else {
+                                    scheduleCustomTimer(action.reminderLabel, action.reminderMinutes)
+                                }
                             }
                         )
                     }
@@ -883,7 +973,88 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                 }) { Text("去微信付款") }
             },
             dismissButton = {
-                TextButton(onClick = { singleMachine = null }) { Text("关闭") }
+                Row {
+                    TextButton(onClick = {
+                        val target = m
+                        singleMachine = null
+                        startWatchMachine(target)
+                    }) { Text("盯紧结束") }
+                    TextButton(onClick = {
+                        val target = m
+                        singleMachine = null
+                        customMinutesInput = (target.remainingMinutes.takeIf { it > 0 } ?: 35).toString()
+                        customTimerMachine = target
+                    }) { Text("设倒计时") }
+                    TextButton(onClick = { singleMachine = null }) { Text("关闭") }
+                }
+            }
+        )
+    }
+
+    // 自定义倒计时 / 自动盯防双模式弹窗（解决不确定各档位准确时长的问题）
+    customTimerMachine?.let { m ->
+        AlertDialog(
+            onDismissRequest = { customTimerMachine = null },
+            title = { Text("洗衣结束提醒 · #${m.sn}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "${m.address} · ${m.typeName}（当前${m.stateLabel}）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "不确定这档要洗多久？推荐直接开启「状态盯防」，检测到机器停止运行/空闲会立刻响铃！也可选择下方倒计时：",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(25 to "25分", 35 to "35分(标准)", 45 to "45分", 60 to "60分").forEach { (mins, label) ->
+                            GlassChip(
+                                label = label,
+                                selected = customMinutesInput == mins.toString(),
+                                accent = LiquidColors.Blue,
+                                onClick = { customMinutesInput = mins.toString() }
+                            )
+                        }
+                    }
+                    GlassTextField(
+                        value = customMinutesInput,
+                        onValueChange = { s -> customMinutesInput = s.filter { it.isDigit() }.take(3) },
+                        label = "自定义分钟数（1–240）",
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    GlassButton(
+                        text = "盯紧这台机器 · 变空闲自动响铃（推荐）",
+                        primary = true,
+                        icon = Icons.Outlined.NotificationsActive,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            val target = m
+                            customTimerMachine = null
+                            startWatchMachine(target)
+                        }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val mins = customMinutesInput.toIntOrNull()?.coerceIn(1, 240)
+                    if (mins == null) {
+                        Toast.makeText(context, "请输入 1 到 240 之间的分钟数", Toast.LENGTH_SHORT).show()
+                        return@TextButton
+                    }
+                    val label = "乐爽 ${m.address} #${m.sn}"
+                    customTimerMachine = null
+                    scheduleCustomTimer(label, mins)
+                }) { Text("设倒计时闹钟") }
+            },
+            dismissButton = {
+                TextButton(onClick = { customTimerMachine = null }) { Text("取消") }
             }
         )
     }
@@ -1178,17 +1349,90 @@ private fun LeshuangActiveOrderCard(
 }
 
 @Composable
+private fun LeshuangWatchingCard(
+    watch: LeshuangWatchState,
+    onCheckNow: () -> Unit,
+    onStopWatch: () -> Unit
+) {
+    val elapsedMin = ((System.currentTimeMillis() - watch.startedAtMillis) / 60_000L).toInt().coerceAtLeast(0)
+    GlassCard(tint = LiquidColors.Mint, contentPadding = PaddingValues(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        Icons.Outlined.NotificationsActive,
+                        contentDescription = null,
+                        tint = LiquidColors.Mint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column {
+                        Text(
+                            "正在自动盯防 · ${watch.label}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val statusHint = when {
+                            !watch.sawRunning && watch.lastState == LeshuangMachineState.IDLE ->
+                                "等待机器启动中 · 启动后洗完变空闲立刻响铃"
+                            watch.remainingMinutes > 0 ->
+                                "${watch.lastStateLabel}（剩 ${watch.remainingMinutes} 分）· 已盯 ${elapsedMin} 分"
+                            else ->
+                                "${watch.lastStateLabel} · 每 60 秒自动检测 · 已盯 ${elapsedMin} 分"
+                        }
+                        Text(
+                            statusHint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                GlassButton(
+                    text = "立即检测一次",
+                    icon = Icons.Outlined.Refresh,
+                    modifier = Modifier.weight(1f),
+                    onClick = onCheckNow
+                )
+                GlassButton(
+                    text = "停止盯防",
+                    icon = Icons.Outlined.StopCircle,
+                    modifier = Modifier.weight(1f),
+                    onClick = onStopWatch
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun LeshuangFloorCard(
     floorName: String,
     machines: List<LeshuangMachine>,
     loading: Boolean,
     isPinned: Boolean,
     expandedSn: Int?,
+    watchingSn: Int?,
     onToggleExpand: (Int) -> Unit,
     onRefresh: () -> Unit,
     onChangePin: () -> Unit,
     onPickTier: (LeshuangMachine, LeshuangPriceTier) -> Unit,
-    onOpenWeChatPay: (LeshuangMachine) -> Unit
+    onOpenWeChatPay: (LeshuangMachine) -> Unit,
+    onWatchMachine: (LeshuangMachine) -> Unit,
+    onOpenCustomTimer: (LeshuangMachine) -> Unit
 ) {
     val idleCount = machines.count { it.isIdle }
     GlassCard(contentPadding = PaddingValues(14.dp)) {
@@ -1224,9 +1468,12 @@ private fun LeshuangFloorCard(
                 LeshuangMachineRow(
                     machine = m,
                     expanded = expandedSn == m.sn,
+                    isWatching = watchingSn == m.sn,
                     onClick = { onToggleExpand(m.sn) },
                     onPickTier = { tier -> onPickTier(m, tier) },
-                    onOpenWeChatPay = { onOpenWeChatPay(m) }
+                    onOpenWeChatPay = { onOpenWeChatPay(m) },
+                    onWatch = { onWatchMachine(m) },
+                    onCustomTimer = { onOpenCustomTimer(m) }
                 )
                 if (idx < machines.lastIndex) GlassDivider()
             }
@@ -1238,9 +1485,12 @@ private fun LeshuangFloorCard(
 private fun LeshuangMachineRow(
     machine: LeshuangMachine,
     expanded: Boolean,
+    isWatching: Boolean,
     onClick: () -> Unit,
     onPickTier: (LeshuangPriceTier) -> Unit,
-    onOpenWeChatPay: () -> Unit
+    onOpenWeChatPay: () -> Unit,
+    onWatch: () -> Unit,
+    onCustomTimer: () -> Unit
 ) {
     val statusColor = when {
         machine.isIdle -> LiquidColors.Mint
@@ -1291,7 +1541,7 @@ private fun LeshuangMachineRow(
                 )
             }
         }
-        if (expanded && machine.prices.isNotEmpty()) {
+        if (expanded) {
             Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier
@@ -1299,6 +1549,18 @@ private fun LeshuangMachineRow(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                GlassChip(
+                    label = if (isWatching) "盯防中（点此停止）" else "盯紧结束/空闲",
+                    selected = isWatching,
+                    accent = LiquidColors.Mint,
+                    onClick = onWatch
+                )
+                GlassChip(
+                    label = "自定义定时",
+                    selected = false,
+                    accent = LiquidColors.Orange,
+                    onClick = onCustomTimer
+                )
                 machine.prices.forEach { tier ->
                     GlassChip(
                         label = String.format(Locale.US, "%s ¥%.2f", tier.name, tier.effectivePrice),
@@ -1312,7 +1574,7 @@ private fun LeshuangMachineRow(
                 GlassChip(
                     label = "微信付款码",
                     selected = false,
-                    accent = LiquidColors.Mint,
+                    accent = LiquidColors.Teal,
                     onClick = onOpenWeChatPay
                 )
             }

@@ -91,15 +91,13 @@ object NoteReminders {
         val pi = alarmIntent(context)
         runCatching { am.cancel(pi) }
         val target = nextReminderTarget(notes) ?: return
-        try {
-            if (ClassReminders.exactAllowed(context)) {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, target, pi)
-            } else {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, target, pi)
-            }
-        } catch (_: SecurityException) {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, target, pi)
-        }
+        ReminderAlarms.scheduleReliable(
+            context = context,
+            triggerAtMillis = target,
+            operation = pi,
+            openTab = "notes",
+            showRequestCode = 7304
+        )
     }
 
     private fun notifyDue(context: Context, due: List<Note>) {
@@ -131,12 +129,13 @@ object NoteReminders {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notif_mju)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
             .setContentIntent(pi)
             .setAutoCancel(true)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
@@ -151,6 +150,8 @@ object NoteReminders {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "笔记提醒", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "课程作业、笔记与考点到点提醒"
+                enableVibration(true)
+                enableLights(true)
             }
         )
     }

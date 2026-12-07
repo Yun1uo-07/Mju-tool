@@ -6,7 +6,7 @@
 <title>闽江大学 · 校园地图</title>
 <meta name="theme-color" content="#0b1220">
 <link rel="stylesheet" href="vendor/maplibre-gl.css?v=22">
-<link rel="stylesheet" href="assets/app.css?v=23">
+<link rel="stylesheet" href="assets/app.css?v=24">
 </head>
 <body>
 
@@ -86,17 +86,30 @@
     </div>
     <div class="indbody">
       <div class="indstage" id="indStage">
-        <svg id="indSvg" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet"></svg>
+        <svg id="indSvg" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet" shape-rendering="geometricPrecision"></svg>
+        <div class="indnavbanner glass" id="indNavBanner" style="display:none">
+          <div class="indnav-main">
+            <span class="indnav-dot"></span>
+            <div class="indnav-txt" id="indNavTxt">楼内沉浸导航中</div>
+          </div>
+          <button class="btn small" id="indNavExit">退出引导</button>
+        </div>
+        <div class="indfilters glass" id="indFilters">
+          <button class="indf on" data-kind="all">全部</button>
+          <button class="indf" data-kind="teach">教室</button>
+          <button class="indf" data-kind="wc">卫生间</button>
+          <button class="indf" data-kind="stair">楼梯</button>
+        </div>
         <div class="floorrail glass" id="floorrail"></div>
         <div class="indlegend glass">
-          <span><i style="background:#4e95f8"></i>教室/用房</span>
-          <span><i style="background:#2a3f5f"></i>走廊</span>
-          <span><i style="background:#f59e0b"></i>楼梯/电梯</span>
-          <span><i style="background:#38bdf8"></i>卫生间</span>
+          <span><i style="background:#3b82f6"></i>教室</span>
+          <span><i style="background:#334155"></i>走廊</span>
+          <span><i style="background:#f59e0b"></i>楼梯</span>
+          <span><i style="background:#22d3ee"></i>卫生间</span>
         </div>
         <div class="indsel glass" id="indSelBar">
-          <div class="indsel-txt" id="indSelTxt">点击房间或右侧列表查看详情</div>
-          <button class="btn small primary" id="indSelRoute" style="display:none">去这里</button>
+          <div class="indsel-txt" id="indSelTxt">点击房间或下方列表查看详情</div>
+          <button class="btn small primary" id="indSelRoute" style="display:none">导航到此</button>
         </div>
       </div>
       <aside class="indside">
@@ -107,6 +120,16 @@
       </aside>
     </div>
   </div>
+</div>
+
+<!-- ============ 靠近楼栋：开启楼内导航悬浮提示 ============ -->
+<div class="navprompt glass" id="navIndoorPrompt" style="display:none">
+  <div class="navprompt-info">
+    <b id="navPromptTitle">已到达目标楼栋附近</b>
+    <span id="navPromptSub">点击进入沉浸式楼层引导</span>
+  </div>
+  <button class="btn small primary" id="btnEnterIndoorNav">开启楼内导航</button>
+  <button class="pclose" id="btnDismissIndoorPrompt" title="收起">✕</button>
 </div>
 
 <!-- ============ 底部导航 ============ -->
@@ -133,13 +156,16 @@
 <section class="sheet glass" id="routeSheet" aria-hidden="true">
   <div class="sheethead"><b>校园导航</b><button class="pclose" id="rtclose">✕</button></div>
   <div class="routeform">
-    <label><span class="dot start"></span><input id="rfrom" placeholder="起点（默认：我的位置 / 最近入口）" readonly></label>
+    <label><span class="dot start"></span><input id="rfrom" placeholder="起点（优先我的位置，或点击下方选择）" readonly></label>
     <label><span class="dot end"></span><input id="rto" placeholder="终点（搜索或点地图选择）" readonly></label>
+    <div class="rquick" id="rquickStarts" style="display:none"></div>
     <div class="rrow">
-      <button class="btn small" id="rpickFrom">设为起点</button>
-      <button class="btn small" id="rpickTo">设为终点</button>
+      <button class="btn small" id="ruseMyPos">我的位置</button>
+      <button class="btn small" id="rpickFrom">地图选起点</button>
+      <button class="btn small" id="rpickTo">地图选终点</button>
       <button class="btn small" id="rswap">⇅</button>
       <button class="btn primary small" id="rgo">开始规划</button>
+      <button class="btn small indoor-cta" id="rEnterIndoor" style="display:none">楼内导航</button>
       <button class="btn small danger" id="rclear" style="display:none">结束导航</button>
     </div>
   </div>
@@ -274,6 +300,6 @@
 })();
 </script>
 <script src="vendor/maplibre-gl.js?v=22"></script>
-<script type="module" src="assets/app.js?v=22"></script>
+<script type="module" src="assets/app.js?v=24"></script>
 </body>
 </html>

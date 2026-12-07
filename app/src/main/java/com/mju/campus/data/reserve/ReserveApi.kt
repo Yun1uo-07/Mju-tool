@@ -166,7 +166,7 @@ class ReserveApi {
             mapOf("venueId" to venueId, "roomType" to roomType)
         )
         val data = root["data"] as? JsonObject ?: error(root.str("msg").ifBlank { "未获取到预约页数据" })
-        return parseReservePage(venueId, data)
+        return parseReservePage(venueId, data, roomType)
     }
 
     fun getAvailableInfoBySeat(
@@ -322,12 +322,17 @@ class ReserveApi {
 
     // ── 内部解析（internal 便于单测） ──
 
-    internal fun parseReservePage(fallbackVenueId: String, data: JsonObject): ReservePageData {
+    internal fun parseReservePage(
+        fallbackVenueId: String,
+        data: JsonObject,
+        roomType: String = ""
+    ): ReservePageData {
         val roomList = data["roomList"] as? JsonArray
         val firstRoom = roomList?.firstOrNull() as? JsonObject
         val realVenueId = firstRoom?.str("venueId")?.ifBlank { fallbackVenueId } ?: fallbackVenueId
         val realRoomId = firstRoom?.str("id").orEmpty()
         val roomName = firstRoom?.str("roomName").orEmpty()
+        val effectiveRoomType = roomType.ifBlank { firstRoom?.str("roomType").orEmpty() }
         val openDates = (data["openDateList"] as? JsonArray)?.mapNotNull { it.asStrOrNull() }.orEmpty()
         val todayPeriods = (data["todayOpenPeriodList"] as? JsonArray)?.mapNotNull { it.asStrOrNull() }.orEmpty()
         val normalPeriods = (data["openPeriodList"] as? JsonArray)?.mapNotNull { it.asStrOrNull() }.orEmpty()
@@ -338,6 +343,7 @@ class ReserveApi {
             if (sid.isBlank() || sname.isBlank()) return@mapNotNull null
             ReserveSeat(id = sid, seatName = sname, status = o.int("status") ?: 0)
         }.orEmpty()
+        val seatMap = parseSeatMap(data, seats, effectiveRoomType)
         return ReservePageData(
             venueId = realVenueId,
             roomId = realRoomId,
@@ -345,8 +351,93 @@ class ReserveApi {
             openDateList = openDates,
             todayOpenPeriodList = todayPeriods,
             openPeriodList = normalPeriods,
-            seatList = seats
+            seatList = seats,
+            seatMap = seatMap
         )
+    }
+
+    /**
+     * 解析 `enterReservePage` 返回的 `layout` + `visualData` 为裁除四周空白后的二维平面图。
+     * 规则与官方 H5 `index.DnxM1fPT.js` 及 `tools/reserve_layout_tool.py` 完全一致。
+     */
+    internal fun parseSeatMap(
+        data: JsonObject,
+        seatList: List<ReserveSeat>,
+        roomType: String
+    ): ReserveSeatMap? {
+        val layoutInfo = extractLayoutInfo(data) ?: return null
+        val seatMapById = seatList.associateBy { it.id }
+
+        val cellMap = LinkedHashMap<Pair<Int, Int>, ReserveMapCell>()
+        for (key in LAYOUT_ARRAY_KEYS) {
+            val arr = layoutInfo[key] as? JsonArray ?: continue
+            for (el in arr) {
+                val item = el as? JsonObject ?: continue
+                val row = item.int("row") ?: continue
+                val col = item.int("col") ?: continue
+                val rawType = item.str("type").ifBlank { if (key == "table") "table" else key }
+                val sid = item.str("id").ifBlank { item.str("seatId") }.takeIf { it.isNotBlank() }
+                val rawName = item.str("seatName")
+                    .ifBlank { item.str("name") }
+                    .ifBlank { sid?.let { seatMapById[it]?.seatName }.orEmpty() }
+                val cellKind = when {
+                    rawType == "table" || key == "table" -> ReserveMapCellKind.TABLE
+                    key == "position" && sid == null -> ReserveMapCellKind.LANDMARK
+                    sid != null && (sid in seatMapById || roomType.isBlank() || key == roomType) ->
+                        ReserveMapCellKind.SEAT
+                    sid != null -> ReserveMapCellKind.OTHER_SPACE
+                    else -> ReserveMapCellKind.LANDMARK
+                }
+                cellMap[row to col] = ReserveMapCell(
+                    row = row,
+                    col = col,
+                    kind = cellKind,
+                    seatId = sid,
+                    seatName = rawName,
+                    rawKind = key
+                )
+            }
+        }
+        if (cellMap.isEmpty()) return null
+
+        val minRow = cellMap.keys.minOf { it.first }
+        val maxRow = cellMap.keys.maxOf { it.first }
+        val minCol = cellMap.keys.minOf { it.second }
+        val maxCol = cellMap.keys.maxOf { it.second }
+        val trimmed = cellMap.values
+            .map { it.copy(row = it.row - minRow, col = it.col - minCol) }
+            .sortedWith(compareBy<ReserveMapCell> { it.row }.thenBy { it.col })
+
+        return ReserveSeatMap(
+            rows = (maxRow - minRow + 1).coerceAtLeast(1),
+            columns = (maxCol - minCol + 1).coerceAtLeast(1),
+            cells = trimmed,
+            roomType = roomType
+        )
+    }
+
+    private fun extractLayoutInfo(data: JsonObject): JsonObject? {
+        val rawVisual = data["visualData"] ?: data["visual_data"]
+        val parsedVisual: JsonElement? = when (rawVisual) {
+            is JsonPrimitive -> rawVisual.asStrOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+                runCatching { json.parseToJsonElement(raw) }.getOrNull()
+            }
+            is JsonArray, is JsonObject -> rawVisual
+            else -> null
+        }
+        when (parsedVisual) {
+            is JsonArray -> (parsedVisual.firstOrNull() as? JsonObject)?.let { return it }
+            is JsonObject -> return parsedVisual
+            else -> Unit
+        }
+        val rawInfo = data["layoutInfo"]
+        return when (rawInfo) {
+            is JsonObject -> rawInfo
+            is JsonPrimitive -> rawInfo.asStrOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+                runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+            }
+            else -> null
+        }
     }
 
     internal fun parseRecords(el: JsonElement?): List<ReserveRecord> {
@@ -462,5 +553,14 @@ class ReserveApi {
                 "?response_type=code&client_id=wGMDOBUKg17TYeoEoX&redirect_uri=http://reserve.mju.edu.cn:7090"
         private const val TENANT_ID = "000000"
         private const val BASIC_AUTH = "Basic c2FiZXI6c2FiZXJfc2VjcmV0"
+        val LAYOUT_ARRAY_KEYS = listOf(
+            "position",
+            "table",
+            "reading_room",
+            "seminar_room",
+            "silent_pod",
+            "study_room_all_day",
+            "maker_space"
+        )
     }
 }

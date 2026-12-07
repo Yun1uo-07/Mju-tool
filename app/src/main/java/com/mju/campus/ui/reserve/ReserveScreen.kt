@@ -574,6 +574,9 @@ private fun SeatBookingSheet(
     val dark = androidx.compose.foundation.isSystemInDarkTheme()
     val venue = state.activeVenue ?: return
     val page = state.pageData
+    val hasVisualMap = page?.seatMap?.isRenderable == true
+    var showMapMode by remember(venue.id, hasVisualMap) { mutableStateOf(hasVisualMap) }
+    var inspectedListSeat by remember(venue.id) { mutableStateOf<com.mju.campus.data.reserve.ReserveSeat?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -601,8 +604,8 @@ private fun SeatBookingSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Row {
-                    GlassTextButton(text = "平面图", onClick = onOpenOfficialWeb)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    GlassTextButton(text = "官方网页", onClick = onOpenOfficialWeb)
                     IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, contentDescription = "关闭") }
                 }
             }
@@ -652,7 +655,7 @@ private fun SeatBookingSheet(
                     }
                 }
 
-                // 座位网格
+                // 座位区标题 + 平面图 / 列表切换
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -662,18 +665,47 @@ private fun SeatBookingSheet(
                         val avail = state.seatAvailability[seat.id]
                         if (state.seatAvailability.isEmpty()) seat.status == 0 else avail == true
                     }
-                    Text(
-                        "选择座位（空闲 $availCount / ${page.seatList.size}）",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    if (state.seatsLoading) {
-                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "选择座位（空闲 $availCount / ${page.seatList.size}）",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (state.seatsLoading) {
+                            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                        }
+                    }
+                    if (hasVisualMap) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            GlassChip(
+                                label = "平面图",
+                                selected = showMapMode,
+                                accent = LiquidColors.Teal,
+                                onClick = { showMapMode = true }
+                            )
+                            GlassChip(
+                                label = "列表",
+                                selected = !showMapMode,
+                                accent = LiquidColors.Blue,
+                                onClick = { showMapMode = false }
+                            )
+                        }
                     }
                 }
 
-                if (page.seatList.isEmpty()) {
-                    Text("未返回座位列表，请使用右上角「平面图」网页选座", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (page.seatList.isEmpty() && !hasVisualMap) {
+                    Text("未返回座位列表，请使用右上角「官方网页」选座", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else if (showMapMode && page.seatMap != null && page.seatMap.isRenderable) {
+                    ReserveSeatMapView(
+                        seatMap = page.seatMap,
+                        seatList = page.seatList,
+                        seatAvailability = state.seatAvailability,
+                        selectedSeatId = state.selectedSeatId,
+                        onSelectSeat = { sid -> controller.selectSeat(sid) }
+                    )
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         page.seatList.chunked(4).forEach { rowSeats ->
@@ -708,7 +740,10 @@ private fun SeatBookingSheet(
                                                 else Color.Transparent,
                                                 shape = RoundedCornerShape(10.dp)
                                             )
-                                            .clickable(enabled = available) { controller.selectSeat(seat.id) },
+                                            .clickable {
+                                                inspectedListSeat = seat
+                                                if (available) controller.selectSeat(seat.id)
+                                            },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
@@ -717,11 +752,40 @@ private fun SeatBookingSheet(
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                             color = fg,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 4.dp)
                                         )
                                     }
                                 }
                                 repeat(4 - rowSeats.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                        inspectedListSeat?.let { s ->
+                            val avail = if (state.seatAvailability.isEmpty()) s.status == 0 else state.seatAvailability[s.id] == true
+                            GlassCard(
+                                tint = if (avail) LiquidColors.Blue else LiquidColors.Orange,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "完整座位名：${s.seatName}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        if (avail) "可预约" else "已被占用",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (avail) LiquidColors.Mint else LiquidColors.Orange
+                                    )
+                                }
                             }
                         }
                     }

@@ -676,6 +676,104 @@ fun ProfileScreen(
 
                     // ==================== 二级页：上课提醒 ====================
                     ProfilePage.REMINDERS -> {
+                        var healthTick by remember { mutableStateOf(0) }
+                        val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+                        androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+                            val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
+                                if (ev == androidx.lifecycle.Lifecycle.Event.ON_RESUME) healthTick++
+                            }
+                            lifecycleOwner.lifecycle.addObserver(obs)
+                            onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+                        }
+                        val health = remember(healthTick) {
+                            com.mju.campus.notify.ReminderAlarms.checkHealth(context)
+                        }
+                        val nextAlarm = remember(courses, settings, scheduleTiming, healthTick) {
+                            com.mju.campus.notify.ClassReminders.nextReminderPreview(
+                                courses = courses,
+                                settings = settings,
+                                periodTimes = scheduleTiming.toPairs()
+                            )
+                        }
+
+                        // 提醒通路体检卡（根治 Android 14/15 及国产 ROM 提醒不响）
+                        GlassCard(
+                            tint = if (health.allGood) LiquidColors.Mint else LiquidColors.Orange,
+                            contentPadding = PaddingValues(16.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    if (health.allGood) "提醒通道健康 · 全部权限就绪" else "提醒通道体检（建议全部开启防漏响）",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (health.allGood) LiquidColors.Mint else LiquidColors.Orange
+                                )
+                                ReminderHealthRow(
+                                    label = "通知发送权限",
+                                    ok = health.notificationsEnabled,
+                                    actionText = "去开启",
+                                    onAction = {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                            notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                        com.mju.campus.notify.ReminderAlarms.openNotificationSettings(context)
+                                    }
+                                )
+                                ReminderHealthRow(
+                                    label = "精确闹钟权限（准点响铃核心）",
+                                    ok = health.exactAlarmAllowed,
+                                    actionText = "去授权",
+                                    onAction = {
+                                        com.mju.campus.notify.ReminderAlarms.openExactAlarmSettings(context)
+                                    }
+                                )
+                                ReminderHealthRow(
+                                    label = "忽略电池省电限制（防国产系统杀后台）",
+                                    ok = health.ignoringBatteryOptimizations,
+                                    actionText = "去放行",
+                                    onAction = {
+                                        com.mju.campus.notify.ReminderAlarms.openBatteryOptimizationSettings(context)
+                                    }
+                                )
+
+                                GlassDivider()
+
+                                val nextText = if (nextAlarm != null) {
+                                    val fmt = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
+                                    val (title, _) = com.mju.campus.notify.ClassReminders.formatNotificationContent(nextAlarm)
+                                    "下一条上课闹钟：${fmt.format(java.util.Date(nextAlarm.triggerAtMillis))} · ${nextAlarm.course.name}（$title）"
+                                } else if (!settings.remindBeforeClass && !settings.remindAtClassStart && !settings.remindEarlyMorning) {
+                                    "尚未开启下方任意上课提醒开关"
+                                } else if (courses.isEmpty()) {
+                                    "当前暂无课程数据，请先在课表页同步教务课表"
+                                } else {
+                                    "未来 7 天暂无待触发课程提醒"
+                                }
+                                Text(
+                                    nextText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+
+                                GlassButton(
+                                    text = "5 秒后发送真实闹钟测试通知",
+                                    primary = true,
+                                    onClick = {
+                                        if (!com.mju.campus.notify.ReminderAlarms.canPostNotifications(context)) {
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                            }
+                                            Toast.makeText(context, "请先授予通知权限后再测", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            com.mju.campus.notify.ReminderAlarms.scheduleSelfTest(context, delaySeconds = 5)
+                                            Toast.makeText(context, "已排程系统闹钟，5 秒后弹出测试通知（可切后台或锁屏验证）", Toast.LENGTH_LONG).show()
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+
                         SettingsGroup(title = "系统闹钟提醒") {
                             SettingsSwitchRow(
                                 title = "课前 15 分钟提醒",
@@ -716,7 +814,7 @@ fun ProfileScreen(
                         }
 
                         Text(
-                            "提醒由系统 AlarmManager 调度，关闭 App 后依然准时触发，不会常驻后台耗电。",
+                            "提醒已升级为系统 AlarmClock 闹钟级调度，锁屏与关闭 App 后依然准时穿透 Doze 唤醒，不常驻后台耗电。",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 4.dp)
@@ -1333,5 +1431,47 @@ private fun TimingPresetsPage(
                 TextButton(onClick = { showSaveDialog = false }) { Text("取消") }
             }
         )
+    }
+}
+
+@Composable
+private fun ReminderHealthRow(
+    label: String,
+    ok: Boolean,
+    actionText: String,
+    onAction: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(8.dp))
+        if (ok) {
+            Text(
+                "已就绪",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = LiquidColors.Mint
+            )
+        } else {
+            TextButton(
+                onClick = onAction,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    actionText,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = LiquidColors.Orange
+                )
+            }
+        }
     }
 }

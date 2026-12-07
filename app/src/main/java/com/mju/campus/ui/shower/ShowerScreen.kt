@@ -27,8 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Bluetooth
-import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.BluetoothSearching
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Edit
@@ -114,6 +114,7 @@ fun ShowerScreen(
     var showManualMacDialog by remember { mutableStateOf(false) }
     var manualMacInput by remember { mutableStateOf("") }
     var showUnbindConfirm by remember { mutableStateOf(false) }
+    var showBillsSheet by remember { mutableStateOf(false) }
     var savedPasswordLogin by remember { mutableStateOf<SavedShowerPassword?>(null) }
 
     // 每次进入或解绑/过期返回登录态时读取本机加密保存的密码凭据（若用户曾勾选记住密码）
@@ -229,12 +230,21 @@ fun ShowerScreen(
                 onBack = if (usageState is ShowerUsageState.Running) null else onBack,
                 trailing = if (config.isBound) {
                     {
-                        IconButton(onClick = { showUnbindConfirm = true }) {
-                            Icon(
-                                Icons.AutoMirrored.Outlined.Logout,
-                                contentDescription = "解绑趣智账号",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { showBillsSheet = true }) {
+                                Icon(
+                                    Icons.AutoMirrored.Outlined.ReceiptLong,
+                                    contentDescription = "充值与消费账单",
+                                    tint = LiquidColors.Blue
+                                )
+                            }
+                            IconButton(onClick = { showUnbindConfirm = true }) {
+                                Icon(
+                                    Icons.AutoMirrored.Outlined.Logout,
+                                    contentDescription = "解绑趣智账号",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 } else null
@@ -283,7 +293,8 @@ fun ShowerScreen(
                                 Toast.makeText(context, r.describe(), Toast.LENGTH_SHORT).show()
                             }
                         }
-                    }
+                    },
+                    onOpenBills = { showBillsSheet = true }
                 )
 
                 // 2. 当前控水状态区（洗浴中 / 开启中 / 关阀复核 / 待核对 / 失败）
@@ -708,6 +719,14 @@ fun ShowerScreen(
         )
     }
 
+    // 账单流水弹窗（消费 / 充值 / 退款 / 月卡 / 洗衣）
+    if (showBillsSheet && config.isBound) {
+        ShowerBillsSheet(
+            controller = controller,
+            onDismiss = { showBillsSheet = false }
+        )
+    }
+
     // loginCode 过期 / 挤号弹窗（严禁后台静默重登，保留本地恢复线索并提示重新登录）
     if (!kickedNotice.isNullOrBlank()) {
         AlertDialog(
@@ -725,7 +744,8 @@ fun ShowerScreen(
 private fun ShowerBalanceCard(
     config: com.mju.campus.data.shower.ShowerConfig,
     refreshing: Boolean,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    onOpenBills: () -> Unit
 ) {
     val primaryLabel = when (config.lastBalanceSource) {
         "campus" -> "一卡通余额"
@@ -783,6 +803,41 @@ private fun ShowerBalanceCard(
                     Icon(Icons.Outlined.Refresh, contentDescription = "刷新余额", tint = LiquidColors.Blue)
                 }
             }
+        }
+        Spacer(Modifier.height(12.dp))
+        GlassDivider()
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onOpenBills)
+                .padding(vertical = 4.dp, horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Outlined.ReceiptLong,
+                    contentDescription = null,
+                    tint = LiquidColors.Blue,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    "充值与消费订单流水",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = LiquidColors.Blue
+                )
+            }
+            Text(
+                "按月查看 ›",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

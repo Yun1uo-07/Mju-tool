@@ -166,35 +166,62 @@ object ClassReminderPlanner {
 object ClassReminders {
     private const val ACTION_TICK = "com.mju.campus.CLASS_REMINDER"
     private const val EXTRA_WHEN = "epoch_millis"
+    private const val EXTRA_TITLE = "fallback_title"
+    private const val EXTRA_BODY = "fallback_body"
     private const val CHANNEL_ID = "class_reminders"
     private const val RC_ALARM = 8111
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
 
-    fun exactAllowed(context: Context): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-            (context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true)
+    fun exactAllowed(context: Context): Boolean = ReminderAlarms.canScheduleExact(context)
 
     fun reschedule(context: Context) {
         val app = context.applicationContext
-        scope.launch { lock.withLock { update(app, null) } }
+        scope.launch { lock.withLock { update(app, null, null, null) } }
     }
 
     internal fun handle(context: Context, intent: Intent, finished: () -> Unit) {
         val app = context.applicationContext
+        if (intent.action == ReminderAlarms.ACTION_TEST_REMINDER) {
+            ReminderAlarms.showSelfTestNotification(app)
+            finished()
+            return
+        }
         scope.launch {
             try {
                 val scheduled = intent.getLongExtra(EXTRA_WHEN, 0L)
                     .takeIf { intent.action == ACTION_TICK && it > 0L }
-                lock.withLock { update(app, scheduled) }
+                val fbTitle = intent.getStringExtra(EXTRA_TITLE)
+                val fbBody = intent.getStringExtra(EXTRA_BODY)
+                lock.withLock { update(app, scheduled, fbTitle, fbBody) }
             } finally {
                 finished()
             }
         }
     }
 
-    private suspend fun update(context: Context, scheduledMillis: Long?) {
+    /** 供「提醒设置」页展示下一条已就绪的上课提醒预览。 */
+    fun nextReminderPreview(
+        courses: List<Course>,
+        settings: AppSettings,
+        periodTimes: List<Pair<String, String>>,
+        adjustments: ScheduleAdjustments = ScheduleAdjustments(),
+        nowMillis: Long = System.currentTimeMillis()
+    ): PlannedClassReminder? = ClassReminderPlanner.nextReminders(
+        courses = courses,
+        settings = settings,
+        nowMillis = nowMillis,
+        periodTimes = periodTimes,
+        adjustments = adjustments
+    ).firstOrNull()
+
+    private suspend fun update(
+        context: Context,
+        scheduledMillis: Long?,
+        fallbackTitle: String?,
+        fallbackBody: String?
+    ) {
         val repo = AppRepository.get(context)
         val settings = repo.settings.first()
         val courses = repo.courses.first()
@@ -218,7 +245,12 @@ object ClassReminders {
                 periodTimes = periodTimes,
                 adjustments = adjustments
             ).filter { it.triggerAtMillis == scheduledMillis }
-            due.forEachIndexed { idx, item -> notify(context, item, idx) }
+            if (due.isNotEmpty()) {
+                due.forEachIndexed { idx, item -> notify(context, item, idx) }
+            } else if (!fallbackTitle.isNullOrBlank()) {
+                // 兜底：若课表刚刷新或时钟微偏移导致毫秒反查未命中，仍投递已入队内容不静默丢单
+                notifyRaw(context, fallbackTitle, fallbackBody.orEmpty(), 0)
+            }
         }
 
         val next = ClassReminderPlanner.nextReminders(
@@ -228,7 +260,8 @@ object ClassReminders {
             periodTimes = periodTimes,
             adjustments = adjustments
         )
-        val target = next.firstOrNull()?.triggerAtMillis
+        val first = next.firstOrNull()
+        val target = first?.triggerAtMillis
         if (target == null) {
             existing?.let {
                 runCatching { am.cancel(it) }
@@ -237,51 +270,62 @@ object ClassReminders {
             return
         }
 
+        val (titlePreview, bodyPreview) = formatNotificationContent(first)
         val pi = PendingIntent.getBroadcast(
             context,
             RC_ALARM,
             Intent(context, ClassReminderReceiver::class.java)
                 .setAction(ACTION_TICK)
-                .putExtra(EXTRA_WHEN, target),
+                .putExtra(EXTRA_WHEN, target)
+                .putExtra(EXTRA_TITLE, titlePreview)
+                .putExtra(EXTRA_BODY, bodyPreview),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        try {
-            if (exactAllowed(context)) {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, target, pi)
-            } else {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, target, pi)
-            }
-        } catch (_: SecurityException) {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, target, pi)
-        }
+        ReminderAlarms.scheduleReliable(
+            context = context,
+            triggerAtMillis = target,
+            operation = pi,
+            openTab = "schedule",
+            showRequestCode = 8112
+        )
     }
 
-    private fun notify(context: Context, item: PlannedClassReminder, index: Int) {
-        if (!canNotify(context)) return
-        ensureChannel(context)
-
+    internal fun formatNotificationContent(item: PlannedClassReminder): Pair<String, String> {
         val where = item.course.location.ifBlank { "教室待定" }
         val heading = when (item.kind) {
             ClassReminderKind.BEFORE -> "15 分钟后上课"
             ClassReminderKind.START -> "现在上课"
             ClassReminderKind.EARLY -> "明天有早八"
         }
+        return "$where · $heading" to "${item.course.name} · ${item.startTimeText}"
+    }
+
+    private fun notify(context: Context, item: PlannedClassReminder, index: Int) {
+        val (title, body) = formatNotificationContent(item)
+        notifyRaw(context, title, body, index)
+    }
+
+    private fun notifyRaw(context: Context, title: String, body: String, index: Int) {
+        if (!canNotify(context)) return
+        ensureChannel(context)
+
         val pi = PendingIntent.getActivity(
             context,
             8140 + index,
             Intent(context, MainActivity::class.java)
                 .putExtra(MainActivity.EXTRA_OPEN, "schedule")
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val n = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("$where · $heading")
-            .setContentText("${item.course.name} · ${item.startTimeText}")
+            .setSmallIcon(R.drawable.ic_notif_mju)
+            .setContentTitle(title)
+            .setContentText(body)
             .setContentIntent(pi)
             .setAutoCancel(true)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(8200 + index, n) }
     }
@@ -293,19 +337,13 @@ object ClassReminders {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "上课提醒", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "课前 15 分钟、准点上课及前晚早八提醒"
+                enableVibration(true)
+                enableLights(true)
             }
         )
     }
 
-    fun canNotify(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            return false
-        }
-        return NotificationManagerCompat.from(context).areNotificationsEnabled()
-    }
+    fun canNotify(context: Context): Boolean = ReminderAlarms.canPostNotifications(context)
 }
 
 class ClassReminderReceiver : BroadcastReceiver() {

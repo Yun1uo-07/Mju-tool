@@ -55,6 +55,34 @@ data class ReserveSeat(
     val status: Int = 0 // 0 可选
 )
 
+/** 平面图单元格语义分类 */
+enum class ReserveMapCellKind {
+    SEAT,
+    OTHER_SPACE,
+    TABLE,
+    LANDMARK
+}
+
+/** 归一化后的平面图单元格（row / col 均为裁边后的 0-based 网格坐标） */
+data class ReserveMapCell(
+    val row: Int,
+    val col: Int,
+    val kind: ReserveMapCellKind,
+    val seatId: String? = null,
+    val seatName: String = "",
+    val rawKind: String = ""
+)
+
+/** 裁除四周空白行列后的可视化座位平面图模型 */
+data class ReserveSeatMap(
+    val rows: Int,
+    val columns: Int,
+    val cells: List<ReserveMapCell>,
+    val roomType: String = ""
+) {
+    val isRenderable: Boolean get() = rows > 0 && columns > 0 && cells.isNotEmpty()
+}
+
 /** 预约页初始化数据（enterReservePage） */
 data class ReservePageData(
     val venueId: String,
@@ -63,7 +91,8 @@ data class ReservePageData(
     val openDateList: List<String> = emptyList(),
     val todayOpenPeriodList: List<String> = emptyList(),
     val openPeriodList: List<String> = emptyList(),
-    val seatList: List<ReserveSeat> = emptyList()
+    val seatList: List<ReserveSeat> = emptyList(),
+    val seatMap: ReserveSeatMap? = null
 )
 
 /** 预约记录（当前预约 / 历史记录） */

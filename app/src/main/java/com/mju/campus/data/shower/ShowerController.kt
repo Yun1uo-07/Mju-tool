@@ -1638,6 +1638,80 @@ class ShowerController(
         }
     }
 
+    /**
+     * 查询指定月份（`YYYY-MM`）完整账单流水（消费 + 充值 + 退款 + 月卡 + 洗衣）。
+     * 优先请求 `billRequestType = 0`（全类型）；若部分项目 0 返回空则兜底再查 `billRequestType = 2` 与 `1` 并去重合并。
+     */
+    suspend fun loadMonthlyBills(month: YearMonth): ShowerResult<List<ShowerBillRecord>> =
+        withContext(Dispatchers.IO) {
+            if (!ensureSessionLoaded()) return@withContext ShowerResult.SessionExpired
+            val sentLoginCode = session.loginCode
+            val monthStr = month.toString()
+
+            val allRes = http.getAccountBills(month = monthStr, billRequestType = 0)
+            if (allRes is ShowerResult.SessionExpired) {
+                handleSessionExpired(sentLoginCode)
+                return@withContext allRes
+            }
+            if (allRes !is ShowerResult.Ok) {
+                return@withContext allRes
+            }
+
+            val merged = LinkedHashMap<String, ShowerBillRecord>()
+            fun addAll(items: List<ShowerBillRecord>) {
+                for (item in items) {
+                    val key = "${item.kind.name}|${item.orderNo ?: item.orderId ?: ""}|${item.timeText}|${item.amount.milli}"
+                    merged.putIfAbsent(key, item)
+                }
+            }
+            addAll(allRes.value)
+
+            // 某些学校项目 billRequestType=0 仅返回部分记录或为空时，兜底补拉消费(2)与充值(1)
+            val hasConsume = merged.values.any { it.kind == ShowerBillKind.CONSUME }
+            val hasRecharge = merged.values.any { it.kind == ShowerBillKind.RECHARGE }
+            if (merged.isEmpty() || !hasConsume) {
+                when (val r = http.getAccountBills(month = monthStr, billRequestType = 2)) {
+                    ShowerResult.SessionExpired -> {
+                        handleSessionExpired(sentLoginCode)
+                        return@withContext r
+                    }
+                    is ShowerResult.Ok -> addAll(r.value)
+                    else -> Unit
+                }
+            }
+            if (merged.isEmpty() || !hasRecharge) {
+                when (val r = http.getAccountBills(month = monthStr, billRequestType = 1)) {
+                    ShowerResult.SessionExpired -> {
+                        handleSessionExpired(sentLoginCode)
+                        return@withContext r
+                    }
+                    is ShowerResult.Ok -> addAll(r.value)
+                    else -> Unit
+                }
+            }
+
+            // 若账号关联多个子项目（如淋浴 + 直饮水），顺带合并其他项目全类型账单
+            val extraProjects = cachedProjects.filter { it.projectId != session.projectId }
+            for (proj in extraProjects) {
+                if (session.loginCode != sentLoginCode) return@withContext ShowerResult.SessionExpired
+                val altSession = session.forProject(proj.projectId, proj.accountId)
+                when (val r = http.getAccountBills(month = monthStr, billRequestType = 0, overrideSession = altSession)) {
+                    ShowerResult.SessionExpired -> {
+                        handleSessionExpired(sentLoginCode)
+                        return@withContext r
+                    }
+                    is ShowerResult.Ok -> addAll(r.value)
+                    else -> Unit
+                }
+            }
+
+            val sorted = merged.values.sortedWith(
+                compareByDescending<ShowerBillRecord> { it.sortTimestamp }
+                    .thenByDescending { it.timeText }
+            )
+            ShowerResult.Ok(sorted)
+        }
+
     fun dismissTerminalState() {
         val cur = _usageState.value
         if (cur is ShowerUsageState.Settled || cur is ShowerUsageState.Failed) {

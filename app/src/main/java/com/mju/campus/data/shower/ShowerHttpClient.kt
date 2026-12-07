@@ -501,6 +501,25 @@ class ShowerHttpClient(
         }
     }
 
+    /**
+     * 查询账户月度完整账单流水（包含消费、充值、退款、月卡、洗衣）。
+     * `billRequestType = 0` 为全类型；`1` 为充值；`2` 为消费。
+     */
+    fun getAccountBills(
+        month: String,
+        billRequestType: Int = 0,
+        overrideSession: ShowerSession? = null
+    ): ShowerResult<List<ShowerBillRecord>> = guarded {
+        val arr = executeData(
+            method = "GET",
+            path = "/order/query/account/bill/list",
+            params = mapOf("month" to month, "billRequestType" to billRequestType.toString()),
+            overrideSession = overrideSession,
+            minIntervalMs = 300L
+        )?.asArr() ?: return@guarded emptyList()
+        ShowerBillParser.parseBillList(arr)
+    }
+
     // ══════════════════════════════════════════════════════════
     //  BLE 蓝牙水表通道接口
     // ══════════════════════════════════════════════════════════
