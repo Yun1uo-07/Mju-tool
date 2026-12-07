@@ -30,7 +30,7 @@ import kotlinx.coroutines.sync.withLock
 object NoteReminders {
 
     private const val ACTION_TICK = "com.mju.campus.NOTE_REMINDER_TICK"
-    private const val CHANNEL_ID = "note_reminders"
+    private const val CHANNEL_ID = "note_reminders_v2"
     private const val RC_ALARM = 7301
     private const val NOTIFY_ID = 7302
     private const val RC_NOTIFY = 7303
@@ -59,6 +59,7 @@ object NoteReminders {
 
     internal fun handle(context: Context, intent: Intent, finished: () -> Unit) {
         val app = context.applicationContext
+        val wakeLock = ReminderAlarms.acquireBriefWakeLock(app, "NoteReminder")
         scope.launch {
             try {
                 lock.withLock {
@@ -81,6 +82,7 @@ object NoteReminders {
                     scheduleAlarm(app, notes)
                 }
             } finally {
+                runCatching { if (wakeLock?.isHeld == true) wakeLock.release() }
                 finished()
             }
         }
@@ -132,27 +134,25 @@ object NoteReminders {
             .setSmallIcon(R.drawable.ic_notif_mju)
             .setContentTitle(title)
             .setContentText(body)
+            .setTicker(title)
             .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
             .setContentIntent(pi)
             .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
             .build()
 
         runCatching { NotificationManagerCompat.from(context).notify(NOTIFY_ID, notification) }
     }
 
     private fun ensureChannel(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        if (nm.getNotificationChannel(CHANNEL_ID) != null) return
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "笔记提醒", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "课程作业、笔记与考点到点提醒"
-                enableVibration(true)
-                enableLights(true)
-            }
+        ReminderAlarms.ensureHighPriorityChannel(
+            context = context,
+            channelId = CHANNEL_ID,
+            name = "笔记提醒",
+            desc = "课程作业、笔记与考点到点提醒"
         )
     }
 

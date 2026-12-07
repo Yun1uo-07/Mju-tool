@@ -30,8 +30,8 @@ android {
         applicationId = "com.mju.campus"
         minSdk = 26
         targetSdk = 35
-        versionCode = 49
-        versionName = "0.21.0"
+        versionCode = 50
+        versionName = "0.21.1"
         vectorDrawables { useSupportLibrary = true }
         buildConfigField("String", "WATER_BASE", "\"$waterBaseEscaped\"")
     }

@@ -168,7 +168,7 @@ object ClassReminders {
     private const val EXTRA_WHEN = "epoch_millis"
     private const val EXTRA_TITLE = "fallback_title"
     private const val EXTRA_BODY = "fallback_body"
-    private const val CHANNEL_ID = "class_reminders"
+    const val CHANNEL_ID = "class_reminders_v2"
     private const val RC_ALARM = 8111
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -183,9 +183,14 @@ object ClassReminders {
 
     internal fun handle(context: Context, intent: Intent, finished: () -> Unit) {
         val app = context.applicationContext
+        val wakeLock = ReminderAlarms.acquireBriefWakeLock(app, "ClassReminder")
         if (intent.action == ReminderAlarms.ACTION_TEST_REMINDER) {
-            ReminderAlarms.showSelfTestNotification(app)
-            finished()
+            try {
+                ReminderAlarms.showSelfTestNotification(app)
+            } finally {
+                runCatching { if (wakeLock?.isHeld == true) wakeLock.release() }
+                finished()
+            }
             return
         }
         scope.launch {
@@ -196,6 +201,7 @@ object ClassReminders {
                 val fbBody = intent.getStringExtra(EXTRA_BODY)
                 lock.withLock { update(app, scheduled, fbTitle, fbBody) }
             } finally {
+                runCatching { if (wakeLock?.isHeld == true) wakeLock.release() }
                 finished()
             }
         }
@@ -321,25 +327,23 @@ object ClassReminders {
             .setSmallIcon(R.drawable.ic_notif_mju)
             .setContentTitle(title)
             .setContentText(body)
+            .setTicker(title)
             .setContentIntent(pi)
             .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(8200 + index, n) }
     }
 
     private fun ensureChannel(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        if (nm.getNotificationChannel(CHANNEL_ID) != null) return
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "上课提醒", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "课前 15 分钟、准点上课及前晚早八提醒"
-                enableVibration(true)
-                enableLights(true)
-            }
+        ReminderAlarms.ensureHighPriorityChannel(
+            context = context,
+            channelId = CHANNEL_ID,
+            name = "上课提醒",
+            desc = "课前 15 分钟、准点上课及前晚早八提醒"
         )
     }
 

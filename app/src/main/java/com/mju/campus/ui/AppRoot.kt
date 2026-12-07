@@ -319,9 +319,10 @@ fun AppRoot(
             }
         }
 
-        // 顶部灵动岛实时导航胶囊（与系统状态栏区域对齐，支持全局查看剩余距离与一键结束导航）
+        // 顶部灵动岛实时导航胶囊：仅在离开地图页（浏览课表/校园/通知/我的）时显示，
+        // 回到地图页自动隐去，彻底避免与地图顶栏或专注导航模式重叠打架。
         NavigationIslandPill(
-            state = navState,
+            state = if (currentDestination?.route == "map") null else navState,
             onOpenRoute = {
                 if (currentDestination?.route != "map") {
                     navController.navigate("map") { launchSingleTop = true }

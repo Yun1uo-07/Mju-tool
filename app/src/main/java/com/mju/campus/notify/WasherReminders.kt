@@ -20,7 +20,7 @@ object WasherReminders {
 
     const val ACTION_DONE = "com.mju.campus.WASHER_DONE_REMINDER"
     private const val EXTRA_DEVICE = "device_name"
-    private const val CHANNEL_ID = "washer_done_reminders"
+    private const val CHANNEL_ID = "washer_done_reminders_v2"
     private const val RC_ALARM = 7521
     private const val NOTIFY_ID = 7522
     private const val RC_OPEN = 7523
@@ -70,10 +70,12 @@ object WasherReminders {
             .setSmallIcon(R.drawable.ic_notif_mju)
             .setContentTitle("洗衣已完成，记得取衣")
             .setContentText(customBody ?: "$label 预计已洗完，请及时前往取出衣物")
+            .setTicker("洗衣已完成，记得取衣")
             .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
             .setContentIntent(contentPi)
             .build()
         runCatching {
@@ -82,19 +84,12 @@ object WasherReminders {
     }
 
     private fun ensureChannel(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        if (nm.getNotificationChannel(CHANNEL_ID) != null) return
-        val ch = NotificationChannel(
-            CHANNEL_ID,
-            "洗衣完成提醒",
-            NotificationManager.IMPORTANCE_HIGH
-        ).apply {
-            description = "宿舍洗衣倒计时结束或设备变空闲时提醒取衣"
-            enableVibration(true)
-            enableLights(true)
-        }
-        nm.createNotificationChannel(ch)
+        ReminderAlarms.ensureHighPriorityChannel(
+            context = context,
+            channelId = CHANNEL_ID,
+            name = "洗衣完成提醒",
+            desc = "宿舍洗衣倒计时结束或设备变空闲时提醒取衣"
+        )
     }
 
     private fun alarmIntent(context: Context, deviceName: String): PendingIntent {

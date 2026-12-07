@@ -6,7 +6,7 @@
 <title>闽江大学 · 校园地图</title>
 <meta name="theme-color" content="#0b1220">
 <link rel="stylesheet" href="vendor/maplibre-gl.css?v=22">
-<link rel="stylesheet" href="assets/app.css?v=24">
+<link rel="stylesheet" href="assets/app.css?v=25">
 </head>
 <body>
 
@@ -92,13 +92,17 @@
             <span class="indnav-dot"></span>
             <div class="indnav-txt" id="indNavTxt">楼内沉浸导航中</div>
           </div>
-          <button class="btn small" id="indNavExit">退出引导</button>
+          <div class="indnav-acts">
+            <button class="btn small primary" id="indNavJump" style="display:none">切到目标层</button>
+            <button class="btn small" id="indNavExit">退出引导</button>
+          </div>
         </div>
         <div class="indfilters glass" id="indFilters">
           <button class="indf on" data-kind="all">全部</button>
           <button class="indf" data-kind="teach">教室</button>
           <button class="indf" data-kind="wc">卫生间</button>
           <button class="indf" data-kind="stair">楼梯</button>
+          <button class="indf wc-go" id="indNearestWc" title="沿走廊导航到最近卫生间">最近厕所</button>
         </div>
         <div class="floorrail glass" id="floorrail"></div>
         <div class="indlegend glass">
@@ -108,8 +112,11 @@
           <span><i style="background:#22d3ee"></i>卫生间</span>
         </div>
         <div class="indsel glass" id="indSelBar">
-          <div class="indsel-txt" id="indSelTxt">点击房间或下方列表查看详情</div>
-          <button class="btn small primary" id="indSelRoute" style="display:none">导航到此</button>
+          <div class="indsel-txt" id="indSelTxt">点击房间可设为「楼内起点」或「导航到此」</div>
+          <div class="indsel-acts">
+            <button class="btn small" id="indSetStart" style="display:none">设为起点</button>
+            <button class="btn small primary" id="indSelRoute" style="display:none">导航到此</button>
+          </div>
         </div>
       </div>
       <aside class="indside">
@@ -122,14 +129,26 @@
   </div>
 </div>
 
-<!-- ============ 靠近楼栋：开启楼内导航悬浮提示 ============ -->
-<div class="navprompt glass" id="navIndoorPrompt" style="display:none">
-  <div class="navprompt-info">
-    <b id="navPromptTitle">已到达目标楼栋附近</b>
-    <span id="navPromptSub">点击进入沉浸式楼层引导</span>
+<!-- ============ 专注导航模式：顶部转向指令卡 & 底部极简控制条 ============ -->
+<div class="navtop glass" id="navTopCard" aria-hidden="true">
+  <div class="navtop-arrow" id="navTopArrow">↑</div>
+  <div class="navtop-body">
+    <div class="navtop-step" id="navTopStep">沿路线前行</div>
+    <div class="navtop-dest" id="navTopDest">前往目的地</div>
   </div>
-  <button class="btn small primary" id="btnEnterIndoorNav">开启楼内导航</button>
-  <button class="pclose" id="btnDismissIndoorPrompt" title="收起">✕</button>
+  <button class="chip" id="navRecenter" title="回到当前位置">◎</button>
+</div>
+
+<div class="navbottom glass" id="navBottomBar" aria-hidden="true">
+  <div class="navbottom-meta">
+    <b id="navBotRemain">—</b>
+    <span id="navBotSub">实时步行导航中</span>
+  </div>
+  <div class="navbottom-acts">
+    <button class="btn small" id="navShowSteps">步骤</button>
+    <button class="btn small indoor-cta" id="navBotIndoor" style="display:none">楼内导航</button>
+    <button class="btn small danger" id="navBotStop">结束</button>
+  </div>
 </div>
 
 <!-- ============ 底部导航 ============ -->
@@ -164,9 +183,10 @@
       <button class="btn small" id="rpickFrom">地图选起点</button>
       <button class="btn small" id="rpickTo">地图选终点</button>
       <button class="btn small" id="rswap">⇅</button>
-      <button class="btn primary small" id="rgo">开始规划</button>
+      <button class="btn small" id="rgo">规划</button>
+      <button class="btn primary small" id="rStartNav" style="display:none">▶ 开始导航</button>
       <button class="btn small indoor-cta" id="rEnterIndoor" style="display:none">楼内导航</button>
-      <button class="btn small danger" id="rclear" style="display:none">结束导航</button>
+      <button class="btn small danger" id="rclear" style="display:none">清除</button>
     </div>
   </div>
   <div class="rsummary" id="rsummary"></div>
@@ -300,6 +320,6 @@
 })();
 </script>
 <script src="vendor/maplibre-gl.js?v=22"></script>
-<script type="module" src="assets/app.js?v=24"></script>
+<script type="module" src="assets/app.js?v=25"></script>
 </body>
 </html>

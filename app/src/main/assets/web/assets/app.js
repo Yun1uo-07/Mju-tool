@@ -3,6 +3,7 @@
  * ============================================================ */
 import * as D from './data.js';
 import * as G from './geo.js';
+import * as IN from './indoor-nav.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -27,9 +28,11 @@ const S = {
   myPos: null,          // [lng, lat]
   watchId: null,
   indFilter: 'all',     // 楼层内房间筛选：all / teach / wc / stair
+  indStart: null,       // { bmap, level, gid, lngLat, label } 同楼起点
+  indPlan: null,        // planIndoorRoute() 返回的真实走廊多段计划
   indNavTarget: null,   // { bmap, level, roomNo, roomName, gid }
   indLabelsData: [],    // 当前楼层缩放自适应标签数据
-  indoorPromptDismissed: false,
+  navFocused: false,    // 是否处于「纯净专注导航模式」
 };
 
 const CAT_ORDER = ['all', 'teach', 'college', 'dorm', 'canteen', 'library', 'sport', 'admin', 'lab', 'service', 'gate', 'other'];
@@ -737,25 +740,47 @@ function drawIndoor() {
   const stHint = sf.length ? ` · ${sf.length} 处楼梯` : '';
   $('#indSub').textContent = `${b.floors} 层 · 教室 ${teachCnt} / 共 ${rf.length} 间${stHint}`;
 
-  // 沉浸式楼内导航横幅状态同步
+  // 沉浸式楼内导航横幅状态同步（基于真实走廊 A* 计划）
   const navBanner = $('#indNavBanner');
+  const navJump = $('#indNavJump');
   const stage = $('#indStage');
-  const navTarget = S.indNavTarget && S.indNavTarget.bmap === bmap ? S.indNavTarget : null;
+  const plan = S.indPlan && S.indPlan.bmap === bmap ? S.indPlan : null;
+  const activeLeg = plan ? plan.legs.find((lg) => lg.level === level) : null;
   if (navBanner && stage) {
-    if (navTarget) {
-      const targetLv = navTarget.level;
-      const targetLvStr = targetLv != null ? (targetLv < 0 ? 'B' + -targetLv : targetLv + 'F') : '';
-      const sameFloor = targetLv == null || targetLv === level;
-      const targetDesc = navTarget.roomNo
-        ? `${targetLvStr} ${navTarget.roomNo}${navTarget.roomName ? '（' + navTarget.roomName + '）' : ''}`
-        : `${b.name} ${lvText}`;
-      $('#indNavTxt').textContent = sameFloor
-        ? `楼内引导 · 前往 ${targetDesc}（沿青色虚线步行）`
-        : `目标在 ${targetLvStr} ${navTarget.roomNo || ''} · 请从琥珀色楼梯前往 ${targetLvStr}`;
+    if (plan) {
+      if (activeLeg) {
+        $('#indNavTxt').textContent = activeLeg.instruction;
+        if (navJump) {
+          if (activeLeg.nextLevel != null) {
+            const nxt = activeLeg.nextLevel < 0 ? 'B' + -activeLeg.nextLevel : activeLeg.nextLevel + 'F';
+            navJump.textContent = `切到 ${nxt} 继续 ›`;
+            navJump.dataset.lv = String(activeLeg.nextLevel);
+            navJump.style.display = '';
+          } else {
+            navJump.style.display = 'none';
+          }
+        }
+      } else {
+        const firstLv = plan.legs[0].level;
+        const firstStr = firstLv < 0 ? 'B' + -firstLv : firstLv + 'F';
+        $('#indNavTxt').textContent = `路线在 ${firstStr} → ${plan.endLevel < 0 ? 'B' + -plan.endLevel : plan.endLevel + 'F'}（全程约 ${plan.totalMeters} 米）`;
+        if (navJump) {
+          navJump.textContent = `前往 ${firstStr} ›`;
+          navJump.dataset.lv = String(firstLv);
+          navJump.style.display = '';
+        }
+      }
+      navBanner.style.display = 'flex';
+      stage.classList.add('has-nav');
+    } else if (S.indStart && S.indStart.bmap === bmap) {
+      const sLvStr = S.indStart.level < 0 ? 'B' + -S.indStart.level : S.indStart.level + 'F';
+      $('#indNavTxt').textContent = `已设楼内起点：${sLvStr} ${S.indStart.label} · 点任意目标房间即可沿走廊规划`;
+      if (navJump) navJump.style.display = 'none';
       navBanner.style.display = 'flex';
       stage.classList.add('has-nav');
     } else {
       navBanner.style.display = 'none';
+      if (navJump) navJump.style.display = 'none';
       stage.classList.remove('has-nav');
     }
   }
@@ -916,33 +941,33 @@ function drawIndoor() {
     if (f.properties.kind === 'stair') stairPts.push(proj(polyCentroid(f.geometry)));
   }
 
-  // 若处于楼内沉浸导航且本层存在目标房间，绘制从最近楼梯/入口经走廊到目标房间的青色动效引导线
-  if (navTarget && selectedCentroid) {
-    let startPt = null;
-    if (stairPts.length) {
-      startPt = stairPts.reduce((best, pt) => {
-        const d = Math.hypot(pt[0] - selectedCentroid[0], pt[1] - selectedCentroid[1]);
-        return (!best || d < best.d) ? { pt, d } : best;
-      }, null).pt;
-    } else if (corridorCentroids.length) {
-      startPt = corridorCentroids[0];
-    } else {
-      startPt = [W * 0.5, H - PAD - 12];
-    }
-    // 经最近走廊中转点折线，避免生硬斜穿墙壁
-    const pts = [startPt];
-    if (corridorCentroids.length) {
-      const mid = corridorCentroids.reduce((best, pt) => {
-        const d = Math.hypot(pt[0] - startPt[0], pt[1] - startPt[1]) +
-          Math.hypot(pt[0] - selectedCentroid[0], pt[1] - selectedCentroid[1]);
-        return (!best || d < best.d) ? { pt, d } : best;
-      }, null);
-      if (mid && Math.hypot(mid.pt[0] - startPt[0], mid.pt[1] - startPt[1]) > 18 &&
-          Math.hypot(mid.pt[0] - selectedCentroid[0], mid.pt[1] - selectedCentroid[1]) > 18) {
-        pts.push(mid.pt);
-      }
-    }
-    pts.push(selectedCentroid);
+  // 绘制真实走廊避障 A* 引导路径（杜绝直线穿墙）
+  const addPin = (pt, text, fill) => {
+    const grp = document.createElementNS(NS, 'g');
+    grp.setAttribute('class', 'ind-nav-pin');
+    const c1 = document.createElementNS(NS, 'circle');
+    c1.setAttribute('cx', pt[0].toFixed(1));
+    c1.setAttribute('cy', pt[1].toFixed(1));
+    c1.setAttribute('r', '10.5');
+    c1.setAttribute('fill', fill);
+    c1.setAttribute('stroke', '#ffffff');
+    c1.setAttribute('stroke-width', '2');
+    const lb = document.createElementNS(NS, 'text');
+    lb.setAttribute('x', pt[0].toFixed(1));
+    lb.setAttribute('y', pt[1].toFixed(1));
+    lb.setAttribute('fill', '#ffffff');
+    lb.setAttribute('font-size', '10');
+    lb.setAttribute('font-weight', '800');
+    lb.setAttribute('text-anchor', 'middle');
+    lb.setAttribute('dominant-baseline', 'central');
+    lb.textContent = text;
+    grp.appendChild(c1);
+    grp.appendChild(lb);
+    vp.appendChild(grp);
+  };
+
+  if (activeLeg && activeLeg.coords && activeLeg.coords.length >= 2) {
+    const pts = activeLeg.coords.map(proj);
     const dStr = pts.map((pt, i) => `${i ? 'L' : 'M'}${pt[0].toFixed(1)},${pt[1].toFixed(1)}`).join(' ');
     const casePath = document.createElementNS(NS, 'path');
     casePath.setAttribute('d', dStr);
@@ -953,32 +978,10 @@ function drawIndoor() {
     navPath.setAttribute('class', 'ind-nav-path');
     vp.appendChild(navPath);
 
-    // 起止点标记（梯/入 → 终）
-    const addPin = (pt, text, fill) => {
-      const grp = document.createElementNS(NS, 'g');
-      grp.setAttribute('class', 'ind-nav-pin');
-      const c1 = document.createElementNS(NS, 'circle');
-      c1.setAttribute('cx', pt[0].toFixed(1));
-      c1.setAttribute('cy', pt[1].toFixed(1));
-      c1.setAttribute('r', '10');
-      c1.setAttribute('fill', fill);
-      c1.setAttribute('stroke', '#ffffff');
-      c1.setAttribute('stroke-width', '2');
-      const lb = document.createElementNS(NS, 'text');
-      lb.setAttribute('x', pt[0].toFixed(1));
-      lb.setAttribute('y', pt[1].toFixed(1));
-      lb.setAttribute('fill', '#ffffff');
-      lb.setAttribute('font-size', '10');
-      lb.setAttribute('font-weight', '800');
-      lb.setAttribute('text-anchor', 'middle');
-      lb.setAttribute('dominant-baseline', 'central');
-      lb.textContent = text;
-      grp.appendChild(c1);
-      grp.appendChild(lb);
-      vp.appendChild(grp);
-    };
-    addPin(startPt, stairPts.length ? '梯' : '入', '#f59e0b');
-    addPin(selectedCentroid, '终', '#14b8a6');
+    addPin(pts[0], activeLeg.startBadge || '起', activeLeg.startBadge === '梯' ? '#f59e0b' : '#3b82f6');
+    addPin(pts[pts.length - 1], activeLeg.endBadge || '终', activeLeg.endBadge === '梯' ? '#f59e0b' : '#14b8a6');
+  } else if (S.indStart && S.indStart.bmap === bmap && S.indStart.level === level && S.indStart.lngLat) {
+    addPin(proj(S.indStart.lngLat), '起', '#3b82f6');
   }
 
   // 所有房间标签按面积降序创建，由 applyIndTransform() -> updateIndLabels() 按当前缩放动态避让渲染
@@ -1022,13 +1025,16 @@ function renderFloorRail(b, cur) {
   const rail = $('#floorrail');
   rail.innerHTML = '';
   const levels = (S.index.floors[b.mapid] || []).slice().sort((a, b2) => b2 - a);
+  const legLevels = new Set(
+    (S.indPlan && S.indPlan.bmap === b.mapid ? S.indPlan.legs : []).map((lg) => lg.level),
+  );
   for (const lv of levels) {
     const btn = document.createElement('button');
     btn.textContent = lv < 0 ? 'B' + -lv : lv + 'F';
     if (lv === cur) btn.classList.add('on');
+    else if (legLevels.has(lv)) btn.classList.add('has-leg');
     btn.onclick = () => {
       S.indoor.level = lv;
-      S.indSelGid = null;
       resetIndView();
       drawIndoor();
       renderFloorRail(b, lv);
@@ -1086,7 +1092,11 @@ function renderIndRoomList(q) {
 function exitIndoor(keepNavTarget) {
   S.indoor = null;
   S.indSelGid = null;
-  if (!keepNavTarget) S.indNavTarget = null;
+  if (!keepNavTarget) {
+    S.indNavTarget = null;
+    S.indPlan = null;
+    S.indStart = null;
+  }
   const modal = $('#indoorModal');
   if (modal) {
     modal.classList.remove('show');
@@ -1100,18 +1110,48 @@ function selectRoom(f) {
   S.indSelGid = p.gid;
   $$('#indSvg .ind-room').forEach((el) => el.classList.toggle('sel', +el.dataset.gid === p.gid));
   const c = polyCentroid(f.geometry);
-  const lv = p.level != null ? p.level : (S.indoor && S.indoor.level != null ? S.indoor.level : '?');
-  const info = `${p.no || '房间'}${p.name ? ' · ' + p.name : ''}${p.dept ? ' · ' + p.dept : ''} · ${lv}F`;
+  const bmap = (S.indoor && S.indoor.bmap) || (S.sel && S.sel.mapid);
+  const lv = p.level != null ? p.level : (S.indoor && S.indoor.level != null ? S.indoor.level : 1);
+  const roomLabel = p.no || p.name || '房间';
+  const info = `${roomLabel}${p.name && p.no ? ' · ' + p.name : ''}${p.dept ? ' · ' + p.dept : ''} · ${lv}F`;
   $('#indSelTxt').textContent = info;
-  $('#indSelRoute').style.display = '';
-  S.roomPick = { no: p.no, name: p.name, bmap: (S.indoor && S.indoor.bmap) || (S.sel && S.sel.mapid), level: lv, center: c };
-  if (S.indNavTarget && S.indoor && S.indNavTarget.bmap === S.indoor.bmap) {
-    S.indNavTarget = { bmap: S.indoor.bmap, level: lv, roomNo: p.no || '', roomName: p.name || '', gid: p.gid };
-    drawIndoor();
-  } else {
-    updateIndLabels();
+  const setStartBtn = $('#indSetStart');
+  if (setStartBtn) setStartBtn.style.display = '';
+  const routeBtn = $('#indSelRoute');
+  if (routeBtn) {
+    routeBtn.style.display = '';
+    const sameBldgStart = S.indStart && S.indStart.bmap === bmap;
+    routeBtn.textContent = sameBldgStart ? '走廊导航到此' : '导航到此';
   }
-  toast(info);
+  S.roomPick = { gid: p.gid, no: p.no, name: p.name, label: roomLabel, bmap, level: lv, center: c };
+  updateIndLabels();
+}
+
+/** 规划同楼内真实走廊路线（支持同层直达、跨层最优楼梯两段引导） */
+function planSameBuildingIndoor(startSpec, endSpec) {
+  if (!S.indoor || !S.floorGeo || !S.roomGeo) return false;
+  const b = S.byMapid.get(S.indoor.bmap);
+  const plan = IN.planIndoorRoute({
+    bmap: S.indoor.bmap,
+    buildingName: (b && b.name) || '本楼',
+    allFloors: (S.floorGeo && S.floorGeo.features) || [],
+    allRooms: (S.roomGeo && S.roomGeo.features) || [],
+    allStairs: (S.stairGeo && S.stairGeo.features) || [],
+    start: startSpec,
+    end: endSpec,
+  });
+  if (!plan || !plan.legs.length) return false;
+  S.indPlan = plan;
+  S.indSelGid = endSpec.gid ?? S.indSelGid;
+  // 自动切到起点所在楼层开始引导
+  if (S.indoor.level !== startSpec.level) {
+    S.indoor.level = startSpec.level;
+    resetIndView();
+  }
+  drawIndoor();
+  if (b) renderFloorRail(b, S.indoor.level);
+  renderIndRoomList($('#indQ').value);
+  return true;
 }
 
 /* ============================================================ 搜索 */
@@ -1320,32 +1360,70 @@ function renderQuickStarts() {
   });
 }
 
-function hideNearIndoorPrompt() {
-  const el = $('#navIndoorPrompt');
-  if (el) el.style.display = 'none';
+function stepArrowSymbol(kind) {
+  if (kind === 'left') return '↰';
+  if (kind === 'right') return '↱';
+  if (kind === 'end') return '★';
+  return '↑';
 }
 
-function updateNearIndoorPrompt(remainMeters) {
-  const el = $('#navIndoorPrompt');
-  if (!el) return;
-  const rt = S.route;
-  const b = rt && rt.destBuilding;
-  const hasFloors = b && (S.index.floors[b.mapid] || []).length > 0;
-  if (!rt || !hasFloors || S.indoor || S.indoorPromptDismissed) {
-    el.style.display = 'none';
-    return;
+function enterNavFocusMode() {
+  if (!S.route) return;
+  S.navFocused = true;
+  document.body.classList.add('nav-focus');
+  $('#routeSheet').classList.remove('show');
+  const bp = $('#bpanel');
+  if (bp) bp.classList.remove('show');
+  updateFocusNavHud(S.route.dist, S.route.steps.minutes, S.route.firstStep, (S.route.steps[0] && S.route.steps[0].kind) || 'start');
+  // 聚焦起点或实时 GPS 位置进入跟走视角
+  const focusPt = S.myPos || (S.route.coords && S.route.coords[0]);
+  if (focusPt) {
+    const nxt = S.route.coords && S.route.coords[Math.min(2, S.route.coords.length - 1)];
+    const brg = nxt ? G.bearing(focusPt, nxt) : 0;
+    cam({ center: focusPt, zoom: 18.6, pitch: 52, bearing: brg, duration: 700 });
   }
-  if (remainMeters <= 45) {
-    const room = rt.destRoom;
-    const title = remainMeters <= 18 ? `已到达 ${b.name} 附近` : `距 ${b.name} 仅 ${Math.round(remainMeters)} 米`;
-    const sub = room
-      ? `目标：${room.level != null ? room.level + 'F ' : ''}${room.no || ''} · 点击开启沉浸式楼内引导`
-      : '点击进入高清楼层平面与楼内引导';
-    $('#navPromptTitle').textContent = title;
-    $('#navPromptSub').textContent = sub;
-    el.style.display = 'flex';
-  } else {
-    el.style.display = 'none';
+  notifyHostNav({
+    active: true,
+    dest: S.route.destLabel,
+    remainMeters: Math.round(S.route.dist),
+    totalMeters: Math.round(S.route.dist),
+    minutes: S.route.steps.minutes,
+    nextStep: S.route.firstStep,
+  });
+  if (S.myPos) updateLiveNavProgress(S.myPos[0], S.myPos[1]);
+  startRouteWatch();
+}
+
+function exitNavFocusMode() {
+  S.navFocused = false;
+  document.body.classList.remove('nav-focus');
+}
+
+function updateFocusNavHud(remainMeters, remainMin, stepText, stepKind) {
+  const rt = S.route;
+  if (!rt) return;
+  const near = remainMeters <= 45;
+  const arrived = remainMeters <= 18;
+  $('#navTopArrow').textContent = arrived ? '★' : stepArrowSymbol(stepKind);
+  $('#navTopStep').textContent = arrived ? `已到达 ${rt.destLabel} 附近` : (stepText || rt.firstStep || '沿路线步行');
+  $('#navTopDest').textContent = `前往 ${rt.destLabel}`;
+  $('#navBotRemain').textContent = arrived ? '已到达附近' : `剩 ${fmtDist(remainMeters)} · 约 ${remainMin} 分钟`;
+  $('#navBotSub').textContent = rt.destRoom
+    ? `目标楼层：${rt.destRoom.level != null ? rt.destRoom.level + 'F ' : ''}${rt.destRoom.no || ''}`
+    : `全程 ${fmtDist(rt.dist)}`;
+
+  const b = rt.destBuilding;
+  const hasFloors = b && (S.index.floors[b.mapid] || []).length > 0;
+  const btnInd = $('#navBotIndoor');
+  if (btnInd) {
+    if (hasFloors) {
+      btnInd.style.display = '';
+      btnInd.textContent = near ? '已靠近 · 进楼内' : '楼内导航';
+      btnInd.classList.toggle('pulse', near);
+    } else {
+      btnInd.style.display = 'none';
+      btnInd.classList.remove('pulse');
+    }
   }
 }
 
@@ -1353,54 +1431,63 @@ async function enterIndoorNavFromRoute() {
   const rt = S.route;
   const b = rt && rt.destBuilding;
   if (!b) return;
-  hideNearIndoorPrompt();
   const room = rt.destRoom;
   const levels = S.index.floors[b.mapid] || [];
-  const targetLv = (room && room.level != null)
-    ? room.level
-    : (levels.length ? (Math.min(...levels.filter((x) => x >= 1)) || levels[0]) : 1);
-  S.indNavTarget = {
-    bmap: b.mapid,
-    level: targetLv,
-    roomNo: (room && room.no) || '',
-    roomName: (room && room.name) || '',
-    gid: null,
-  };
+  const entryLv = levels.includes(1) ? 1 : (levels.length ? Math.min(...levels) : 1);
+  const targetLv = (room && room.level != null) ? room.level : entryLv;
   await enterBuilding(b, targetLv);
   if (room && S.roomGeo && S.roomGeo.features) {
     const match = S.roomGeo.features.find((f) => {
       const p = f.properties;
-      return (room.no && p.no === room.no && (room.level == null || p.level === room.level)) ||
+      return (room.gid != null && p.gid === room.gid) ||
+        (room.no && p.no === room.no && (room.level == null || p.level === room.level)) ||
         (room.name && p.name === room.name);
     });
     if (match) {
-      S.indNavTarget.gid = match.properties.gid;
-      selectRoom(match);
+      // 以室外路线实际抵达楼栋的坐标作为 1F 入楼点，再用真实走廊 A* 自动规划到目标房间
+      const approachPt = (rt.coords && rt.coords.length) ? rt.coords[rt.coords.length - 1] : centroid(b);
+      const startSpec = { level: entryLv, gid: null, lngLat: approachPt, label: '楼栋入口' };
+      const endSpec = {
+        level: match.properties.level ?? targetLv,
+        gid: match.properties.gid,
+        lngLat: polyCentroid(match.geometry),
+        label: match.properties.no || match.properties.name || '目标房间',
+      };
+      planSameBuildingIndoor(startSpec, endSpec);
     }
   }
 }
 
 function initRoute() {
   $('#rgo').onclick = doRoute;
+  const rStartNav = $('#rStartNav');
+  if (rStartNav) rStartNav.onclick = () => enterNavFocusMode();
   const useMyPos = $('#ruseMyPos');
-  if (useMyPos) {
-    useMyPos.onclick = () => {
-      locate(true);
-    };
-  }
+  if (useMyPos) useMyPos.onclick = () => locate(true);
   const rEnterIndoor = $('#rEnterIndoor');
-  if (rEnterIndoor) {
-    rEnterIndoor.onclick = () => enterIndoorNavFromRoute();
-  }
-  const btnEnterInd = $('#btnEnterIndoorNav');
-  if (btnEnterInd) btnEnterInd.onclick = () => enterIndoorNavFromRoute();
-  const btnDismissInd = $('#btnDismissIndoorPrompt');
-  if (btnDismissInd) {
-    btnDismissInd.onclick = () => {
-      S.indoorPromptDismissed = true;
-      hideNearIndoorPrompt();
+  if (rEnterIndoor) rEnterIndoor.onclick = () => enterIndoorNavFromRoute();
+
+  // 专注导航模式控件
+  const navRecenter = $('#navRecenter');
+  if (navRecenter) {
+    navRecenter.onclick = () => {
+      const pt = S.myPos || (S.route && S.route.coords && S.route.coords[0]);
+      if (pt) cam({ center: pt, zoom: 18.6, pitch: 52, duration: 500 });
     };
   }
+  const navShowSteps = $('#navShowSteps');
+  if (navShowSteps) {
+    navShowSteps.onclick = () => {
+      const rs = $('#routeSheet');
+      rs.classList.toggle('show');
+      if (rs.classList.contains('show')) fitMobileSheet(rs);
+    };
+  }
+  const navBotIndoor = $('#navBotIndoor');
+  if (navBotIndoor) navBotIndoor.onclick = () => enterIndoorNavFromRoute();
+  const navBotStop = $('#navBotStop');
+  if (navBotStop) navBotStop.onclick = () => clearRoute();
+
   $('#rswap').onclick = () => {
     const a = $('#rfrom').value, b = $('#rto').value;
     $('#rfrom').value = b; $('#rto').value = a;
@@ -1413,17 +1500,17 @@ function initRoute() {
   $('#rclear').onclick = () => clearRoute();
   $('#rtclose').onclick = () => {
     $('#routeSheet').classList.remove('show');
-    $$('.dockbtn').forEach((x) => x.classList.toggle('active', x.dataset.tab === 'map'));
+    if (!S.navFocused) $$('.dockbtn').forEach((x) => x.classList.toggle('active', x.dataset.tab === 'map'));
   };
 }
 
 function clearRoute() {
   stopRouteWatch();
+  exitNavFocusMode();
   S.route = null;
   S.toPick = null;
   S.indNavTarget = null;
-  S.indoorPromptDismissed = false;
-  hideNearIndoorPrompt();
+  S.indPlan = null;
   const rs = S.map && S.map.getSource('route');
   if (rs) rs.setData({ type: 'FeatureCollection', features: [] });
   for (const m of S.markers.route) m.remove();
@@ -1434,6 +1521,8 @@ function clearRoute() {
   $('#rsteps').innerHTML = '';
   const rc = $('#rclear');
   if (rc) rc.style.display = 'none';
+  const rsn = $('#rStartNav');
+  if (rsn) rsn.style.display = 'none';
   const rei = $('#rEnterIndoor');
   if (rei) rei.style.display = 'none';
   $('#routeSheet').classList.remove('show');
@@ -1491,28 +1580,44 @@ function updateLiveNavProgress(lng, lat) {
   const remMin = Math.max(1, Math.round(rem / 75));
   const indoor = S.route.indoorHtml || '';
   const sum = $('#rsummary');
+  // 找到当前离定位点最近的下一步转向提示
+  let curStep = S.route.steps[0];
+  let bestStepD = Infinity;
+  for (const st of S.route.steps) {
+    const pt = st.coords && st.coords[0];
+    if (!pt) continue;
+    const d = haversineM(lng, lat, pt[0], pt[1]);
+    if (d < bestStepD) { bestStepD = d; curStep = st; }
+  }
+  const stepText = (curStep && curStep.text) || S.route.firstStep || '沿路线步行';
+  const stepKind = (curStep && curStep.kind) || 'start';
+
   if (rem <= 18) {
     sum.innerHTML = `<b style="color:var(--accent-2)">已到达终点附近</b>${indoor}`;
-    notifyHostNav({
-      active: true,
-      dest: S.route.destLabel || '目的地',
-      remainMeters: 0,
-      totalMeters: Math.round(S.route.dist || 1),
-      minutes: 0,
-      nextStep: '已到达目的地附近，可开启楼内导航',
-    });
+    if (S.navFocused) {
+      notifyHostNav({
+        active: true,
+        dest: S.route.destLabel || '目的地',
+        remainMeters: 0,
+        totalMeters: Math.round(S.route.dist || 1),
+        minutes: 0,
+        nextStep: '已到达目的地附近，可开启楼内导航',
+      });
+    }
   } else {
     sum.innerHTML = `剩余 <b>${fmtDist(rem)}</b> · 约 <b>${remMin}</b> 分钟（全程 ${fmtDist(S.route.dist)}）${indoor}`;
-    notifyHostNav({
-      active: true,
-      dest: S.route.destLabel || '目的地',
-      remainMeters: Math.round(rem),
-      totalMeters: Math.round(S.route.dist || rem),
-      minutes: remMin,
-      nextStep: S.route.firstStep || '沿路线步行',
-    });
+    if (S.navFocused) {
+      notifyHostNav({
+        active: true,
+        dest: S.route.destLabel || '目的地',
+        remainMeters: Math.round(rem),
+        totalMeters: Math.round(S.route.dist || rem),
+        minutes: remMin,
+        nextStep: stepText,
+      });
+    }
   }
-  updateNearIndoorPrompt(rem);
+  updateFocusNavHud(rem, remMin, stepText, stepKind);
 }
 
 function stopRouteWatch() {
@@ -1620,6 +1725,7 @@ function ensureFrom() {
 
 function doRoute() {
   if (S.indoor) exitIndoor(true);
+  exitNavFocusMode();
   if (!ensureFrom()) {
     $('#routeSheet').classList.add('show');
     fitMobileSheet($('#routeSheet'));
@@ -1628,8 +1734,20 @@ function doRoute() {
     return;
   }
   if (!S.toPick) { toast('请先选择终点'); return; }
-  const g = S.walk;
   const from = S.fromPick, to = S.toPick;
+  // 同栋楼内起终点：直接进入楼内真实走廊寻路，不走室外绕路
+  if (from.building && to.building && from.building.mapid === to.building.mapid && from.room && to.room) {
+    (async () => {
+      await enterBuilding(to.building, from.room.level ?? 1);
+      planSameBuildingIndoor(
+        { level: from.room.level ?? 1, gid: from.room.gid, lngLat: from.room.center, label: from.room.label || from.room.no || '起点' },
+        { level: to.room.level ?? 1, gid: to.room.gid, lngLat: to.room.center, label: to.room.label || to.room.no || '终点' },
+      );
+    })();
+    return;
+  }
+
+  const g = S.walk;
   const r = G.aStar(g, from.node, to.node);
   if (!r) { toast('这两点之间暂无步行路径'); return; }
 
@@ -1648,7 +1766,6 @@ function doRoute() {
       isIndoorStep: true,
     });
   }
-  S.indoorPromptDismissed = false;
   S.route = {
     coords,
     steps,
@@ -1677,7 +1794,7 @@ function doRoute() {
   }
 
   const box = coords.reduce((acc, c) => acc.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0]));
-  // 平滑保留适度 3D 视角并沿出发方向略微倾斜，不再突兀拍平闪烁
+  // 路线预览态：平滑展示全程 3D 俯瞰，点「开始导航」才进入纯净专注模式
   const wide = window.innerWidth > 820;
   const opt3d = $('#opt3d');
   const keep3d = !opt3d || opt3d.checked !== false;
@@ -1690,12 +1807,14 @@ function doRoute() {
     duration: S.instant ? 0 : 750,
   });
 
-  // 摘要 + 步骤 + 结束按钮 + 楼内导航入口 + 灵动岛同步
+  // 路线预览摘要 + 「▶ 开始导航」按钮 + 步骤列表
   const sum = $('#rsummary');
   sum.classList.add('show');
-  sum.innerHTML = `全程 <b>${fmtDist(steps.total)}</b> · 约 <b>${steps.minutes}</b> 分钟${indoor}`;
+  sum.innerHTML = `路线预览 · 全程 <b>${fmtDist(steps.total)}</b> · 约 <b>${steps.minutes}</b> 分钟${indoor}`;
   const rc = $('#rclear');
   if (rc) rc.style.display = '';
+  const rsn = $('#rStartNav');
+  if (rsn) rsn.style.display = '';
   const hasDestIndoor = to.building && (S.index.floors[to.building.mapid] || []).length > 0;
   const rei = $('#rEnterIndoor');
   if (rei) rei.style.display = hasDestIndoor ? '' : 'none';
@@ -1725,17 +1844,6 @@ function doRoute() {
   }
   $('#routeSheet').classList.add('show');
   fitMobileSheet($('#routeSheet'));
-  notifyHostNav({
-    active: true,
-    dest: S.route.destLabel,
-    remainMeters: Math.round(steps.total),
-    totalMeters: Math.round(steps.total),
-    minutes: steps.minutes,
-    nextStep: S.route.firstStep,
-  });
-  if (S.myPos) updateLiveNavProgress(S.myPos[0], S.myPos[1]);
-  else updateNearIndoorPrompt(steps.total);
-  startRouteWatch();
 }
 
 /* ============================================================ 课表 */
@@ -2176,19 +2284,88 @@ function initIndoorModal() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.indoor) exitIndoor(); });
 
   $('#indQ').addEventListener('input', (e) => renderIndRoomList(e.target.value));
-  $$('#indFilters .indf').forEach((btn) => {
+  $$('#indFilters .indf[data-kind]').forEach((btn) => {
     btn.onclick = () => {
       S.indFilter = btn.dataset.kind || 'all';
-      $$('#indFilters .indf').forEach((x) => x.classList.toggle('on', x === btn));
+      $$('#indFilters .indf[data-kind]').forEach((x) => x.classList.toggle('on', x === btn));
       drawIndoor();
       renderIndRoomList($('#indQ').value);
     };
   });
+  const btnNearestWc = $('#indNearestWc');
+  if (btnNearestWc) {
+    btnNearestWc.onclick = () => {
+      if (!S.indoor || !S.roomGeo) return;
+      const b = S.byMapid.get(S.indoor.bmap);
+      const curLv = S.indoor.level;
+      const startSpec = (S.indStart && S.indStart.bmap === S.indoor.bmap)
+        ? S.indStart
+        : (S.roomPick && S.roomPick.bmap === S.indoor.bmap
+          ? { level: S.roomPick.level, gid: S.roomPick.gid, lngLat: S.roomPick.center, label: S.roomPick.label || '当前房间' }
+          : { level: curLv, gid: null, lngLat: b ? centroid(b) : [0, 0], label: `${curLv}F 当前位置` });
+      const wc = IN.findNearestFacilityRoom(S.roomGeo.features, startSpec.level, startSpec.lngLat, 'wc');
+      if (!wc) { toast('该楼栋暂未标注卫生间'); return; }
+      const endSpec = {
+        level: wc.properties.level ?? curLv,
+        gid: wc.properties.gid,
+        lngLat: polyCentroid(wc.geometry),
+        label: wc.properties.name || wc.properties.no || '卫生间',
+      };
+      if (planSameBuildingIndoor(startSpec, endSpec)) {
+        toast(`已规划最近卫生间（${endSpec.level}F · 约 ${S.indPlan.totalMeters} 米）`);
+      }
+    };
+  }
+  const navJump = $('#indNavJump');
+  if (navJump) {
+    navJump.onclick = () => {
+      const lv = Number(navJump.dataset.lv);
+      const b = S.byMapid.get(S.indoor && S.indoor.bmap);
+      if (!isFinite(lv) || !S.indoor) return;
+      S.indoor.level = lv;
+      resetIndView();
+      drawIndoor();
+      if (b) renderFloorRail(b, lv);
+      renderIndRoomList($('#indQ').value);
+    };
+  }
   const navExit = $('#indNavExit');
   if (navExit) {
     navExit.onclick = () => {
       S.indNavTarget = null;
+      S.indPlan = null;
+      S.indStart = null;
+      const b = S.byMapid.get(S.indoor && S.indoor.bmap);
       drawIndoor();
+      if (b) renderFloorRail(b, S.indoor.level);
+    };
+  }
+  const btnSetStart = $('#indSetStart');
+  if (btnSetStart) {
+    btnSetStart.onclick = () => {
+      const pick = S.roomPick;
+      const b = S.byMapid.get(S.indoor && S.indoor.bmap);
+      if (!pick || !S.indoor) return;
+      S.indStart = {
+        bmap: S.indoor.bmap,
+        level: pick.level,
+        gid: pick.gid,
+        lngLat: pick.center,
+        label: pick.label || pick.no || '起点房间',
+      };
+      // 同时写入室外路线起点，方便同楼或跨楼切换
+      const n = G.nearestNode(S.walk, pick.center[0], pick.center[1]);
+      S.fromPick = {
+        lngLat: pick.center,
+        node: n.node,
+        label: `${(b && b.name) || ''} ${S.indStart.label}`.trim(),
+        building: b || null,
+        room: pick,
+      };
+      $('#rfrom').value = S.fromPick.label;
+      S.indPlan = null;
+      drawIndoor();
+      toast(`已将 ${S.indStart.level}F ${S.indStart.label} 设为楼内起点，请再点目标房间`, 2800);
     };
   }
   $('#indZoomIn').onclick = () => zoomInd(1.28);
@@ -2201,8 +2378,27 @@ function initIndoorModal() {
   };
   $('#indSelRoute').onclick = async () => {
     const pick = S.roomPick;
+    if (!pick) return;
+    // 若已在同一栋楼设置了楼内起点，直接在楼内用真实走廊 A* 规划（同层直达 / 跨层选最优楼梯）
+    if (S.indoor && S.indStart && S.indStart.bmap === S.indoor.bmap) {
+      if (S.indStart.gid != null && S.indStart.gid === pick.gid) {
+        toast('起点和终点是同一间房');
+        return;
+      }
+      const ok = planSameBuildingIndoor(S.indStart, {
+        level: pick.level,
+        gid: pick.gid,
+        lngLat: pick.center,
+        label: pick.label || pick.no || '终点房间',
+      });
+      if (ok) {
+        toast(`已规划楼内走廊路线（约 ${S.indPlan.totalMeters} 米）`);
+        return;
+      }
+    }
     exitIndoor();
-    if (pick) { await setRouteTo('room', pick); doRoute(); }
+    await setRouteTo('room', pick);
+    doRoute();
   };
 
   function zoomInd(factor, cx = 500, cy = 350) {

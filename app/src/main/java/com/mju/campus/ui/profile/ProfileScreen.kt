@@ -688,6 +688,7 @@ fun ProfileScreen(
                         val health = remember(healthTick) {
                             com.mju.campus.notify.ReminderAlarms.checkHealth(context)
                         }
+                        val testFeedback by com.mju.campus.notify.ReminderAlarms.testFeedback.collectAsState()
                         val nextAlarm = remember(courses, settings, scheduleTiming, healthTick) {
                             com.mju.campus.notify.ClassReminders.nextReminderPreview(
                                 courses = courses,
@@ -696,7 +697,7 @@ fun ProfileScreen(
                             )
                         }
 
-                        // 提醒通路体检卡（根治 Android 14/15 及国产 ROM 提醒不响）
+                        // 提醒通路体检卡（根治 Android 14/15 及国产 ROM 提醒不响 / 横幅静音）
                         GlassCard(
                             tint = if (health.allGood) LiquidColors.Mint else LiquidColors.Orange,
                             contentPadding = PaddingValues(16.dp)
@@ -717,6 +718,17 @@ fun ProfileScreen(
                                             notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                                         }
                                         com.mju.campus.notify.ReminderAlarms.openNotificationSettings(context)
+                                    }
+                                )
+                                ReminderHealthRow(
+                                    label = "悬浮横幅与响铃（国产系统默认关闭）",
+                                    ok = health.testChannelImportance >= android.app.NotificationManager.IMPORTANCE_HIGH && health.notificationsEnabled,
+                                    actionText = "去开启",
+                                    onAction = {
+                                        com.mju.campus.notify.ReminderAlarms.openChannelSettings(
+                                            context,
+                                            com.mju.campus.notify.ClassReminders.CHANNEL_ID
+                                        )
                                     }
                                 )
                                 ReminderHealthRow(
@@ -755,22 +767,67 @@ fun ProfileScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
 
-                                GlassButton(
-                                    text = "5 秒后发送真实闹钟测试通知",
-                                    primary = true,
-                                    onClick = {
-                                        if (!com.mju.campus.notify.ReminderAlarms.canPostNotifications(context)) {
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                                notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    GlassButton(
+                                        text = "立即发测试通知",
+                                        primary = true,
+                                        onClick = {
+                                            if (!com.mju.campus.notify.ReminderAlarms.canPostNotifications(context)) {
+                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                    notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                                }
+                                                Toast.makeText(context, "请先授予通知权限", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                val msg = com.mju.campus.notify.ReminderAlarms.sendImmediateTestNotification(context)
+                                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                             }
-                                            Toast.makeText(context, "请先授予通知权限后再测", Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            com.mju.campus.notify.ReminderAlarms.scheduleSelfTest(context, delaySeconds = 5)
-                                            Toast.makeText(context, "已排程系统闹钟，5 秒后弹出测试通知（可切后台或锁屏验证）", Toast.LENGTH_LONG).show()
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    GlassButton(
+                                        text = "5 秒闹钟测试",
+                                        onClick = {
+                                            if (!com.mju.campus.notify.ReminderAlarms.canPostNotifications(context)) {
+                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                    notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                                }
+                                                Toast.makeText(context, "请先授予通知权限", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                val mode = com.mju.campus.notify.ReminderAlarms.scheduleSelfTest(context, delaySeconds = 5)
+                                                Toast.makeText(context, "已通过「$mode」排程，5 秒后触发", Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+
+                                testFeedback?.let { fb ->
+                                    Text(
+                                        fb.detail,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (fb.deliveredToShade) LiquidColors.Mint else LiquidColors.Orange
+                                    )
+                                    if (fb.deliveredToShade) {
+                                        TextButton(
+                                            onClick = {
+                                                com.mju.campus.notify.ReminderAlarms.openChannelSettings(
+                                                    context,
+                                                    com.mju.campus.notify.ReminderAlarms.TEST_CHANNEL_ID
+                                                )
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+                                        ) {
+                                            Text(
+                                                "下拉通知栏看得到但顶部没横幅？点此开启「悬浮通知」 ›",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = LiquidColors.Blue
+                                            )
                                         }
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+                                    }
+                                }
                             }
                         }
 
