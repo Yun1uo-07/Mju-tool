@@ -2,6 +2,7 @@ package com.mju.campus.data.reserve
 
 import com.mju.campus.data.AppRepository
 import com.mju.campus.data.SecureStore
+import com.mju.campus.data.jwglxt.MjuCasClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -33,6 +34,8 @@ class ReserveController(
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val refreshMutex = Mutex()
     private var loaded = false
+    @Volatile private var userLoggedOutManually = false
+    @Volatile private var autoLoginCooldownUntil = 0L
 
     private val _state = MutableStateFlow(ReserveUiState())
     val state: StateFlow<ReserveUiState> = _state.asStateFlow()
@@ -46,14 +49,82 @@ class ReserveController(
                     _state.value = _state.value.copy(session = saved)
                 }
             }
-            if (_state.value.session.isLoggedIn && (force || _state.value.venues.isEmpty())) {
-                refreshDashboard()
+            val jwgl = repo.jwglConfig.first()
+            val hasCas = jwgl.username.isNotBlank() && jwgl.passwordEnc.isNotBlank()
+            _state.value = _state.value.copy(hasSavedCasCredentials = hasCas)
+
+            if (_state.value.session.isLoggedIn) {
+                if (force || _state.value.venues.isEmpty()) refreshDashboard()
+            } else if (hasCas && !userLoggedOutManually && System.currentTimeMillis() >= autoLoginCooldownUntil) {
+                // 已绑定教务统一身份认证且未手动退出 → 打开即无感自动登录图书馆
+                loginWithSavedCasInternal(silent = true)
             }
         }
     }
 
+    /** 手动点击「使用已绑教务账号一键登录」时调用，清除手动退出标记与冷却。 */
+    fun loginWithSavedCas() {
+        userLoggedOutManually = false
+        autoLoginCooldownUntil = 0L
+        scope.launch(Dispatchers.IO) {
+            loginWithSavedCasInternal(silent = false)
+        }
+    }
+
+    private suspend fun loginWithSavedCasInternal(silent: Boolean) {
+        if (_state.value.autoLoggingIn) return
+        _state.value = _state.value.copy(autoLoggingIn = true, error = null)
+        try {
+            val session = exchangeCasForReserveSession()
+            if (session != null) {
+                _state.value = _state.value.copy(
+                    session = session,
+                    autoLoggingIn = false,
+                    error = null,
+                    notice = if (silent) "已自动复用统一身份认证登录图书馆" else "登录成功（${session.displayName}）"
+                )
+                refreshDashboard()
+            } else {
+                _state.value = _state.value.copy(
+                    autoLoggingIn = false,
+                    error = if (silent) null else "未找到已保存的教务统一身份认证密码，请使用网页登录"
+                )
+            }
+        } catch (e: MjuCasClient.CasException) {
+            autoLoginCooldownUntil = System.currentTimeMillis() + 60_000L
+            _state.value = _state.value.copy(
+                autoLoggingIn = false,
+                error = "自动登录未通过（${e.message}），可点下方「统一身份认证网页登录」"
+            )
+        } catch (e: Exception) {
+            autoLoginCooldownUntil = System.currentTimeMillis() + 60_000L
+            _state.value = _state.value.copy(
+                autoLoggingIn = false,
+                error = friendlyNetworkError(e)
+            )
+        }
+    }
+
+    /** 用本机加密保存的教务统一身份认证学号/密码走 OAuth2 拿 code 并换取图书馆会话。 */
+    private suspend fun exchangeCasForReserveSession(): ReserveSession? {
+        val jwgl = repo.jwglConfig.first()
+        if (jwgl.username.isBlank() || jwgl.passwordEnc.isBlank()) return null
+        val password = runCatching { SecureStore.decrypt(jwgl.passwordEnc) }.getOrDefault("")
+        if (password.isBlank()) return null
+        val code = MjuCasClient().loginForOAuthCode(
+            username = jwgl.username,
+            password = password,
+            authorizeUrl = ReserveApi.OAUTH_AUTHORIZE_URL
+        )
+        val session = api.exchangeOAuthCode(code)
+        persistSession(session)
+        loaded = true
+        return session
+    }
+
     /** 保存来自 OAuth WebView localStorage 提取的会话并立即刷新首页数据。 */
     fun saveSessionFromWeb(rawJson: String) {
+        userLoggedOutManually = false
         scope.launch(Dispatchers.IO) {
             val parsed = runCatching {
                 json.decodeFromString(ReserveSession.serializer(), rawJson)
@@ -75,9 +146,14 @@ class ReserveController(
     }
 
     fun logout() {
+        userLoggedOutManually = true
         scope.launch(Dispatchers.IO) {
             repo.saveReserveAuthEnc("")
-            _state.value = ReserveUiState(notice = "已退出图书馆预约账号")
+            val hasCas = _state.value.hasSavedCasCredentials
+            _state.value = ReserveUiState(
+                hasSavedCasCredentials = hasCas,
+                notice = "已退出图书馆预约账号"
+            )
         }
     }
 
@@ -444,6 +520,14 @@ class ReserveController(
                         persistSession(merged)
                         _state.value = _state.value.copy(session = merged)
                         merged
+                    } else if (!userLoggedOutManually && System.currentTimeMillis() >= autoLoginCooldownUntil) {
+                        // refresh_token 也过期时，直接复用教务统一身份认证静默重登
+                        runCatching { exchangeCasForReserveSession() }
+                            .onSuccess { s ->
+                                if (s != null) _state.value = _state.value.copy(session = s)
+                            }
+                            .onFailure { autoLoginCooldownUntil = System.currentTimeMillis() + 60_000L }
+                            .getOrNull()
                     } else null
                 }
             } ?: throw e

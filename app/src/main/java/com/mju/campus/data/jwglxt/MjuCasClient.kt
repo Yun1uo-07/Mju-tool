@@ -119,6 +119,19 @@ class MjuCasClient {
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
+    /**
+     * 供 OAuth2 授权链（如图书馆预约）使用的独立不跟跳转客户端：
+     * 不挂 jwglSecurityInterceptor（否则 302 跳回 reserve.mju.edu.cn:7090 时会被拦截），
+     * 代码层显式校验只请求 authserver.mju.edu.cn，并在收到目标 redirect 的 ?code= 时立即停止。
+     */
+    private val oauthHttp: OkHttpClient = MjuHttp.reserve.newBuilder()
+        .cookieJar(jar)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .build()
+
     private val casBase = "https://authserver.mju.edu.cn/authserver"
     private val service = "http://jwgl.mju.edu.cn/sso/zfiotlogin"
     private val jwglHost = "jwgl.mju.edu.cn"
@@ -237,6 +250,149 @@ class MjuCasClient {
     }
 
     /**
+     * 复用同一套闽江统一身份认证（Apereo CAS）走 OAuth2 授权链，直接拿回一次性 `code`
+     * （例如图书馆预约 `oauth2.0/authorize` → `login?service=...callbackAuthorize` → `302 reserve:7090/?code=ST-...`）。
+     *
+     * 全程仅访问 `authserver.mju.edu.cn`，拿到回跳 `Location` 中的 `code` 即立即停止，
+     * 不再发起对目标业务页面的 GET，避免浪费一次性 code。
+     */
+    fun loginForOAuthCode(
+        username: String,
+        password: String,
+        authorizeUrl: String
+    ): String {
+        // ---- ① 访问 oauth2.0/authorize，拿到 authserver 会话并跟到 login?service=...callbackAuthorize ----
+        val loginUrl = try {
+            val req = Request.Builder().url(authorizeUrl)
+                .header("User-Agent", MjuHttp.UA)
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+                .get()
+                .build()
+            oauthHttp.newCall(req).execute().use { r ->
+                val loc = r.header("Location").orEmpty()
+                extractOAuthCode(loc)?.let { return it }
+                if (r.code in listOf(301, 302, 303, 307, 308) && loc.isNotBlank()) {
+                    authorizeUrl.toHttpUrlOrNull()?.resolve(loc)?.toString() ?: loc
+                } else {
+                    authorizeUrl
+                }
+            }
+        } catch (e: CasException) {
+            throw e
+        } catch (e: Exception) {
+            throw CasException(Reason.NETWORK, "连不上统一身份认证，请检查网络", e)
+        }
+
+        if (!loginUrl.startsWith("https://authserver.mju.edu.cn/")) {
+            throw CasException(Reason.PROTOCOL_CHANGED, "OAuth 授权未跳转到统一身份认证，请改用网页登录")
+        }
+
+        val page = try {
+            getWith(oauthHttp, loginUrl)
+        } catch (e: CasException) {
+            throw e
+        } catch (e: Exception) {
+            throw CasException(Reason.NETWORK, "打开统一身份认证页失败，请检查网络", e)
+        }
+        val execution = Regex("name=\"execution\"\\s+value=\"([^\"]+)\"")
+            .find(page)?.groupValues?.getOrNull(1)
+            ?: throw CasException(Reason.PROTOCOL_CHANGED, "认证页结构变了（找不到 execution），请改用网页登录")
+
+        // ---- ② 取实时公钥 ----
+        val pubKeyJson = try {
+            getWith(oauthHttp, "$casBase/v2/getPubKey")
+        } catch (e: CasException) {
+            throw e
+        } catch (e: Exception) {
+            throw CasException(Reason.NETWORK, "获取登录公钥失败，请检查网络", e)
+        }
+        val pk = runCatching { json.parseToJsonElement(pubKeyJson).jsonObject }.getOrNull()
+            ?: throw CasException(Reason.PROTOCOL_CHANGED, "公钥接口返回的不是 JSON")
+        val modulus = pk["modulus"]?.jsonPrimitive?.content
+            ?: throw CasException(Reason.PROTOCOL_CHANGED, "公钥接口没有 modulus")
+        val exponent = pk["exponent"]?.jsonPrimitive?.content ?: "10001"
+
+        // ---- ③ 裸 RSA 加密并提交 CAS 表单 ----
+        val cipher = rawRsaEncrypt(password, modulus, exponent)
+        val form = FormBody.Builder()
+            .add("username", username)
+            .add("password", cipher)
+            .add("execution", execution)
+            .add("_eventId", "submit")
+            .add("authcode", "")
+            .add("rememberMe", "false")
+            .build()
+
+        var nextUrl: String?
+        try {
+            oauthHttp.newCall(
+                Request.Builder().url(loginUrl)
+                    .header("User-Agent", MjuHttp.UA)
+                    .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                    .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+                    .header("Referer", loginUrl)
+                    .header("Origin", "https://authserver.mju.edu.cn")
+                    .post(form)
+                    .build()
+            ).execute().use { r ->
+                val loc = r.header("Location").orEmpty()
+                extractOAuthCode(loc)?.let { return it }
+                if (r.code !in listOf(301, 302, 303, 307, 308) || loc.isBlank()) {
+                    val body = r.body?.string().orEmpty()
+                    val errMsg = extractError(body)
+                    throw CasException(classify(r.code, errMsg), userMessageOf(r.code, errMsg))
+                }
+                nextUrl = loginUrl.toHttpUrlOrNull()?.resolve(loc)?.toString() ?: loc
+            }
+        } catch (e: CasException) {
+            throw e
+        } catch (e: Exception) {
+            throw CasException(Reason.NETWORK, "提交统一身份认证失败，请检查网络", e)
+        }
+
+        // ---- ④ 仅在 authserver 域内跟随 302，拿到回跳 Location 里的 ?code= 即返回 ----
+        var cur = nextUrl
+        for (hop in 0 until 8) {
+            val target = cur ?: break
+            extractOAuthCode(target)?.let { return it }
+            if (!target.startsWith("https://authserver.mju.edu.cn/")) {
+                throw CasException(Reason.PROTOCOL_CHANGED, "统一身份认证跳转地址不含授权码，请改用网页登录")
+            }
+            val req = Request.Builder().url(target)
+                .header("User-Agent", MjuHttp.UA)
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+                .get()
+                .build()
+            val resolvedNext = try {
+                oauthHttp.newCall(req).execute().use { r ->
+                    val loc = r.header("Location").orEmpty()
+                    extractOAuthCode(loc)?.let { return it }
+                    if (r.code in listOf(301, 302, 303, 307, 308) && loc.isNotBlank()) {
+                        target.toHttpUrlOrNull()?.resolve(loc)?.toString() ?: loc
+                    } else {
+                        null
+                    }
+                }
+            } catch (e: CasException) {
+                throw e
+            } catch (e: Exception) {
+                throw CasException(Reason.NETWORK, "统一身份认证授权跳转失败，请检查网络", e)
+            }
+            cur = resolvedNext
+        }
+        throw CasException(Reason.PROTOCOL_CHANGED, "未能自动获取图书馆授权码，请改用网页登录")
+    }
+
+    internal fun extractOAuthCode(url: String): String? {
+        if (url.isBlank()) return null
+        val m = Regex("[?&]code=([^&#]+)").find(url)?.groupValues?.getOrNull(1) ?: return null
+        val decoded = runCatching { java.net.URLDecoder.decode(m, "UTF-8") }.getOrDefault(m)
+        return decoded.takeIf { it.isNotBlank() }
+    }
+
+    /**
      * jsbn `RSAUtils.encryptedString(key, password.reversed())` 的等价实现。
      *
      * 页面里是「密码倒序 → jsbn 小端读字节」，两步抵消，净效果就是
@@ -308,7 +464,9 @@ class MjuCasClient {
         Reason.UNKNOWN -> "登录失败（HTTP $code）"
     }
 
-    private fun get(url: String): String {
+    private fun get(url: String): String = getWith(http, url)
+
+    private fun getWith(client: OkHttpClient, url: String): String {
         val req = Request.Builder().url(url)
             .header("User-Agent", MjuHttp.UA)
             .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
@@ -316,7 +474,7 @@ class MjuCasClient {
             .header("Upgrade-Insecure-Requests", "1")
             .get()
             .build()
-        http.newCall(req).execute().use { r ->
+        client.newCall(req).execute().use { r ->
             if (r.code >= 500) {
                 throw CasException(Reason.NETWORK, "认证服务返回 ${r.code}")
             }

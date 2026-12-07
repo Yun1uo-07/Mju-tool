@@ -170,45 +170,80 @@ fun ReserveScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (!state.session.isLoggedIn) {
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    tint = LiquidColors.Teal,
-                    contentPadding = PaddingValues(20.dp)
-                ) {
-                    Column(
-                        Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                if (state.autoLoggingIn) {
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        tint = LiquidColors.Teal,
+                        contentPadding = PaddingValues(24.dp)
                     ) {
-                        Box(
-                            Modifier
-                                .size(54.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(LiquidColors.Teal.copy(alpha = 0.18f)),
-                            contentAlignment = Alignment.Center
+                        Column(
+                            Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(Icons.Outlined.LocalLibrary, null, tint = LiquidColors.Teal, modifier = Modifier.size(30.dp))
+                            CircularProgressIndicator(Modifier.size(30.dp), strokeWidth = 2.5.dp, color = LiquidColors.Teal)
+                            Text("正在复用教务统一身份认证…", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(
+                                "无需重复输入密码，正在自动换取图书馆预约会话",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
                         }
-                        Text("登录图书馆预约系统", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(
-                            "通过统一身份认证授权一次，原生查看 5 类场馆实时余位、一键选座预约与扫码落座；令牌仅 AES-256 加密保存在本机。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        GlassButton(
-                            text = "统一身份认证登录",
-                            primary = true,
-                            onClick = { loginLauncher.launch(ReserveWebActivity.createLoginIntent(context)) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        GlassButton(
-                            text = "直接打开官方 H5 网页版",
-                            icon = Icons.Outlined.Language,
-                            onClick = { context.startActivity(ReserveWebActivity.createWebIntent(context)) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    }
+                } else {
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        tint = LiquidColors.Teal,
+                        contentPadding = PaddingValues(20.dp)
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(54.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(LiquidColors.Teal.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Outlined.LocalLibrary, null, tint = LiquidColors.Teal, modifier = Modifier.size(30.dp))
+                            }
+                            Text("登录图书馆预约系统", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                if (state.hasSavedCasCredentials) {
+                                    "检测到你已绑定教务统一身份认证，可直接一键复用登录，无需再次输入密码。"
+                                } else {
+                                    "通过统一身份认证授权一次，原生查看 5 类场馆实时余位、一键选座预约与扫码落座；令牌仅 AES-256 加密保存在本机。"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            if (state.hasSavedCasCredentials) {
+                                GlassButton(
+                                    text = "使用已绑教务账号一键登录",
+                                    primary = true,
+                                    onClick = controller::loginWithSavedCas,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            GlassButton(
+                                text = "统一身份认证网页登录",
+                                primary = !state.hasSavedCasCredentials,
+                                onClick = { loginLauncher.launch(ReserveWebActivity.createLoginIntent(context)) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            GlassButton(
+                                text = "直接打开官方 H5 网页版",
+                                icon = Icons.Outlined.Language,
+                                onClick = { context.startActivity(ReserveWebActivity.createWebIntent(context)) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
 

@@ -119,6 +119,8 @@ data class ReserveActionResult(
 data class ReserveUiState(
     val session: ReserveSession = ReserveSession(),
     val loading: Boolean = false,
+    val autoLoggingIn: Boolean = false,
+    val hasSavedCasCredentials: Boolean = false,
     val selectedType: ReserveRoomType = ReserveRoomType.READING_ROOM,
     val venues: List<ReserveVenue> = emptyList(),
     val currentRecords: List<ReserveRecord> = emptyList(),

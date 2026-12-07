@@ -32,6 +32,33 @@ class ReserveApi {
 
     class UnauthorizedException(message: String = "图书馆登录态已过期") : Exception(message)
 
+    /** 用统一身份认证回跳的 OAuth2 `code` 换取图书馆 Blade-Auth 令牌。 */
+    fun exchangeOAuthCode(code: String): ReserveSession {
+        if (code.isBlank()) error("统一身份认证授权码为空")
+        val form = FormBody.Builder()
+            .add("grant_type", "app_oauth")
+            .add("code", code)
+            .add("tenantId", TENANT_ID)
+            .add("scope", "all")
+            .build()
+        val req = Request.Builder()
+            .url("$API_BASE/blade-auth/oauth/token")
+            .header("Accept", "application/json, text/plain, */*")
+            .header("Tenant-Id", TENANT_ID)
+            .header("Authorization", BASIC_AUTH)
+            .header("User-Type", "APP")
+            .header("Origin", ORIGIN)
+            .header("Referer", "$ORIGIN/")
+            .header("User-Agent", MjuHttp.UA)
+            .post(form)
+            .build()
+        val (httpCode, text) = http.newCall(req).execute().use { resp ->
+            resp.code to resp.body?.string().orEmpty().trim()
+        }
+        return parseTokenResponse(httpCode, text, fallbackRefresh = "")
+            ?: error("换取图书馆令牌失败（HTTP $httpCode）")
+    }
+
     fun refreshToken(refreshToken: String): ReserveSession? {
         if (refreshToken.isBlank()) return null
         val form = FormBody.Builder()
@@ -51,20 +78,35 @@ class ReserveApi {
             .header("User-Agent", MjuHttp.UA)
             .post(form)
             .build()
-        val text = http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return null
-            resp.body?.string().orEmpty()
+        val (httpCode, text) = http.newCall(req).execute().use { resp ->
+            resp.code to resp.body?.string().orEmpty().trim()
         }
+        if (httpCode >= 400) return null
+        return runCatching { parseTokenResponse(httpCode, text, fallbackRefresh = refreshToken) }.getOrNull()
+    }
+
+    internal fun parseTokenResponse(
+        httpCode: Int,
+        text: String,
+        fallbackRefresh: String
+    ): ReserveSession? {
+        if (!text.startsWith("{")) return null
         val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
-        val newToken = root.str("access_token")
-        if (newToken.isBlank()) return null
+        val payload = (root["data"] as? JsonObject) ?: root
+        val accessToken = payload.str("access_token")
+        if (accessToken.isBlank()) {
+            val err = root.str("msg").ifBlank { root.str("error_description") }
+            if (err.isNotBlank()) error(err)
+            if (httpCode >= 400) error("换取图书馆令牌失败（HTTP $httpCode）")
+            return null
+        }
         return ReserveSession(
-            token = newToken,
-            refreshToken = root.str("refresh_token").ifBlank { refreshToken },
-            userId = root.str("user_id"),
-            userName = root.str("user_name"),
-            realName = root.str("real_name"),
-            roleName = root.str("role_name"),
+            token = accessToken,
+            refreshToken = payload.str("refresh_token").ifBlank { fallbackRefresh },
+            userId = payload.str("user_id"),
+            userName = payload.str("user_name"),
+            realName = payload.str("real_name"),
+            roleName = payload.str("role_name"),
             updatedAt = System.currentTimeMillis()
         )
     }
