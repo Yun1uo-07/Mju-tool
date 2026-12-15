@@ -225,9 +225,25 @@ async function main() {
 
   let totalPorts = 0;
   let idlePorts = 0;
+  let wafBlockedCount = 0;
   for (const d of devices) {
     totalPorts += d.ports.length;
     idlePorts += d.ports.filter((p) => p.status === "idle").length;
+    if (d.error === "HTTP 405" || d.error === "HTTP 403") {
+      wafBlockedCount++;
+    }
+  }
+
+  if (totalPorts === 0) {
+    if (wafBlockedCount > 0) {
+      console.error(
+        `ERROR: Upstream Aliyun WAF blocked this runner IP (${wafBlockedCount}/${devices.length} HTTP 405/403). ` +
+          "Use a China mainland IP (e.g. Aliyun FC / Tencent SCF / domestic host / self-hosted runner)."
+      );
+      process.exit(3);
+    }
+    console.error("ERROR: 0 ports fetched across all devices; aborting without overwriting snapshot.");
+    process.exit(1);
   }
 
   const snapshot = {

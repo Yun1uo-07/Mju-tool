@@ -1,9 +1,11 @@
 name: Charger Live Snapshot
 
 on:
-  schedule:
-    # 每 5 分钟采集一次全校 23 台充电桩只读空口快照（零服务器、零域名、零成本）
-    - cron: '*/5 * * * *'
+  # 注意：实测 www.washpayer.com 接入了阿里云 WAF，会直接对 GitHub 托管机（海外 Azure IP）返回 HTTP 405。
+  # 因此默认关闭海外托管机 schedule 定时，避免每 5 分钟无效报错；
+  # 若挂载了国内 IP 的 self-hosted runner，可将下方 runs-on 改为 self-hosted 并恢复 schedule。
+  # schedule:
+  #   - cron: '*/5 * * * *'
   workflow_dispatch:
     inputs:
       purge_cdn:
