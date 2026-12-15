@@ -524,6 +524,17 @@ class ShowerHttpClient(
     //  BLE 蓝牙水表通道接口
     // ══════════════════════════════════════════════════════════
 
+    /**
+     * 仅覆写蓝牙三接口的 `phoneSystem` / `version`（同步 linyu v3.2.2 #25/#26/#27）：
+     * 服务端已拦截旧版蓝牙接口的 `phoneSystem=android` 请求并返回「系统版本错误,请更新到最新版本」，
+     * 这两个字段不参与蓝牙签名，覆写为 `ios` + `6.5.34` 即可恢复开阀、上传与失败上报。
+     */
+    internal fun bleCompatParams(params: Map<String, String>): Map<String, String> =
+        params + mapOf(
+            "phoneSystem" to ShowerConstants.BLE_COMPAT_PHONE_SYSTEM,
+            "version" to ShowerConstants.BLE_COMPAT_VERSION
+        )
+
     fun bleRateOrder(
         deviceId: String,
         macAddressNoColon: String,
@@ -546,16 +557,18 @@ class ShowerHttpClient(
         val obj = executeData(
             method = "POST",
             path = "/order/downRate/bluetooth/rateOrder",
-            params = mapOf(
-                "deviceId" to deviceId,
-                "macAddress" to macAddressNoColon,
-                "macType" to macType,
-                "bigTypeId" to bigTypeId,
-                "smallTypeId" to smallTypeId,
-                "protocolType" to protocolType,
-                "randomNumber" to randomNumber.lowercase(),
-                "xfModel" to xfModel,
-                "signature" to sig
+            params = bleCompatParams(
+                mapOf(
+                    "deviceId" to deviceId,
+                    "macAddress" to macAddressNoColon,
+                    "macType" to macType,
+                    "bigTypeId" to bigTypeId,
+                    "smallTypeId" to smallTypeId,
+                    "protocolType" to protocolType,
+                    "randomNumber" to randomNumber.lowercase(),
+                    "xfModel" to xfModel,
+                    "signature" to sig
+                )
             ),
             overrideSession = s,
             minIntervalMs = 300L
@@ -586,11 +599,13 @@ class ShowerHttpClient(
         val root = executeRaw(
             method = "POST",
             path = "/order/upload/bluetooth/data",
-            params = mapOf(
-                "protocolType" to protocolType,
-                "randomNumber" to randomNumber.lowercase(),
-                "xfData" to xfLower,
-                "signature" to sig
+            params = bleCompatParams(
+                mapOf(
+                    "protocolType" to protocolType,
+                    "randomNumber" to randomNumber.lowercase(),
+                    "xfData" to xfLower,
+                    "signature" to sig
+                )
             ),
             overrideSession = s,
             minIntervalMs = 300L
@@ -619,9 +634,11 @@ class ShowerHttpClient(
         executeData(
             method = "POST",
             path = "/order/upload/bluetooth/fail",
-            params = mapOf(
-                "consumeDate" to consumeDate,
-                "signature" to sig
+            params = bleCompatParams(
+                mapOf(
+                    "consumeDate" to consumeDate,
+                    "signature" to sig
+                )
             ),
             overrideSession = s,
             minIntervalMs = 300L

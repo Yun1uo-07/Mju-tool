@@ -118,6 +118,9 @@ object MjuHttp {
     /** 图书馆预约专用（reserve.mju.edu.cn:7090，共享连接池与 300ms 节流） */
     val reserve: OkHttpClient by lazy { sharedBase.newBuilder().build() }
 
+    /** 校园充电桩只读查询专用（www.washpayer.com，共享连接池与 300ms 节流） */
+    val charger: OkHttpClient by lazy { sharedBase.newBuilder().build() }
+
     /** 通用只读请求（公告、静态资源） */
     val plain: OkHttpClient by lazy { sharedBase.newBuilder().build() }
 }

@@ -1,0 +1,93 @@
+name: Charger Live Snapshot
+
+on:
+  schedule:
+    # 每 5 分钟采集一次全校 23 台充电桩只读空口快照（零服务器、零域名、零成本）
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      purge_cdn:
+        description: '推送后立即刷新 jsDelivr 国内边缘缓存'
+        required: false
+        default: true
+        type: boolean
+
+concurrency:
+  group: charger-live-snapshot
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check CHARGER_JWT secret
+        id: check_secret
+        env:
+          CHARGER_JWT: ${{ secrets.CHARGER_JWT }}
+        run: |
+          if [ -z "$CHARGER_JWT" ]; then
+            echo "CHARGER_JWT secret is not configured yet; skipping snapshot."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.check_secret.outputs.configured == 'true'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        if: steps.check_secret.outputs.configured == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Fetch 23-pile read-only snapshot
+        id: fetch
+        if: steps.check_secret.outputs.configured == 'true'
+        continue-on-error: true
+        env:
+          CHARGER_JWT: ${{ secrets.CHARGER_JWT }}
+          CHARGER_COOKIE: ${{ secrets.CHARGER_COOKIE }}
+          CHARGER_USER_CONTEXT: ${{ secrets.CHARGER_USER_CONTEXT }}
+        run: |
+          set +e
+          node tools/charger-snapshot/fetch_snapshot.mjs --out /tmp/status.json
+          code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Publish orphan single-commit branch charger-data
+        if: steps.check_secret.outputs.configured == 'true' && (steps.fetch.outputs.exit_code == '0' || steps.fetch.outputs.exit_code == '2')
+        run: |
+          mkdir -p /tmp/charger-data-repo
+          cd /tmp/charger-data-repo
+          git init -b charger-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cp /tmp/status.json ./status.json
+          git add status.json
+          git commit -m "chore(charger): update campus live snapshot"
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git push --force origin charger-data
+
+      - name: Purge jsDelivr edge cache
+        if: steps.check_secret.outputs.configured == 'true' && (steps.fetch.outputs.exit_code == '0' || steps.fetch.outputs.exit_code == '2') && (inputs.purge_cdn != false)
+        run: |
+          curl -fsS --max-time 10 "https://purge.jsdelivr.net/gh/${{ github.repository }}@charger-data/status.json" || true
+
+      - name: Report expired token clearly
+        if: steps.check_secret.outputs.configured == 'true' && steps.fetch.outputs.exit_code != '0'
+        run: |
+          if [ "${{ steps.fetch.outputs.exit_code }}" = "2" ]; then
+            echo "::error::CHARGER_JWT 已过期（401），请运行 tools/charger-snapshot/update_token.ps1 热更新 Secret。"
+          else
+            echo "::error::充电桩快照抓取失败（exit=${{ steps.fetch.outputs.exit_code }}），已保留上一份快照。"
+          fi
+          exit 1

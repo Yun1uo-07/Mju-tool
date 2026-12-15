@@ -70,11 +70,19 @@ class ShowerController(
     private var activeOpJob: Job? = null
     private var watchJob: Job? = null
 
-    private companion object {
+    internal companion object {
         const val BLE_STATE_PENDING_SETTLE = 3
         const val BLE_STATE_PENDING_SETTLE_ALT = 6
         const val BLE_CONSUMPTION_MIN_BYTES = 42
         const val BLE_ACK_OK = 0x80
+
+        /** `queryUsing` 提前回空闲后补发 `closeOrder`，若服务端明确告知订单已收口，仍视为已关闭（同步 linyu v3.2.2 #24）。 */
+        internal fun isAlreadyClosedCloseOrderMessage(message: String?): Boolean {
+            val text = message?.trim().orEmpty()
+            if (text.isEmpty()) return false
+            return listOf("已结束", "已关闭", "不存在", "已完成", "未在使用", "无订单", "已结算")
+                .any { text.contains(it) }
+        }
     }
 
     // ══════════════════════════════════════════════════════════
@@ -527,6 +535,27 @@ class ShowerController(
                         _usageState.value = running
                         startCloudWatch(running, targetSession)
                     } else {
+                        val isIdleWithoutReplacement = u == null || u.orderNo.isNullOrBlank()
+                        if (isIdleWithoutReplacement &&
+                            active.orderNo.isNotBlank() &&
+                            isCloudOrderStillUnsettledPreDeduct(active.snCode, active.orderNo, targetSession)
+                        ) {
+                            // 4G 表连续用水 10~15 分钟 queryUsing 缓存可能提前过期回空，
+                            // 但 consumeOrder/result 仍处于未结算预扣态 → 保持 Running 不误判自动关闭
+                            val running = ShowerUsageState.Running(
+                                snCode = active.snCode,
+                                orderNo = active.orderNo,
+                                deviceName = active.deviceName,
+                                isBle = false,
+                                preDeduct = Money.fromLi(active.preDeductLi),
+                                feeDescription = active.feeDescription.ifBlank { null },
+                                autoCloseSeconds = active.autoCloseSeconds,
+                                startedAtMillis = active.startedAtMillis
+                            )
+                            _usageState.value = running
+                            startCloudWatch(running, targetSession)
+                            return@withContext
+                        }
                         // 服务端已结束（可能闲置自动关停）→ 自动结算并清本地活跃单
                         val duration = ((System.currentTimeMillis() - active.startedAtMillis) / 1000L).coerceAtLeast(0L)
                         repo.updateShowerConfig { it.copy(activeOrder = null) }
@@ -856,6 +885,15 @@ class ShowerController(
                             emptyCount++
                             // 连续 2 次确认已结束，避免偶发网络空包误判
                             if (emptyCount >= 2) {
+                                val isIdleWithoutReplacement = u == null || u.orderNo.isNullOrBlank()
+                                if (isIdleWithoutReplacement &&
+                                    running.orderNo.isNotBlank() &&
+                                    isCloudOrderStillUnsettledPreDeduct(running.snCode, running.orderNo, targetSession)
+                                ) {
+                                    // 4G 表在线态缓存提前过期但仍处于未结算预扣态 → 不误判自动关闭
+                                    emptyCount = 0
+                                    continue
+                                }
                                 val duration = running.elapsedSeconds()
                                 repo.updateShowerConfig { it.copy(activeOrder = null) }
                                 _usageState.value = ShowerUsageState.Settling(
@@ -1215,7 +1253,10 @@ class ShowerController(
         }
         val closeAccepted = closeRes is ShowerResult.Ok ||
             closeRes is ShowerResult.DeviceBusy ||
-            (closeRes is ShowerResult.Remote && closeRes.message.contains("已在"))
+            (closeRes is ShowerResult.Remote && (
+                closeRes.message.contains("已在") ||
+                    isAlreadyClosedCloseOrderMessage(closeRes.message)
+                ))
 
         // 复核 queryUsing，最多 9 次（约 9 秒）——绝不轻信 closeOrder 的 success:true
         _usageState.value = ShowerUsageState.Closing(
@@ -1233,6 +1274,13 @@ class ShowerController(
                     val u = r.value
                     val ended = u == null || u.orderNo.isNullOrBlank() || u.isOwner == false || u.orderNo != effectiveOrderNo
                     if (ended) {
+                        val isIdleWithoutReplacement = u == null || u.orderNo.isNullOrBlank()
+                        if (!closeAccepted && isIdleWithoutReplacement &&
+                            isCloudOrderStillUnsettledPreDeduct(snCode, effectiveOrderNo, targetSession)
+                        ) {
+                            // closeOrder 未成功且仍处于未结算预扣态，不能被提前过期的 queryUsing 缓存误导
+                            continue
+                        }
                         confirmedClosed = true
                         break
                     }
@@ -1276,6 +1324,26 @@ class ShowerController(
             note = if (settle == null) "已确认关阀，金额将在账单中更新" else null
         )
         refreshAccount()
+    }
+
+    /**
+     * 检查 4G 云端订单在 `queryUsing` 返回空闲时是否仍处于「消费为 0、预扣全额未退」态（同步 linyu v3.2.2 #24）。
+     * 网络短暂异常时保守返回 `true`，避免一次网络抖动误判自动关停。
+     */
+    private suspend fun isCloudOrderStillUnsettledPreDeduct(
+        snCode: String,
+        orderNo: String,
+        targetSession: ShowerSession
+    ): Boolean {
+        if (orderNo.isBlank()) return false
+        return when (val r = http.queryConsumeResult(snCode, orderNo, overrideSession = targetSession)) {
+            is ShowerResult.Ok -> r.value?.isUnsettledPreDeduct == true
+            ShowerResult.SessionExpired -> {
+                handleSessionExpired(targetSession.loginCode)
+                false
+            }
+            else -> true
+        }
     }
 
     private suspend fun settleCloudOrder(
@@ -1553,6 +1621,28 @@ class ShowerController(
                             _usageState.value = running
                             startCloudWatch(running, targetSession)
                         } else {
+                            val knownOrderNo = cur.lastOrderNo?.ifBlank { null }
+                                ?: cfg.activeOrder?.orderNo?.ifBlank { null }
+                            val isIdleWithoutReplacement = u == null || u.orderNo.isNullOrBlank()
+                            if (isIdleWithoutReplacement &&
+                                !knownOrderNo.isNullOrBlank() &&
+                                isCloudOrderStillUnsettledPreDeduct(cur.snCode, knownOrderNo, targetSession)
+                            ) {
+                                val startMs = cfg.activeOrder?.startedAtMillis ?: System.currentTimeMillis()
+                                val running = ShowerUsageState.Running(
+                                    snCode = cur.snCode,
+                                    orderNo = knownOrderNo,
+                                    deviceName = cur.deviceName,
+                                    isBle = false,
+                                    preDeduct = Money.fromLi(cfg.activeOrder?.preDeductLi ?: 0L),
+                                    feeDescription = cfg.activeOrder?.feeDescription?.ifBlank { null },
+                                    autoCloseSeconds = cfg.activeOrder?.autoCloseSeconds,
+                                    startedAtMillis = startMs
+                                )
+                                _usageState.value = running
+                                startCloudWatch(running, targetSession)
+                                return@launch
+                            }
                             repo.updateShowerConfig { it.copy(activeOrder = null) }
                             _usageState.value = ShowerUsageState.Idle
                             refreshAccount()

@@ -151,7 +151,14 @@ data class ConsumeSettlement(
     val preDeduct: Money,
     val preDeductAfter: Money,
     val fromBillFallback: Boolean = false
-)
+) {
+    /**
+     * 服务端 `/order/consumeOrder/result/query` 是否仍处于「消费为 0、预扣全额未退」的未结算态（同步 linyu v3.2.2 #24）。
+     * 当 4G 水表连续用水 10~15 分钟 `queryUsing` 在线态缓存提前过期回空时，凭此特征可避免误判为自动关闭。
+     */
+    val isUnsettledPreDeduct: Boolean
+        get() = cost.milli == 0L && preDeduct.milli > 0L && preDeductAfter.milli == preDeduct.milli
+}
 
 data class BleRatePackage(
     val downDataHex: String,

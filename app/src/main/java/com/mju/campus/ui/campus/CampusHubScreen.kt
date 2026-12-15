@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.EvStation
 import androidx.compose.material.icons.outlined.LocalLaundryService
 import androidx.compose.material.icons.outlined.LocalLibrary
 import androidx.compose.material.icons.outlined.Map
@@ -72,6 +73,7 @@ fun CampusHubScreen(
     onOpenShower: () -> Unit,
     onOpenWasher: () -> Unit,
     onOpenWater: () -> Unit,
+    onOpenCharger: () -> Unit,
     onOpenMap: () -> Unit,
     onOpenReserve: () -> Unit,
     onOpenGrades: () -> Unit,
@@ -82,6 +84,7 @@ fun CampusHubScreen(
     onOpenServices: () -> Unit
 ) {
     val pickupSummary by vm.pickupController.summary.collectAsState()
+    val chargerSummary by vm.chargerController.summary.collectAsState()
     val whqConfig by vm.whqConfig.collectAsState()
     val showerConfig by vm.showerConfig.collectAsState()
     val washerConfig by vm.washerConfig.collectAsState()
@@ -282,6 +285,82 @@ fun CampusHubScreen(
                         onClick = onOpenWater,
                         modifier = Modifier.weight(1f)
                     )
+                }
+
+                // 校园电动自行车充电桩（免登直达支付宝 / 项目组只读缓存实时空闲）
+                val chargerAccent = when {
+                    chargerSummary.isExpired -> LiquidColors.Red
+                    chargerSummary.knownIdleCount != null && chargerSummary.knownIdleCount!! > 0 -> LiquidColors.Mint
+                    chargerSummary.isBound -> LiquidColors.Teal
+                    else -> LiquidColors.Mint
+                }
+                val chargerValue = when {
+                    chargerSummary.isExpired -> "已过期"
+                    chargerSummary.knownIdleCount != null && chargerSummary.knownTotalCount != null ->
+                        "空 ${chargerSummary.knownIdleCount}/${chargerSummary.knownTotalCount} 口"
+                    chargerSummary.isBound -> "实时模式"
+                    else -> "免登直达"
+                }
+                val chargerSub = when {
+                    chargerSummary.isExpired -> "个人 Cookie 已到期 · 点此更新或切换免登"
+                    chargerSummary.isBound -> listOfNotNull(
+                        chargerSummary.selectedZone,
+                        chargerSummary.balanceText?.let { "余额 $it" }
+                    ).joinToString(" · ")
+                    else -> "校内 4 片区 23 台桩 · 一键跳支付宝查空闲"
+                }
+                GlassCard(
+                    tint = chargerAccent,
+                    contentPadding = PaddingValues(horizontal = 15.dp, vertical = 13.dp),
+                    onClick = onOpenCharger
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(chargerAccent.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Outlined.EvStation,
+                                contentDescription = null,
+                                tint = chargerAccent,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "校园充电桩",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                chargerSub,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(chargerAccent.copy(alpha = 0.16f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                chargerValue,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = chargerAccent
+                            )
+                        }
+                    }
                 }
             }
 

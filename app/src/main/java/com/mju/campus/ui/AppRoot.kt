@@ -41,6 +41,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.mju.campus.ui.campus.CampusHubScreen
+import com.mju.campus.ui.charger.ChargerScreen
 import com.mju.campus.ui.chaoxing.ChaoxingScreen
 import com.mju.campus.ui.classroom.ClassroomScreen
 import com.mju.campus.ui.comprehensive.ComprehensiveScreen
@@ -239,6 +240,7 @@ fun AppRoot(
                             onOpenShower = { navController.navigate("shower") },
                             onOpenWasher = { navController.navigate("washer") },
                             onOpenWater = { navController.navigate("water") },
+                            onOpenCharger = { navController.navigate("charger") },
                             onOpenMap = { navController.navigate("map") },
                             onOpenReserve = { navController.navigate("reserve") },
                             onOpenGrades = { navController.navigate("grades") },
@@ -348,6 +350,7 @@ fun AppRoot(
                     composable("water") { WaterScreen(vm = vm, onBack = { navController.popBackStack() }) }
                     composable("washer") { WasherScreen(vm = vm, onBack = { navController.popBackStack() }) }
                     composable("shower") { ShowerScreen(vm = vm, onBack = { navController.popBackStack() }) }
+                    composable("charger") { ChargerScreen(vm = vm, onBack = { navController.popBackStack() }) }
                     composable("widget_studio") { WidgetStudioScreen(vm, onBack = { navController.popBackStack() }) }
                 }
             }

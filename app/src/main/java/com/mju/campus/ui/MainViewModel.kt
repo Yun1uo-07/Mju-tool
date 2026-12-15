@@ -34,6 +34,7 @@ import com.mju.campus.data.TermSpec
 import com.mju.campus.data.WidgetStyleConfig
 import com.mju.campus.data.WidgetStyleStore
 import com.mju.campus.widget.WidgetRefresher
+import com.mju.campus.data.charger.ChargerController
 import com.mju.campus.data.chaoxing.ChaoxingClient
 import com.mju.campus.data.chaoxing.ChaoxingLoginClient
 import com.mju.campus.data.chaoxing.ChaoxingLoginResult
@@ -175,6 +176,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val reserveController: ReserveController by lazy {
         ReserveController(repo, viewModelScope)
+    }
+
+    val chargerController: ChargerController by lazy {
+        ChargerController(getApplication(), repo, viewModelScope)
     }
 
     /** null 表示 DataStore 尚未加载完成，避免闪现初次设置页 */

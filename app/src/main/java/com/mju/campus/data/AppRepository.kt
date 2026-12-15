@@ -1231,6 +1231,12 @@ class AppRepository private constructor(private val context: Context) {
         secure.saveReserveAuth(enc)
     }
 
+    val chargerAuthEnc: Flow<String> = secure.chargerAuthEnc
+
+    suspend fun saveChargerAuthEnc(enc: String) {
+        secure.saveChargerAuth(enc)
+    }
+
     suspend fun saveWasherPlatform(platform: String) {
         context.dataStore.edit { p -> p[Keys.WASHER_PLATFORM] = platform }
     }

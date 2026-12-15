@@ -8,6 +8,13 @@ object ShowerConstants {
     const val PHONE_SYSTEM = "android"
     const val CLIENT_VERSION = "6.5.28"
 
+    /**
+     * 服务端自 2026-12 起拦截旧版蓝牙三接口的 `phoneSystem=android` 请求，
+     * 仅对 iOS 高版本放行（不参与蓝牙 MD5 签名，其他 4G/登录/余额接口保持不变；同步 linyu v3.2.2）。
+     */
+    const val BLE_COMPAT_PHONE_SYSTEM = "ios"
+    const val BLE_COMPAT_VERSION = "6.5.34"
+
     /** 服务端节流：请求最小间隔，避免高频触发阿里云盾 */
     const val MIN_REQUEST_INTERVAL_MS = 1_200L
 
