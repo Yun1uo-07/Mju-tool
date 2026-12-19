@@ -5,7 +5,7 @@
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack-Compose-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
-[![Version](https://img.shields.io/badge/Release-v0.21.5-0A84FF)](https://github.com/Yun1uo-07/Mju-tool/releases/latest)
+[![Version](https://img.shields.io/badge/Release-v0.21.6-0A84FF)](https://github.com/Yun1uo-07/Mju-tool/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 <p align="center">
@@ -19,9 +19,21 @@
 
 ---
 
-## 本次更新 v0.21.5（对比 v0.21.4）
+## 本次更新 v0.21.6（对比 v0.21.5）
 
-本版本重点修复**宿舍洗浴蓝牙开水「系统版本错误」故障**（同步 `linyu v3.2.2`），并正式上线**校园充电桩（壹米快联）免登直达与零成本实时空口快照模块**。与上一正式版 **v0.21.4** 的核心差异如下：
+本版本为日常体验小更新：重点上线**全 App 护眼主题与自定义配色**（默认告别刺眼极光、无需开启系统深色模式即可切换），并根治 Android 11 / MIUI 12.5 上**上课提醒延迟**问题。与上一正式版 **v0.21.5** 的核心差异如下：
+
+| 维度 | 上个版本（v0.21.5） | 当前版本（v0.21.6） |
+| :--- | :--- | :--- |
+| **护眼主题与明暗模式（新增）** | 仅跟随系统深浅色，默认浅色极光光斑较亮较晃眼 | **默认切为柔和护眼「柔雾蓝」**（关闭斜向流光扫过），并在「我的 → 外观与护眼主题」内置 **跟随系统 / 始终浅色 / 始终深色** 切换，覆盖全部子页面并自动同步状态栏图标明暗 |
+| **预设与自定义配色（新增）** | 仅桌面小组件支持调色 | 预设列表首位新增 **「自定义」**（支持彩虹色相/浓郁度/明度滑块 + `#RRGGBB` 精准 Hex 输入，自动派生同色系浅/深色阶与高对比度文字），并内置 **柔雾蓝 / 暖纸护眼 / 莫兰迪灰紫 / 森屿青绿 / 原版极光** 5 套预设、光斑浓度、卡片雾面遮罩与**一键同步主色到小组件** |
+| **上课提醒准点率（修复）** | Android 11 及以下走 `setExactAndAllowWhileIdle`，Doze 与 MIUI 省电守护常顺延 5–15 分钟 | **全版本升级为 `AlarmManager.setAlarmClock()` 闹钟级唤醒**（免受 Doze 限流与对齐延迟），修复提前唤醒重复提醒与延迟文案不准，并新增 **「15 秒锁屏实测」**（通知直接显示实测误差秒数） |
+
+> 完整更新说明与安装包下载见 [RELEASE_NOTES.md](RELEASE_NOTES.md) 或 [GitHub Releases](https://github.com/Yun1uo-07/Mju-tool/releases/latest)。
+
+---
+
+### 历史更新 v0.21.5（对比 v0.21.4）
 
 | 维度 | 上个版本（v0.21.4） | 当前版本（v0.21.5） |
 | :--- | :--- | :--- |
@@ -29,8 +41,6 @@
 | **宿舍洗浴（4G 云端表）** | 连续用水 10~15 分钟 `queryUsing` 缓存提前过期回空时，可能误判自动关停 | **同步 4G 防误关兜底**：回空前查结算接口复核未结算预扣态；手动关阀始终按原订单号下发 `closeOrder` 并识别服务端已收口提示 |
 | **校园充电桩（新增）** | 尚未接入校内电动自行车充电桩查询 | **新增「校园 → 宿舍生活 → 校园充电桩」**：内置 4 大片区 **23 台充电桩（230 口）**，默认 **0 登录免抓包**即可浏览/收藏/扫码查桩，任意桩卡片**一键拉起支付宝官方小程序实时页** |
 | **实时空口与热更新（新增）** | 无 | **三模式数据源无缝切换**：支持零成本 GitHub Actions 定时快照（内置 4 路国内加速镜像容灾 + 一键 3 秒续期脚本）、自定义中转 API（附 Cloudflare Worker `/api/admin/token` 手机端热更新）以及折叠的个人只读 Cookie 模式 |
-
-> 完整更新说明与安装包下载见 [RELEASE_NOTES.md](RELEASE_NOTES.md) 或 [GitHub Releases](https://github.com/Yun1uo-07/Mju-tool/releases/latest)。
 
 ---
 

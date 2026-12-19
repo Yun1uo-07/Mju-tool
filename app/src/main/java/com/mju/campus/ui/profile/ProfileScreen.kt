@@ -120,6 +120,7 @@ private enum class ProfilePage(val title: String, val subtitle: String? = null) 
     SCHEDULE("课表与学期", "开学日期、总周数与显示偏好"),
     TIMING("作息时间预设", "仅影响当前学期，支持保存与撤回"),
     REMINDERS("上课提醒", "使用系统闹钟调度，不常驻后台"),
+    APPEARANCE("外观与护眼主题", "预设配色、自定义主色与柔和度调节"),
     DATA("备份与数据", "仅导出课表与笔记，凭据不离开本机"),
     ABOUT("关于、开源与隐私", "闽江校园通 · v${BuildConfig.VERSION_NAME}")
 }
@@ -188,10 +189,12 @@ fun ProfileScreen(
     val courses by vm.courses.collectAsState()
     val notes by vm.notes.collectAsState()
     val selectedTerm by vm.selectedTerm.collectAsState()
+    val appearance by vm.appearance.collectAsState()
 
     var currentPage by rememberSaveable { mutableStateOf(ProfilePage.HOME) }
     val homeScrollState = rememberScrollState()
     val scheduleScrollState = rememberScrollState()
+    val appearanceScrollState = rememberScrollState()
     var confirmClear by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
@@ -308,6 +311,7 @@ fun ProfileScreen(
             val pageScrollState = when (page) {
                 ProfilePage.HOME -> homeScrollState
                 ProfilePage.SCHEDULE -> scheduleScrollState
+                ProfilePage.APPEARANCE -> appearanceScrollState
                 else -> rememberScrollState()
             }
             Column(
@@ -497,6 +501,16 @@ fun ProfileScreen(
                                 iconTint = LiquidColors.Orange,
                                 divider = true,
                                 onClick = { currentPage = ProfilePage.REMINDERS }
+                            )
+                            SettingsNavRow(
+                                title = "外观与护眼主题",
+                                subtitle = "明暗模式 · 柔和预设 · 主色 · 光斑与雾感",
+                                value = com.mju.campus.data.AppThemePresets.resolve(appearance.presetId).name,
+                                valueColor = MaterialTheme.colorScheme.primary,
+                                icon = Icons.Outlined.Palette,
+                                iconTint = MaterialTheme.colorScheme.primary,
+                                divider = true,
+                                onClick = { currentPage = ProfilePage.APPEARANCE }
                             )
                             SettingsNavRow(
                                 title = "桌面小组件装扮",
@@ -835,21 +849,46 @@ fun ProfileScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                GlassButton(
-                                    text = "测试当前提醒效果（${currentStyle.label}）",
-                                    onClick = {
-                                        if (!com.mju.campus.notify.ReminderAlarms.canPostNotifications(context)) {
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                                notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    GlassButton(
+                                        text = "立即预览",
+                                        onClick = {
+                                            if (!com.mju.campus.notify.ReminderAlarms.canPostNotifications(context)) {
+                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                    notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                                }
+                                                Toast.makeText(context, "请先开启通知权限", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                com.mju.campus.notify.ReminderAlarms.sendStylePreviewNotification(context, currentStyle)
+                                                Toast.makeText(context, "已按「${currentStyle.label}」发出一则提醒预览", Toast.LENGTH_SHORT).show()
                                             }
-                                            Toast.makeText(context, "请先开启通知权限", Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            com.mju.campus.notify.ReminderAlarms.sendStylePreviewNotification(context, currentStyle)
-                                            Toast.makeText(context, "已按「${currentStyle.label}」发出一则提醒预览", Toast.LENGTH_SHORT).show()
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    GlassButton(
+                                        text = "15 秒锁屏实测",
+                                        primary = true,
+                                        onClick = {
+                                            if (!com.mju.campus.notify.ReminderAlarms.canPostNotifications(context)) {
+                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                    notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                                }
+                                                Toast.makeText(context, "请先开启通知权限", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                val mode = com.mju.campus.notify.ReminderAlarms.scheduleDelayedSelfTest(context, 15)
+                                                Toast.makeText(
+                                                    context,
+                                                    "已设 15 秒后提醒（$mode），现在可锁屏验证是否准时弹出",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1.25f)
+                                    )
+                                }
                             }
                         }
 
@@ -906,7 +945,7 @@ fun ProfileScreen(
                                     color = if (health.allGood) LiquidColors.Mint else LiquidColors.Orange
                                 )
                                 Text(
-                                    "平时 App 不会常驻后台，放行「自启动 / 省电无限制」只用于在到点时由系统唤醒 0.2 秒发通知（日耗电 < 0.3%）。",
+                                    "已升级为系统 AlarmClock 闹钟级唤醒（免受 Doze 9 分钟限流与 MIUI 对齐延迟）；平时不常驻后台，放行「自启动 / 省电无限制」仅用于在到点时准时唤醒发通知。",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -976,6 +1015,20 @@ fun ProfileScreen(
                                 )
                             }
                         }
+                    }
+
+                    // ==================== 二级页：外观与护眼主题 ====================
+                    ProfilePage.APPEARANCE -> {
+                        AppearanceSection(
+                            config = appearance,
+                            onUpdate = { vm.saveAppearance(it) },
+                            onSyncToWidgets = { isDark ->
+                                vm.syncAppearanceToWidgets(appearance, isDark)
+                            },
+                            onReset = {
+                                vm.saveAppearance(com.mju.campus.data.AppAppearanceConfig())
+                            }
+                        )
                     }
 
                     // ==================== 二级页：备份与数据 ====================

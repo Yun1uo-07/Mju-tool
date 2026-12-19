@@ -31,6 +31,7 @@ import com.mju.campus.data.SignTask
 import com.mju.campus.data.StudentProfile
 import com.mju.campus.data.TermCalculator
 import com.mju.campus.data.TermSpec
+import com.mju.campus.data.AppAppearanceConfig
 import com.mju.campus.data.WidgetStyleConfig
 import com.mju.campus.data.WidgetStyleStore
 import com.mju.campus.widget.WidgetRefresher
@@ -136,6 +137,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val canUndoTiming: StateFlow<Boolean> = repo.canUndoTiming.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     val widgetStyleStore: StateFlow<WidgetStyleStore> =
         repo.widgetStyleStore.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WidgetStyleStore())
+
+    val appearance: StateFlow<AppAppearanceConfig> =
+        repo.appearance.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppAppearanceConfig())
     val comprehensive: StateFlow<ComprehensiveRecord> =
         repo.comprehensive.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ComprehensiveRecord())
 
@@ -1589,6 +1593,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 本地「已掌握 / 仍需复习」。 */
     fun setQuestionMastered(id: String, mastered: Boolean) {
         viewModelScope.launch { repo.setQuestionMastered(id, mastered) }
+    }
+
+    fun saveAppearance(config: AppAppearanceConfig) {
+        viewModelScope.launch { repo.saveAppearance(config) }
+    }
+
+    fun syncAppearanceToWidgets(config: AppAppearanceConfig, isDark: Boolean, onDone: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            repo.syncAppearanceToWidgets(config, isDark)
+            WidgetRefresher.refreshNow(getApplication())
+            onDone?.invoke()
+        }
     }
 
     fun saveGlobalWidgetStyle(config: WidgetStyleConfig, onDone: (() -> Unit)? = null) {

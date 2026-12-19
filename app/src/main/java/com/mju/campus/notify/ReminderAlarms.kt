@@ -27,15 +27,17 @@ import com.mju.campus.data.ReminderStyle
 /**
  * 全 App 统一提醒调度、三档静音/轻震渠道管理与 MIUI 12.5 / 国产 ROM 适配工具。
  *
- * 针对 Redmi K20 Pro（MIUI 12.5 / Android 11）与主流国产 ROM 的核心优化：
+ * 核心保障：
  * 1. 默认「仅震动横幅」：无声轻震 + 顶部横幅，教室里绝不响铃社死；另可选「纯静音横幅」或「响铃+震动」；
- * 2. Android 11 及以下优先 `setExactAndAllowWhileIdle`（避开 MIUI 12.5 对第三方 `setAlarmClock` 的拦截与状态栏闹钟图标）；
- *    Android 12+ 优先 `setAlarmClock` 穿透 Doze；
- * 3. 提供 MIUI / ColorOS / OriginOS「自启动管理」一键跳转，并自动清理旧版多余测试渠道。
+ * 2. 全版本（Android 8–15，含 MIUI 12.5 / HyperOS / ColorOS / OriginOS）优先使用 `setAlarmClock`：
+ *    `setExactAndAllowWhileIdle` 在 Doze 与 MIUI PowerKeeper 下会被合并延迟 5–15 分钟，
+ *    只有 `setAlarmClock` 能强制系统提前退出 Doze、秒级准时投递；
+ * 3. 提供 MIUI / ColorOS / OriginOS「自启动管理」一键跳转与「锁屏 15 秒定时实测」。
  */
 object ReminderAlarms {
 
     const val ACTION_TEST_REMINDER = "com.mju.campus.REMINDER_SELF_TEST"
+    const val EXTRA_TEST_TARGET = "test_target_millis"
     private const val NOTIFY_TEST_ID = 8192
 
     private val VIBRATE_GENTLE = longArrayOf(0L, 180L, 100L, 180L)
@@ -185,9 +187,11 @@ object ReminderAlarms {
     }
 
     /**
-     * 按系统版本采用最稳妥的定时唤醒：
-     * - Android 8–11（含 MIUI 12.5）：优先 `setExactAndAllowWhileIdle`（不挂虚假闹钟图标，避开 MIUI 12.5 拦截第三方 `setAlarmClock`）；
-     * - Android 12–15：优先 `setAlarmClock` 穿透 Doze，失败降级 `setExactAndAllowWhileIdle`。
+     * 全版本优先采用 `AlarmManager.setAlarmClock` 闹钟级定时唤醒：
+     * - `setExactAndAllowWhileIdle` 在 Android Doze 下每 9 分钟限流一次，且 MIUI / 国产 ROM 省电守护
+     *   常将其延迟对齐 5–15 分钟（导致「课前 15 分钟提醒」拖到快上课时才弹出）；
+     * - `setAlarmClock` 是 Android 唯一完全免受 Doze 限流与 ROM 对齐延迟的 API，系统会在到点前提前唤醒 CPU，
+     *   确保秒级准时触发（Android 8–11 无需额外授权；Android 12+ 需精确闹钟权限）。
      */
     @SuppressLint("MissingPermission")
     fun scheduleReliable(
@@ -200,13 +204,10 @@ object ReminderAlarms {
         val app = context.applicationContext
         val am = app.getSystemService(AlarmManager::class.java) ?: return "无 AlarmManager"
         val safeTrigger = triggerAtMillis.coerceAtLeast(System.currentTimeMillis() + 500L)
+        // 先取消旧闹钟，避免 MIUI 上沿用旧的普通对齐桶导致延迟
+        runCatching { am.cancel(operation) }
 
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            val setExact = runCatching {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeTrigger, operation)
-            }.isSuccess
-            if (setExact) return "Exact 精确唤醒"
-        } else if (canScheduleExact(app)) {
+        if (canScheduleExact(app)) {
             val showPi = PendingIntent.getActivity(
                 app,
                 showRequestCode,
@@ -218,7 +219,7 @@ object ReminderAlarms {
             val setByClock = runCatching {
                 am.setAlarmClock(AlarmManager.AlarmClockInfo(safeTrigger, showPi), operation)
             }.isSuccess
-            if (setByClock) return "AlarmClock 闹钟级"
+            if (setByClock) return "AlarmClock 闹钟级（免休眠延迟）"
 
             val setExact = runCatching {
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeTrigger, operation)
@@ -228,14 +229,39 @@ object ReminderAlarms {
         runCatching {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeTrigger, operation)
         }
-        return "普通兼容唤醒"
+        return "普通兼容唤醒（可能延迟）"
+    }
+
+    /** 预约一条 N 秒后触发的真实 AlarmClock 提醒，供用户锁屏实测是否秒级准时。 */
+    fun scheduleDelayedSelfTest(context: Context, delaySeconds: Int = 15): String {
+        val app = context.applicationContext
+        val triggerAt = System.currentTimeMillis() + delaySeconds.coerceIn(5, 120) * 1000L
+        val pi = PendingIntent.getBroadcast(
+            app,
+            8195,
+            Intent(app, ClassReminderReceiver::class.java)
+                .setAction(ACTION_TEST_REMINDER)
+                .putExtra(EXTRA_TEST_TARGET, triggerAt),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return scheduleReliable(
+            context = app,
+            triggerAtMillis = triggerAt,
+            operation = pi,
+            openTab = "schedule",
+            showRequestCode = 8196
+        )
     }
 
     /**
      * 精简后的单一测试入口：直接使用当前选定的上课提醒风格发送一条真实预览通知，
-     * 绝不创建多余的独立测试渠道。
+     * 绝不创建多余的独立测试渠道。若传入 [expectedTriggerMillis] 则附带实测误差秒数。
      */
-    fun sendStylePreviewNotification(context: Context, style: ReminderStyle): Boolean {
+    fun sendStylePreviewNotification(
+        context: Context,
+        style: ReminderStyle,
+        expectedTriggerMillis: Long? = null
+    ): Boolean {
         val app = context.applicationContext
         cleanupLegacyTestChannels(app)
         if (!canPostNotifications(app)) return false
@@ -254,11 +280,25 @@ object ReminderAlarms {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val (title, body) = if (expectedTriggerMillis != null && expectedTriggerMillis > 0L) {
+            val deltaMs = System.currentTimeMillis() - expectedTriggerMillis
+            val deltaSec = deltaMs / 1000.0
+            val sign = if (deltaSec >= 0) "+" else ""
+            val driftText = String.format(java.util.Locale.US, "%s%.1f 秒", sign, deltaSec)
+            val verdict = if (kotlin.math.abs(deltaMs) <= 5_000L) {
+                "准时到达（偏差 $driftText）"
+            } else {
+                "延迟到达（偏差 $driftText，请检查自启动/省电无限制）"
+            }
+            "锁屏定时实测 · $verdict" to "模式：${style.label} · 已走系统 AlarmClock 闹钟级通道"
+        } else {
+            "3A216 · 15 分钟后上课（效果预览）" to "当前模式：${style.label} · ${style.subtitle}"
+        }
         val builder = NotificationCompat.Builder(app, channelId)
             .setSmallIcon(R.drawable.ic_notif_mju)
-            .setContentTitle("3A216 · 15 分钟后上课（效果预览）")
-            .setContentText("当前模式：${style.label} · ${style.subtitle}")
-            .setTicker("15 分钟后上课")
+            .setContentTitle(title)
+            .setContentText(body)
+            .setTicker(title)
             .setContentIntent(pi)
             .setAutoCancel(true)
         applyStyle(builder, style)

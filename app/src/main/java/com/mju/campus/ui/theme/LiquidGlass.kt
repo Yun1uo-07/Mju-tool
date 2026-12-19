@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -111,29 +112,42 @@ class LiquidMotionState(
 
 val LocalLiquidMotion = staticCompositionLocalOf<LiquidMotionState?> { null }
 
-private fun computeBlobs(w: Float, h: Float, t: Float, dark: Boolean): List<AmbientBlob> {
+private fun computeBlobs(
+    w: Float,
+    h: Float,
+    t: Float,
+    theme: ResolvedAppAppearance
+): List<AmbientBlob> {
     if (w <= 0f || h <= 0f) return emptyList()
-    val drift = (t - 0.5f) * w * 0.20f
+    val intensity = theme.config.blobIntensity.coerceIn(0f, 1f)
+    if (intensity <= 0.01f) return emptyList()
+    val dark = theme.isDark
+    val colors = theme.blobColors
+    val c0 = colors.getOrElse(0) { LiquidColors.Teal }
+    val c1 = colors.getOrElse(1) { LiquidColors.Purple }
+    val c2 = colors.getOrElse(2) { LiquidColors.Blue }
+    val c3 = colors.getOrElse(3) { LiquidColors.Pink }
+    val drift = (t - 0.5f) * w * 0.18f
     return listOf(
         AmbientBlob(
             Offset(w * 0.08f + drift, h * 0.10f),
-            w * 0.62f, LiquidColors.Teal,
-            if (dark) 0.34f else 0.62f
+            w * 0.62f, c0,
+            (if (dark) 0.40f else 0.68f) * intensity
         ),
         AmbientBlob(
             Offset(w * 0.94f - drift, h * 0.20f),
-            w * 0.68f, LiquidColors.Purple,
-            if (dark) 0.30f else 0.58f
+            w * 0.68f, c1,
+            (if (dark) 0.35f else 0.62f) * intensity
         ),
         AmbientBlob(
             Offset(w * 0.18f, h * 0.60f - drift * 0.6f),
-            w * 0.72f, LiquidColors.Blue,
-            if (dark) 0.24f else 0.44f
+            w * 0.72f, c2,
+            (if (dark) 0.28f else 0.48f) * intensity
         ),
         AmbientBlob(
             Offset(w * 0.96f, h * 0.84f + drift * 0.5f),
-            w * 0.62f, LiquidColors.Pink,
-            if (dark) 0.22f else 0.40f
+            w * 0.62f, c3,
+            (if (dark) 0.26f else 0.44f) * intensity
         )
     )
 }
@@ -143,37 +157,47 @@ fun LiquidBackground(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val dark = androidx.compose.foundation.isSystemInDarkTheme()
-    val transition = rememberInfiniteTransition(label = "liquid-bg")
-    val tState = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(16000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "liquid-t"
-    )
-    val sheenState = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(7200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "liquid-sheen"
-    )
+    val theme = LocalAppAppearance.current
+    val needDrift = theme.config.enableDrift && theme.config.blobIntensity > 0.01f
+    val needSheen = theme.config.enableSheen
+
+    val tState: State<Float> = if (needDrift) {
+        val transition = rememberInfiniteTransition(label = "liquid-bg-drift")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(16000, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "liquid-t"
+        )
+    } else {
+        remember { mutableFloatStateOf(0.5f) }
+    }
+
+    val sheenState: State<Float> = if (needSheen) {
+        val transition = rememberInfiniteTransition(label = "liquid-bg-sheen")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(7200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "liquid-sheen"
+        )
+    } else {
+        remember { mutableFloatStateOf(-1f) }
+    }
+
     val widthPx = remember { mutableFloatStateOf(0f) }
     val heightPx = remember { mutableFloatStateOf(0f) }
     val motion = remember(tState, sheenState) {
         LiquidMotionState(tState, sheenState, widthPx, heightPx)
     }
-    val bgBrush = remember(dark) {
-        if (dark) {
-            Brush.verticalGradient(listOf(Color(0xFF04060B), Color(0xFF0A0E1A), Color(0xFF120D18)))
-        } else {
-            Brush.verticalGradient(listOf(Color(0xFFE6F0FF), Color(0xFFF1ECFF), Color(0xFFFFEFF4)))
-        }
+    val bgBrush = remember(theme.bgStops) {
+        Brush.verticalGradient(theme.bgStops)
     }
 
     Box(
@@ -184,18 +208,20 @@ fun LiquidBackground(
                 heightPx.floatValue = it.height.toFloat()
             }
     ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val blobs = computeBlobs(size.width, size.height, motion.t.value, dark)
-            for (blob in blobs) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(blob.color.copy(alpha = blob.alpha), blob.color.copy(alpha = 0f)),
-                        center = blob.center,
-                        radius = blob.radius
-                    ),
-                    radius = blob.radius,
-                    center = blob.center
-                )
+        if (theme.config.blobIntensity > 0.01f) {
+            Canvas(Modifier.fillMaxSize()) {
+                val blobs = computeBlobs(size.width, size.height, motion.t.value, theme)
+                for (blob in blobs) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(blob.color.copy(alpha = blob.alpha), blob.color.copy(alpha = 0f)),
+                            center = blob.center,
+                            radius = blob.radius
+                        ),
+                        radius = blob.radius,
+                        center = blob.center
+                    )
+                }
             }
         }
 
@@ -220,7 +246,8 @@ fun GlassCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val theme = LocalAppAppearance.current
+    val dark = theme.isDark
     val motion = LocalLiquidMotion.current
     val originState = remember { mutableStateOf(Offset.Zero) }
 
@@ -233,36 +260,40 @@ fun GlassCard(
         label = "card-press"
     )
 
-    val cardBgBrush = remember(dark) {
+    val cardOpacity = theme.config.cardOpacity
+    val cardBgBrush = remember(theme.cardTop, theme.cardBottom, cardOpacity, dark) {
+        val topAlpha = cardOpacity.coerceIn(0.32f, 0.96f)
+        val bottomAlpha = (cardOpacity - if (dark) 0.14f else 0.18f).coerceIn(0.24f, 0.92f)
         Brush.verticalGradient(
             listOf(
-                if (dark) Color(0xFF232733).copy(alpha = 0.58f) else Color.White.copy(alpha = 0.50f),
-                if (dark) Color(0xFF12151E).copy(alpha = 0.42f) else Color.White.copy(alpha = 0.26f)
+                theme.cardTop.copy(alpha = topAlpha),
+                theme.cardBottom.copy(alpha = bottomAlpha)
             )
         )
     }
-    val borderBrush = remember(dark) {
+    val borderBrush = remember(dark, theme.borderAlpha) {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = if (dark) 0.24f else 0.70f),
-                Color.White.copy(alpha = if (dark) 0.05f else 0.14f),
-                Color.White.copy(alpha = if (dark) 0.08f else 0.18f)
+                Color.White.copy(alpha = theme.borderAlpha),
+                Color.White.copy(alpha = theme.borderAlpha * 0.22f),
+                Color.White.copy(alpha = theme.borderAlpha * 0.28f)
             )
         )
     }
-    val mistBrush = remember(dark) {
+    val mistBrush = remember(dark, cardOpacity) {
+        val mistAlpha = if (dark) 0.06f else (0.14f + (cardOpacity - 0.5f) * 0.14f).coerceIn(0.10f, 0.28f)
         Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = if (dark) 0.10f else 0.34f),
+                Color.White.copy(alpha = mistAlpha),
                 Color.Transparent
             ),
             endY = 180f
         )
     }
-    val tintBrush = remember(tint) {
+    val tintBrush = remember(tint, dark) {
         if (tint == Color.Transparent) null
         else Brush.linearGradient(
-            listOf(tint.copy(alpha = 0.16f), Color.Transparent),
+            listOf(tint.copy(alpha = if (dark) 0.15f else 0.11f), Color.Transparent),
             start = Offset.Zero,
             end = Offset(600f, 600f)
         )
@@ -298,21 +329,23 @@ fun GlassCard(
                 } else Modifier
             )
             .drawBehind {
-                if (motion != null) {
+                if (motion != null && theme.config.blobIntensity > 0.01f) {
                     val origin = originState.value
                     val blobs = computeBlobs(
                         motion.widthPx.floatValue,
                         motion.heightPx.floatValue,
                         motion.t.value,
-                        dark
+                        theme
                     )
+                    // 卡片内部光斑不再夸张放大到 0.85，按卡片雾感自然衰减，彻底杜绝刺眼霓虹反光
+                    val refractFactor = ((1.22f - cardOpacity * 0.55f).coerceIn(0.45f, 1.35f))
                     for (blob in blobs) {
                         val local = blob.center - origin
                         val r = blob.radius * 1.25f
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    blob.color.copy(alpha = (blob.alpha * 1.55f).coerceAtMost(0.85f)),
+                                    blob.color.copy(alpha = (blob.alpha * refractFactor).coerceAtMost(0.72f)),
                                     blob.color.copy(alpha = 0f)
                                 ),
                                 center = local,
@@ -324,18 +357,20 @@ fun GlassCard(
                     }
                 }
                 drawRect(brush = mistBrush)
-                val sheen = motion?.sheen?.value ?: 0f
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.White.copy(alpha = if (dark) 0.07f else 0.16f),
-                            Color.Transparent
-                        ),
-                        start = Offset(-0.4f * size.width + sheen * 1.8f * size.width, 0f),
-                        end = Offset(0.2f * size.width + sheen * 1.8f * size.width, size.height)
+                if (theme.config.enableSheen && motion != null && motion.sheen.value >= 0f) {
+                    val sheen = motion.sheen.value
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = if (dark) 0.06f else 0.14f),
+                                Color.Transparent
+                            ),
+                            start = Offset(-0.4f * size.width + sheen * 1.8f * size.width, 0f),
+                            end = Offset(0.2f * size.width + sheen * 1.8f * size.width, size.height)
+                        )
                     )
-                )
+                }
                 if (tintBrush != null) {
                     drawRect(brush = tintBrush)
                 }
@@ -362,7 +397,8 @@ fun GlassButton(
     enabled: Boolean = true,
     icon: ImageVector? = null
 ) {
-    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val theme = LocalAppAppearance.current
+    val dark = theme.isDark
     val shape = RoundedCornerShape(50)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -372,14 +408,21 @@ fun GlassButton(
         label = "btn-press"
     )
     val motion = LocalLiquidMotion.current
-    val btnBg = remember(primary, dark) {
+    val btnBg = remember(primary, dark, theme.accent, theme.preset.id, theme.cardTop, theme.cardBottom) {
         if (primary) {
-            Brush.linearGradient(listOf(LiquidColors.Blue, LiquidColors.Indigo, LiquidColors.Purple))
+            if (theme.preset.id == com.mju.campus.data.AppThemePresets.classicAurora.id &&
+                theme.config.accentArgb == com.mju.campus.data.AppThemePresets.classicAurora.defaultAccentArgb
+            ) {
+                Brush.linearGradient(listOf(LiquidColors.Blue, LiquidColors.Indigo, LiquidColors.Purple))
+            } else {
+                val edge = lerp(theme.accent, if (dark) Color(0xFF1E2230) else Color(0xFF283044), 0.18f)
+                Brush.linearGradient(listOf(theme.accent, edge))
+            }
         } else {
             Brush.verticalGradient(
                 listOf(
-                    Color.White.copy(alpha = if (dark) 0.20f else 0.70f),
-                    Color.White.copy(alpha = if (dark) 0.08f else 0.38f)
+                    theme.cardTop.copy(alpha = if (dark) 0.42f else 0.80f),
+                    theme.cardBottom.copy(alpha = if (dark) 0.26f else 0.62f)
                 )
             )
         }
@@ -393,21 +436,27 @@ fun GlassButton(
             .clip(shape)
             .background(btnBg)
             .drawBehind {
-                val sheen = motion?.sheen?.value ?: 0f
-                drawRect(
-                    brush = Brush.linearGradient(
-                        listOf(Color.Transparent, Color.White.copy(alpha = if (primary) 0.22f else 0.30f), Color.Transparent),
-                        start = Offset(-200f + sheen * 900f, 0f),
-                        end = Offset(60f + sheen * 900f, 120f)
+                if (theme.config.enableSheen && motion != null && motion.sheen.value >= 0f) {
+                    val sheen = motion.sheen.value
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = if (primary) 0.20f else 0.24f),
+                                Color.Transparent
+                            ),
+                            start = Offset(-200f + sheen * 900f, 0f),
+                            end = Offset(60f + sheen * 900f, 120f)
+                        )
                     )
-                )
+                }
             }
             .border(
                 width = 0.75.dp,
                 brush = Brush.verticalGradient(
                     listOf(
-                        Color.White.copy(alpha = if (primary) 0.42f else if (dark) 0.20f else 0.62f),
-                        Color.White.copy(alpha = if (primary) 0.10f else if (dark) 0.04f else 0.12f)
+                        Color.White.copy(alpha = if (primary) 0.34f else theme.borderAlpha),
+                        Color.White.copy(alpha = if (primary) 0.08f else theme.borderAlpha * 0.22f)
                     )
                 ),
                 shape = shape
@@ -429,14 +478,14 @@ fun GlassButton(
                 Icon(
                     icon,
                     contentDescription = null,
-                    tint = if (primary) Color.White else MaterialTheme.colorScheme.onSurface,
+                    tint = if (primary) theme.onAccent else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(17.dp)
                 )
                 Spacer(Modifier.width(6.dp))
             }
             Text(
                 text,
-                color = if (primary) Color.White else MaterialTheme.colorScheme.onSurface,
+                color = if (primary) theme.onAccent else MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -452,7 +501,8 @@ fun GlassIconButton(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val theme = LocalAppAppearance.current
+    val dark = theme.isDark
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -460,11 +510,11 @@ fun GlassIconButton(
         animationSpec = spring(dampingRatio = 0.5f, stiffness = 900f),
         label = "icon-press"
     )
-    val iconBg = remember(dark) {
+    val iconBg = remember(dark, theme.cardTop, theme.cardBottom, theme.config.cardOpacity) {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = if (dark) 0.18f else 0.70f),
-                Color.White.copy(alpha = if (dark) 0.08f else 0.40f)
+                theme.cardTop.copy(alpha = (theme.config.cardOpacity + 0.06f).coerceIn(0.45f, 0.95f)),
+                theme.cardBottom.copy(alpha = (theme.config.cardOpacity - 0.12f).coerceIn(0.30f, 0.85f))
             )
         )
     }
@@ -474,7 +524,7 @@ fun GlassIconButton(
             .size(44.dp)
             .clip(CircleShape)
             .background(iconBg)
-            .border(1.dp, Color.White.copy(alpha = if (dark) 0.22f else 0.9f), CircleShape)
+            .border(0.85.dp, Color.White.copy(alpha = theme.borderAlpha), CircleShape)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center
     ) { content() }
@@ -538,7 +588,8 @@ fun GlassTextField(
     keyboardType: KeyboardType = KeyboardType.Text,
     singleLine: Boolean = true
 ) {
-    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val theme = LocalAppAppearance.current
+    val dark = theme.isDark
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -548,13 +599,13 @@ fun GlassTextField(
         textStyle = MaterialTheme.typography.bodyMedium,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = Color.White.copy(alpha = if (dark) 0.12f else 0.52f),
-            unfocusedContainerColor = Color.White.copy(alpha = if (dark) 0.08f else 0.34f),
-            focusedBorderColor = LiquidColors.Blue,
-            unfocusedBorderColor = Color.White.copy(alpha = if (dark) 0.18f else 0.70f),
-            focusedLabelColor = LiquidColors.Blue,
+            focusedContainerColor = theme.cardTop.copy(alpha = if (dark) 0.34f else 0.76f),
+            unfocusedContainerColor = theme.cardTop.copy(alpha = if (dark) 0.22f else 0.56f),
+            focusedBorderColor = theme.accent,
+            unfocusedBorderColor = Color.White.copy(alpha = theme.borderAlpha),
+            focusedLabelColor = theme.accent,
             unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            cursorColor = LiquidColors.Blue
+            cursorColor = theme.accent
         ),
         modifier = modifier
     )
@@ -566,18 +617,22 @@ fun GlassChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    accent: Color = LiquidColors.Blue
+    accent: Color = Color.Unspecified
 ) {
-    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val theme = LocalAppAppearance.current
+    val dark = theme.isDark
+    val effectiveAccent = if (accent == Color.Unspecified) theme.accent else accent
     val shape = RoundedCornerShape(50)
-    val chipBg = remember(selected, dark, accent) {
+    val chipBg = remember(selected, dark, effectiveAccent, theme.cardTop, theme.cardBottom) {
         if (selected) {
-            Brush.horizontalGradient(listOf(accent.copy(alpha = 0.92f), accent.copy(alpha = 0.62f)))
+            Brush.horizontalGradient(
+                listOf(effectiveAccent.copy(alpha = 0.94f), effectiveAccent.copy(alpha = 0.74f))
+            )
         } else {
             Brush.horizontalGradient(
                 listOf(
-                    Color.White.copy(alpha = if (dark) 0.12f else 0.52f),
-                    Color.White.copy(alpha = if (dark) 0.06f else 0.30f)
+                    theme.cardTop.copy(alpha = if (dark) 0.30f else 0.70f),
+                    theme.cardBottom.copy(alpha = if (dark) 0.18f else 0.48f)
                 )
             )
         }
@@ -588,9 +643,9 @@ fun GlassChip(
             .clip(shape)
             .background(chipBg)
             .border(
-                1.dp,
-                if (selected) Color.White.copy(alpha = 0.55f)
-                else Color.White.copy(alpha = if (dark) 0.16f else 0.72f),
+                0.85.dp,
+                if (selected) Color.White.copy(alpha = 0.40f)
+                else Color.White.copy(alpha = theme.borderAlpha),
                 shape
             )
             .clickable(onClick = onClick)
@@ -601,7 +656,7 @@ fun GlassChip(
             label,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (selected) theme.onAccent else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1
         )
     }
@@ -626,8 +681,9 @@ fun GlassTextButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    color: Color = LiquidColors.Blue
+    color: Color = Color.Unspecified
 ) {
+    val resolvedColor = if (color == Color.Unspecified) LocalAppAppearance.current.accent else color
     Text(
         text,
         modifier = modifier
@@ -635,7 +691,7 @@ fun GlassTextButton(
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         style = MaterialTheme.typography.labelMedium,
-        color = color,
+        color = resolvedColor,
         fontWeight = FontWeight.SemiBold
     )
 }
@@ -673,50 +729,51 @@ fun LiquidBottomBar(
     currentRoute: String?,
     onSelect: (String) -> Unit
 ) {
-    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val theme = LocalAppAppearance.current
+    val dark = theme.isDark
     val density = LocalDensity.current
     val selectedIndex = tabs.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
     val innerPadding = 4.dp
     val capsuleShape = RoundedCornerShape(50)
 
-    val barBg = remember(dark) {
+    val barBg = remember(dark, theme.navBarTop, theme.navBarBottom) {
         Brush.verticalGradient(
             listOf(
-                if (dark) Color(0xFF1A1F2E).copy(alpha = 0.86f) else Color.White.copy(alpha = 0.72f),
-                if (dark) Color(0xFF10131D).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.58f)
+                theme.navBarTop.copy(alpha = if (dark) 0.90f else 0.88f),
+                theme.navBarBottom.copy(alpha = if (dark) 0.84f else 0.78f)
             )
         )
     }
-    val barRim = remember(dark) {
+    val barRim = remember(dark, theme.borderAlpha) {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = if (dark) 0.22f else 0.52f),
+                Color.White.copy(alpha = theme.borderAlpha * 0.85f),
                 Color.Transparent,
-                Color.White.copy(alpha = if (dark) 0.06f else 0.10f)
+                Color.White.copy(alpha = theme.borderAlpha * 0.20f)
             )
         )
     }
-    val pillBg = remember(dark) {
+    val pillBg = remember(dark, theme.accent, theme.accentSoft) {
         if (dark) {
             Brush.verticalGradient(
                 listOf(
-                    LiquidColors.Blue.copy(alpha = 0.26f),
-                    Color.White.copy(alpha = 0.10f)
+                    theme.accent.copy(alpha = 0.24f),
+                    Color.White.copy(alpha = 0.08f)
                 )
             )
         } else {
             Brush.verticalGradient(
                 listOf(
-                    Color(0xFFEAF3FF).copy(alpha = 0.90f),
-                    Color(0xFFDCEBFF).copy(alpha = 0.74f)
+                    theme.accentSoft.copy(alpha = 0.95f),
+                    theme.accent.copy(alpha = 0.14f)
                 )
             )
         }
     }
-    val pillRim = remember(dark) {
+    val pillRim = remember(dark, theme.borderAlpha) {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = if (dark) 0.24f else 0.65f),
+                Color.White.copy(alpha = if (dark) 0.22f else 0.58f),
                 Color.Transparent
             )
         )
@@ -773,7 +830,7 @@ fun LiquidBottomBar(
                             animationSpec = spring(dampingRatio = 0.78f, stiffness = 560f),
                             label = "tab-icon-gpu"
                         )
-                        val activeTint = if (dark) Color(0xFF5EB0FF) else LiquidColors.Blue
+                        val activeTint = theme.accent
                         val inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant
                         Box(
                             Modifier

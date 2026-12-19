@@ -46,7 +46,8 @@ data class PlannedClassReminder(
     val kind: ClassReminderKind,
     val triggerAtMillis: Long,
     val course: Course,
-    val startTimeText: String
+    val startTimeText: String,
+    val classStartMillis: Long = triggerAtMillis
 )
 
 /**
@@ -79,16 +80,32 @@ object ClassReminderPlanner {
                     val startText = periodTimes.getOrNull(course.startPeriod - 1)?.first.orEmpty()
                     val startTime = parseTime(startText) ?: continue
                     val classStartDt = LocalDateTime.of(day, startTime)
+                    val classStartMillis = classStartDt.atZone(zone).toInstant().toEpochMilli()
                     if (settings.remindBeforeClass) {
                         val beforeMillis = classStartDt.minusMinutes(15).atZone(zone).toInstant().toEpochMilli()
                         if (beforeMillis > nowMillis) {
-                            candidates.add(PlannedClassReminder(ClassReminderKind.BEFORE, beforeMillis, course, startText))
+                            candidates.add(
+                                PlannedClassReminder(
+                                    ClassReminderKind.BEFORE,
+                                    beforeMillis,
+                                    course,
+                                    startText,
+                                    classStartMillis
+                                )
+                            )
                         }
                     }
                     if (settings.remindAtClassStart) {
-                        val startMillis = classStartDt.atZone(zone).toInstant().toEpochMilli()
-                        if (startMillis > nowMillis) {
-                            candidates.add(PlannedClassReminder(ClassReminderKind.START, startMillis, course, startText))
+                        if (classStartMillis > nowMillis) {
+                            candidates.add(
+                                PlannedClassReminder(
+                                    ClassReminderKind.START,
+                                    classStartMillis,
+                                    course,
+                                    startText,
+                                    classStartMillis
+                                )
+                            )
                         }
                     }
                 }
@@ -161,7 +178,7 @@ object ClassReminderPlanner {
 /**
  * 上课提醒调度器：
  * - 只排最近一条未来提醒，到点后发通知并排下一条；
- * - 优先使用 `setExactAndAllowWhileIdle`，无精确闹钟权限时优雅退化为 `setAndAllowWhileIdle`。
+ * - 全版本优先通过 [ReminderAlarms.scheduleReliable] 走 `setAlarmClock` 闹钟级唤醒，免受 Doze 与 MIUI 对齐延迟。
  */
 object ClassReminders {
     private const val ACTION_TICK = "com.mju.campus.CLASS_REMINDER"
@@ -185,11 +202,13 @@ object ClassReminders {
         val app = context.applicationContext
         val wakeLock = ReminderAlarms.acquireBriefWakeLock(app, "ClassReminder")
         if (intent.action == ReminderAlarms.ACTION_TEST_REMINDER) {
+            val expectedMillis = intent.getLongExtra(ReminderAlarms.EXTRA_TEST_TARGET, 0L)
+                .takeIf { it > 0L }
             scope.launch {
                 try {
                     val style = runCatching { AppRepository.get(app).settings.first().resolvedReminderStyle }
                         .getOrDefault(com.mju.campus.data.ReminderStyle.VIBRATE)
-                    ReminderAlarms.sendStylePreviewNotification(app, style)
+                    ReminderAlarms.sendStylePreviewNotification(app, style, expectedMillis)
                 } finally {
                     runCatching { if (wakeLock?.isHeld == true) wakeLock.release() }
                     finished()
@@ -257,17 +276,19 @@ object ClassReminders {
                 adjustments = adjustments
             ).filter { it.triggerAtMillis == scheduledMillis }
             if (due.isNotEmpty()) {
-                due.forEachIndexed { idx, item -> notify(context, item, idx, style) }
+                due.forEachIndexed { idx, item -> notify(context, item, idx, style, now) }
             } else if (!fallbackTitle.isNullOrBlank()) {
                 // 兜底：若课表刚刷新或时钟微偏移导致毫秒反查未命中，仍投递已入队内容不静默丢单
                 notifyRaw(context, fallbackTitle, fallbackBody.orEmpty(), 0, style)
             }
         }
 
+        // 防止 AlarmClock 提前几百毫秒唤醒时 `now < scheduledMillis` 导致重复排同一条提醒
+        val nextSearchFrom = maxOf(now, (scheduledMillis ?: 0L) + 1_000L)
         val next = ClassReminderPlanner.nextReminders(
             courses = courses,
             settings = settings,
-            nowMillis = now,
+            nowMillis = nextSearchFrom,
             periodTimes = periodTimes,
             adjustments = adjustments
         )
@@ -281,7 +302,7 @@ object ClassReminders {
             return
         }
 
-        val (titlePreview, bodyPreview) = formatNotificationContent(first)
+        val (titlePreview, bodyPreview) = formatNotificationContent(first, first.triggerAtMillis)
         val pi = PendingIntent.getBroadcast(
             context,
             RC_ALARM,
@@ -301,10 +322,20 @@ object ClassReminders {
         )
     }
 
-    internal fun formatNotificationContent(item: PlannedClassReminder): Pair<String, String> {
+    internal fun formatNotificationContent(
+        item: PlannedClassReminder,
+        nowMillis: Long = item.triggerAtMillis
+    ): Pair<String, String> {
         val where = item.course.location.ifBlank { "教室待定" }
         val heading = when (item.kind) {
-            ClassReminderKind.BEFORE -> "15 分钟后上课"
+            ClassReminderKind.BEFORE -> {
+                val remMin = ((item.classStartMillis - nowMillis + 30_000L) / 60_000L).toInt()
+                when {
+                    remMin >= 2 -> "$remMin 分钟后上课"
+                    remMin == 1 -> "1 分钟后上课"
+                    else -> "即将上课"
+                }
+            }
             ClassReminderKind.START -> "现在上课"
             ClassReminderKind.EARLY -> "明天有早八"
         }
@@ -315,9 +346,10 @@ object ClassReminders {
         context: Context,
         item: PlannedClassReminder,
         index: Int,
-        style: com.mju.campus.data.ReminderStyle
+        style: com.mju.campus.data.ReminderStyle,
+        nowMillis: Long
     ) {
-        val (title, body) = formatNotificationContent(item)
+        val (title, body) = formatNotificationContent(item, nowMillis)
         notifyRaw(context, title, body, index, style)
     }
 

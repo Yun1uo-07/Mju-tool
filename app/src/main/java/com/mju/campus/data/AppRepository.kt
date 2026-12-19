@@ -82,6 +82,7 @@ class AppRepository private constructor(private val context: Context) {
         val SCHEDULE_PRESETS_JSON = stringPreferencesKey("schedule_presets_json")
         val SCHEDULE_TIMING_UNDO_JSON = stringPreferencesKey("schedule_timing_undo_json")
         val WIDGET_STYLE_JSON = stringPreferencesKey("widget_style_json")
+        val APP_APPEARANCE_JSON = stringPreferencesKey("app_appearance_json")
         val COMPREHENSIVE = stringPreferencesKey("comprehensive_json")
         val REMEMBER_JW_PWD = booleanPreferencesKey("remember_jw_pwd")
         val AUTO_CHECK_SCHEDULE = booleanPreferencesKey("auto_check_schedule")
@@ -223,6 +224,13 @@ class AppRepository private constructor(private val context: Context) {
     /** 桌面小组件液态玻璃样式配置（全局默认 + 单组件覆盖）。 */
     val widgetStyleStore: Flow<WidgetStyleStore> = context.dataStore.data.map { p ->
         decodeWidgetStyleStore(p)
+    }
+
+    val appearance: Flow<AppAppearanceConfig> = context.dataStore.data.map { p ->
+        p[Keys.APP_APPEARANCE_JSON]?.let {
+            runCatching { json.decodeFromString<AppAppearanceConfig>(it).normalized() }
+                .getOrNull()
+        } ?: AppAppearanceConfig()
     }
 
     /** 微后勤固定宿舍电费配置（查询免登录免 Cookie，只需保存三级房间 ID 与提醒阈值）。 */
@@ -1019,6 +1027,23 @@ class AppRepository private constructor(private val context: Context) {
     suspend fun saveComprehensive(record: ComprehensiveRecord) {
         context.dataStore.edit { p ->
             p[Keys.COMPREHENSIVE] = json.encodeToString(record.copy(updatedAt = System.currentTimeMillis()))
+        }
+    }
+
+    suspend fun saveAppearance(config: AppAppearanceConfig) {
+        val clean = config.normalized()
+        context.dataStore.edit { p ->
+            p[Keys.APP_APPEARANCE_JSON] = json.encodeToString(clean)
+        }
+    }
+
+    /** 将当前 App 主题主色与柔和度一键同步到桌面小组件全局默认样式（保留小组件独立排版与自定义照片）。 */
+    suspend fun syncAppearanceToWidgets(config: AppAppearanceConfig, isDark: Boolean) {
+        context.dataStore.edit { p ->
+            val current = decodeWidgetStyleStore(p)
+            val patchedGlobal = config.toWidgetStylePatch(current.global, isDark)
+            val updated = current.copy(global = patchedGlobal)
+            p[Keys.WIDGET_STYLE_JSON] = json.encodeToString(updated)
         }
     }
 
