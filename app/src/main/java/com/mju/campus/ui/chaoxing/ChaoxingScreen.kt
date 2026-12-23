@@ -58,7 +58,9 @@ import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassChip
 import com.mju.campus.ui.theme.LiquidColors
 import com.mju.campus.ui.theme.LiquidTopBar
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.util.Calendar
 
 private fun kindAccent(kind: String): Color = when (kind) {
@@ -94,8 +96,17 @@ fun ChaoxingScreen(vm: MainViewModel) {
     var sheetTitle by remember { mutableStateOf("") }
     var showLoginSheet by remember { mutableStateOf(false) }
 
-    val cookie = remember(cookieEnc) {
-        runCatching { SecureStore.decrypt(cookieEnc) }.getOrDefault("")
+    // 登录态直接看密文是否非空；明文 cookie 放 IO 线程异步解密，避免进页首帧被 Keystore TEE 阻塞
+    val loggedIn = cookieEnc.isNotBlank()
+    var cookie by remember { mutableStateOf("") }
+    LaunchedEffect(cookieEnc) {
+        cookie = if (cookieEnc.isBlank()) {
+            ""
+        } else {
+            withContext(Dispatchers.IO) {
+                runCatching { SecureStore.decrypt(cookieEnc) }.getOrDefault("")
+            }
+        }
     }
 
     fun syncStudy() {
@@ -166,12 +177,29 @@ fun ChaoxingScreen(vm: MainViewModel) {
         context.startActivity(intent)
     }
 
-    val kinds = listOf("all" to "全部", "work" to "作业", "exam" to "考试", "sign" to "签到", "notice" to "通知")
-    val shown = if (filter == "all") notices else notices.filter { it.kind == filter }
-    val unreadTotal = notices.count { it.pending }
-    val pendingWork = works.count { !it.done }
+    val kinds = remember {
+        listOf("all" to "全部", "work" to "作业", "exam" to "考试", "sign" to "签到", "notice" to "通知")
+    }
+    val shownSorted = remember(notices, filter) {
+        val base = if (filter == "all") notices else notices.filter { it.kind == filter }
+        base.sortedByDescending { it.time }
+    }
+    val unreadTotal = remember(notices) { notices.count { it.pending } }
+    val pendingWork = remember(works) { works.count { !it.done } }
     // 接口拉不到 / 已结束的考试，用通知里的「考试通知」补齐；过期的也留在列表里
     val examItems = remember(exams, notices) { CxExamMerge.merge(exams, notices) }
+    val wrongBookController = rememberWrongBookController(
+        questions = questions,
+        aiConfig = aiConfig,
+        onToggleMastered = { q, mastered -> vm.setQuestionMastered(q.id, mastered) },
+        onSaveNote = { q, note -> vm.saveQuestionNote(q.id, note) },
+        onSaveAiConfig = { cfg, newKey, clearKey -> vm.saveAiConfig(cfg, newKey, clearKey) },
+        onTestAi = { cfg, newKey, cb -> vm.testAiConnection(cfg, newKey, cb) },
+        onSolveSingle = { q, cb -> vm.solveQuestionWithAi(q, cb) },
+        onStartBatchSolve = { targets, onProgress, onDone ->
+            vm.batchSolveQuestionsWithAi(targets, onProgress, onDone)
+        }
+    )
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -180,7 +208,7 @@ fun ChaoxingScreen(vm: MainViewModel) {
             LiquidTopBar(
                 title = "通知",
                 subtitle = when {
-                    cookie.isBlank() -> "学习通未登录"
+                    !loggedIn -> "学习通未登录"
                     notices.isEmpty() && works.isEmpty() -> "学习通已连接"
                     else -> "作业 $pendingWork · 待办 $unreadTotal · 错题 ${questions.size}"
                 }
@@ -207,19 +235,19 @@ fun ChaoxingScreen(vm: MainViewModel) {
                                 .size(8.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (cookie.isNotBlank()) LiquidColors.Mint
+                                    if (loggedIn) LiquidColors.Mint
                                     else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
                                 )
                         )
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                if (cookie.isNotBlank()) "学习通" else "学习通 · 未登录",
+                                if (loggedIn) "学习通" else "学习通 · 未登录",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                if (cookie.isNotBlank()) "已连接 · 数据留在本机"
+                                if (loggedIn) "已连接 · 数据留在本机"
                                 else "登录后可同步签到 / 作业 / 错题",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -234,7 +262,7 @@ fun ChaoxingScreen(vm: MainViewModel) {
                         )
                         Spacer(Modifier.width(6.dp))
                         GlassChip(
-                            label = if (cookie.isBlank()) "登录" else "重登",
+                            label = if (!loggedIn) "登录" else "重登",
                             selected = false,
                             onClick = { showLoginSheet = true }
                         )
@@ -328,7 +356,7 @@ fun ChaoxingScreen(vm: MainViewModel) {
                             }
                         }
                     }
-                    if (shown.isEmpty()) {
+                    if (shownSorted.isEmpty()) {
                         item {
                             EmptyHint(
                                 title = if (notices.isEmpty()) "还没有通知" else "该分类暂无内容",
@@ -337,7 +365,7 @@ fun ChaoxingScreen(vm: MainViewModel) {
                             )
                         }
                     } else {
-                        items(shown.sortedByDescending { it.time }, key = { it.id }) { n ->
+                        items(shownSorted, key = { it.id }, contentType = { "cx_notice" }) { n ->
                             NoticeCard(
                                 n = n,
                                 onClick = { openDetail(n) },
@@ -347,74 +375,35 @@ fun ChaoxingScreen(vm: MainViewModel) {
                     }
                 }
 
-                1 -> item {
-                    CxWorksSection(
-                        works = works,
-                        onOpen = { w ->
-                            sheetTitle = w.courseName.ifBlank { w.title }
-                            sheetUrl = w.url.ifBlank {
-                                "https://mooc1.chaoxing.com/mooc2/work/list?courseId=${w.courseId}" +
-                                    "&classId=${w.classId}&cpi=${w.cpi}&ut=s"
-                            }
-                        },
-                        onReview = { w -> reviewWork(w) }
-                    )
-                }
-
-                2 -> item {
-                    CxExamsSection(
-                        exams = examItems,
-                        onOpen = { e ->
-                            sheetTitle = e.courseName.ifBlank { e.title }
-                            sheetUrl = e.url.ifBlank {
-                                "https://mooc1.chaoxing.com/exam-ans/mooc2/exam/exam-list" +
-                                    "?courseId=${e.courseId}&classId=${e.classId}&cpi=${e.cpi}&ut=s"
-                            }
-                        },
-                        onReview = { e -> reviewExam(e) }
-                    )
-                }
-
-                3 -> item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "官方错题集 + 已批答卷",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(Modifier.weight(1f))
-                            GlassChip(
-                                label = if (loading) "收取中" else "收错题",
-                                selected = false,
-                                accent = LiquidColors.Purple,
-                                onClick = { if (!loading) syncWrong() }
-                            )
+                1 -> cxWorksItems(
+                    works = works,
+                    onOpen = { w ->
+                        sheetTitle = w.courseName.ifBlank { w.title }
+                        sheetUrl = w.url.ifBlank {
+                            "https://mooc1.chaoxing.com/mooc2/work/list?courseId=${w.courseId}" +
+                                "&classId=${w.classId}&cpi=${w.cpi}&ut=s"
                         }
-                        WrongBookSection(
-                            questions = questions,
-                            aiConfig = aiConfig,
-                            onToggleMastered = { q, mastered ->
-                                vm.setQuestionMastered(q.id, mastered)
-                            },
-                            onSaveNote = { q, note ->
-                                vm.saveQuestionNote(q.id, note)
-                            },
-                            onSaveAiConfig = { cfg, newKey, clearKey ->
-                                vm.saveAiConfig(cfg, newKey, clearKey)
-                            },
-                            onTestAi = { cfg, newKey, cb ->
-                                vm.testAiConnection(cfg, newKey, cb)
-                            },
-                            onSolveSingle = { q, cb ->
-                                vm.solveQuestionWithAi(q, cb)
-                            },
-                            onStartBatchSolve = { targets, onProgress, onDone ->
-                                vm.batchSolveQuestionsWithAi(targets, onProgress, onDone)
-                            }
-                        )
-                    }
-                }
+                    },
+                    onReview = { w -> reviewWork(w) }
+                )
+
+                2 -> cxExamsItems(
+                    exams = examItems,
+                    onOpen = { e ->
+                        sheetTitle = e.courseName.ifBlank { e.title }
+                        sheetUrl = e.url.ifBlank {
+                            "https://mooc1.chaoxing.com/exam-ans/mooc2/exam/exam-list" +
+                                "?courseId=${e.courseId}&classId=${e.classId}&cpi=${e.cpi}&ut=s"
+                        }
+                    },
+                    onReview = { e -> reviewExam(e) }
+                )
+
+                3 -> wrongBookItems(
+                    c = wrongBookController,
+                    loadingSync = loading,
+                    onSyncWrong = { syncWrong() }
+                )
             }
         }
     }

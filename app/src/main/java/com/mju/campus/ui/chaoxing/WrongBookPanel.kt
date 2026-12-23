@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -38,6 +40,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,15 +68,83 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** 错题本懒加载扁平条目：让每组标题与每张错题卡片独立参与 `LazyColumn` 虚拟化回收。 */
+sealed interface WrongBookRow {
+    val key: String
+    val contentType: String
+
+    data class Header(
+        override val key: String,
+        val courseName: String,
+        val paperLabel: String,
+        val kind: String,
+        val time: String,
+        val count: Int
+    ) : WrongBookRow {
+        override val contentType: String get() = "wb_header"
+    }
+
+    data class Question(
+        val q: CxQuestion
+    ) : WrongBookRow {
+        override val key: String get() = "wb_q_${q.id}"
+        override val contentType: String get() = "wb_question"
+    }
+}
+
+@Stable
+class WrongBookController(
+    val questions: List<CxQuestion>,
+    val aiConfig: AiSolverConfig,
+    val courses: List<String>,
+    val shown: List<CxQuestion>,
+    val flatRows: List<WrongBookRow>,
+    val batchCandidates: List<CxQuestion>,
+    val workCount: Int,
+    val examCount: Int,
+    val officialCount: Int,
+    val unmasteredByKindCount: Int,
+    val noStdCount: Int,
+    val partialCount: Int,
+    val aiDoneCount: Int,
+    val masteredShownCount: Int,
+    val noStdShownCount: Int,
+    val aiDoneShownCount: Int,
+    val course: String,
+    val onCourseChange: (String) -> Unit,
+    val kind: String,
+    val onKindChange: (String) -> Unit,
+    val statusFilter: String,
+    val onStatusFilterChange: (String) -> Unit,
+    val query: String,
+    val onQueryChange: (String) -> Unit,
+    val quizMaskMode: Boolean,
+    val onToggleQuizMask: () -> Unit,
+    val expanded: Set<String>,
+    val revealedInQuiz: Set<String>,
+    val solvingIds: Set<String>,
+    val runningBatch: Boolean,
+    val batchProgress: String,
+    val exportingPdf: Boolean,
+    val actionNotice: String,
+    val actionNoticeOk: Boolean,
+    val onOpenAiConfig: () -> Unit,
+    val onClickBatchSolve: () -> Unit,
+    val onOpenPdfDialog: () -> Unit,
+    val onToggleOpen: (CxQuestion) -> Unit,
+    val onRevealAnswer: (CxQuestion) -> Unit,
+    val onToggleMastered: (CxQuestion) -> Unit,
+    val onEditNote: (CxQuestion) -> Unit,
+    val onSolveAi: (CxQuestion) -> Unit
+)
+
 /**
- * 错题本工作台：
- * - 支持全课程/答卷/官方错题来源聚合，并完整收录无标准答案的扣分与半对错题；
- * - 支持关键词搜索、未掌握/无标答/半对/AI已解快捷筛选与「刷题遮挡」自测模式；
- * - 支持自定义 OpenAI 兼容 API Key 进行单题 AI 解答与批量补答（本地缓存不丢失）；
- * - 支持一键批量导出标准 A4 PDF（完整解析版 / 刷题自测版）。
+ * 错题本状态与弹窗控制器：
+ * - 所有筛选、排序、分组结果均走 `remember` 缓存，避免单卡片展开或滚动时重跑全量过滤；
+ * - 列表主体通过 [LazyListScope.wrongBookItems] 直接挂载到父级 `LazyColumn`，130+ 道题也能按需虚拟化渲染。
  */
 @Composable
-fun WrongBookSection(
+fun rememberWrongBookController(
     questions: List<CxQuestion>,
     aiConfig: AiSolverConfig,
     onToggleMastered: (CxQuestion, Boolean) -> Unit,
@@ -86,14 +157,13 @@ fun WrongBookSection(
         onProgress: (done: Int, total: Int, okCount: Int) -> Unit,
         onDone: (Boolean, String) -> Unit
     ) -> Job
-) {
+): WrongBookController {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val theme = LocalAppAppearance.current
 
     var course by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf("") }
-    var statusFilter by remember { mutableStateOf("all") } // all / unmastered / no_std / partial / ai_done
+    var statusFilter by remember { mutableStateOf("all") }
     var query by remember { mutableStateOf("") }
     var quizMaskMode by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(setOf<String>()) }
@@ -116,7 +186,6 @@ fun WrongBookSection(
         onDispose { batchJob?.cancel() }
     }
 
-    // SAF 保存 PDF 文件选择器
     val savePdfLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/pdf")
     ) { uri ->
@@ -149,9 +218,7 @@ fun WrongBookSection(
         exportingPdf = true
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    WrongBookPdfExporter.exportToCacheFile(context, list, options)
-                }
+                runCatching { WrongBookPdfExporter.exportToCacheFile(context, list, options) }
             }
             exportingPdf = false
             showPdfDialog = false
@@ -178,345 +245,78 @@ fun WrongBookSection(
         }
     }
 
-    val courses = questions.map { it.courseName.ifBlank { "未命名课程" } }.distinct()
-    val base = questions.filter { course.isBlank() || it.courseName.ifBlank { "未命名课程" } == course }
-    val byKind = base.filter { q ->
+    val courses = remember(questions) {
+        questions.map { it.courseName.ifBlank { "未命名课程" } }.distinct()
+    }
+    val base = remember(questions, course) {
+        if (course.isBlank()) questions
+        else questions.filter { it.courseName.ifBlank { "未命名课程" } == course }
+    }
+    val byKind = remember(base, kind) {
         when (kind) {
-            "work" -> q.sourceKind == "work"
-            "exam" -> q.sourceKind == "exam"
-            "official" -> q.sourceKind.isBlank()
-            else -> true
+            "work" -> base.filter { it.sourceKind == "work" }
+            "exam" -> base.filter { it.sourceKind == "exam" }
+            "official" -> base.filter { it.sourceKind.isBlank() }
+            else -> base
         }
     }
-    val byStatus = byKind.filter { q ->
-        when (statusFilter) {
-            "unmastered" -> !q.mastered
-            "no_std" -> !q.hasStandardAnswer
-            "partial" -> q.partialCorrect
-            "ai_done" -> q.aiAnswer.isNotBlank()
-            else -> true
+    val shown = remember(byKind, statusFilter, query) {
+        val byStatus = when (statusFilter) {
+            "unmastered" -> byKind.filter { !it.mastered }
+            "no_std" -> byKind.filter { !it.hasStandardAnswer }
+            "partial" -> byKind.filter { it.partialCorrect }
+            "ai_done" -> byKind.filter { it.aiAnswer.isNotBlank() }
+            else -> byKind
+        }
+        val kw = query.trim().lowercase()
+        if (kw.isBlank()) byStatus else byStatus.filter { q ->
+            q.title.lowercase().contains(kw) ||
+                q.courseName.lowercase().contains(kw) ||
+                q.sourceTitle.lowercase().contains(kw) ||
+                q.options.any { it.lowercase().contains(kw) } ||
+                q.userNote.lowercase().contains(kw) ||
+                q.aiAnswer.lowercase().contains(kw)
         }
     }
-    val kw = query.trim().lowercase()
-    val shown = if (kw.isBlank()) byStatus else byStatus.filter { q ->
-        q.title.lowercase().contains(kw) ||
-            q.courseName.lowercase().contains(kw) ||
-            q.sourceTitle.lowercase().contains(kw) ||
-            q.options.any { it.lowercase().contains(kw) } ||
-            q.userNote.lowercase().contains(kw) ||
-            q.aiAnswer.lowercase().contains(kw)
+    val flatRows = remember(shown) {
+        val groups = shown
+            .groupBy { it.courseName.ifBlank { "未命名课程" } to paperLabel(it) }
+            .toList()
+            .sortedBy { it.first.first }
+        buildList(shown.size + groups.size) {
+            groups.forEachIndexed { idx, (key, list) ->
+                val first = list.first()
+                add(
+                    WrongBookRow.Header(
+                        key = "wb_hdr_${idx}_${key.first}_${key.second}",
+                        courseName = key.first,
+                        paperLabel = key.second,
+                        kind = first.sourceKind,
+                        time = first.sourceTime,
+                        count = list.size
+                    )
+                )
+                list.sortedBy { it.num }.forEach { q ->
+                    add(WrongBookRow.Question(q))
+                }
+            }
+        }
     }
-
-    val workCount = base.count { it.sourceKind == "work" }
-    val examCount = base.count { it.sourceKind == "exam" }
-    val officialCount = base.count { it.sourceKind.isBlank() }
-    val noStdCount = byKind.count { !it.hasStandardAnswer }
-    val partialCount = byKind.count { it.partialCorrect }
-    val aiDoneCount = byKind.count { it.aiAnswer.isNotBlank() }
-    val masteredCount = shown.count { it.mastered }
-
-    // 批量 AI 优先补齐当前筛选结果里「无标答且无 AI 解析」的题；若都已有标答，则补「暂无 AI 解析」的题
     val batchCandidates = remember(shown) {
         val priority = shown.filter { !it.hasStandardAnswer && it.aiAnswer.isBlank() }
         if (priority.isNotEmpty()) priority else shown.filter { it.aiAnswer.isBlank() }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // 顶部功能条：AI 配置 / 批量 AI 补答 / 导出 PDF / 刷题遮挡
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ActionPillChip(
-                label = if (aiConfig.isReady) "AI 已配置" else "AI 配置",
-                icon = Icons.Outlined.Settings,
-                accent = if (aiConfig.isReady) LiquidColors.Mint else theme.accent,
-                highlighted = aiConfig.isReady,
-                onClick = { showAiDialog = true }
-            )
-            if (questions.isNotEmpty()) {
-                val runningBatch = batchJob?.isActive == true
-                ActionPillChip(
-                    label = when {
-                        runningBatch -> "停止 $batchProgress"
-                        batchCandidates.isNotEmpty() -> "批量 AI 补答 (${batchCandidates.size})"
-                        else -> "AI 已全覆盖"
-                    },
-                    icon = Icons.Outlined.AutoAwesome,
-                    accent = if (runningBatch) LiquidColors.Orange else LiquidColors.Indigo,
-                    highlighted = runningBatch,
-                    onClick = {
-                        if (runningBatch) {
-                            batchJob?.cancel()
-                            batchJob = null
-                            return@ActionPillChip
-                        }
-                        if (!aiConfig.isReady) {
-                            showAiDialog = true
-                            Toast.makeText(context, "请先配置 AI 接口地址与 API Key", Toast.LENGTH_SHORT).show()
-                            return@ActionPillChip
-                        }
-                        if (batchCandidates.isEmpty()) {
-                            Toast.makeText(context, "当前列表中的错题都已有 AI 解答", Toast.LENGTH_SHORT).show()
-                            return@ActionPillChip
-                        }
-                        actionNotice = ""
-                        batchProgress = "0/${batchCandidates.size}"
-                        batchJob = onStartBatchSolve(
-                            batchCandidates,
-                            { done, total, _ -> batchProgress = "$done/$total" },
-                            { ok, msg ->
-                                batchJob = null
-                                batchProgress = ""
-                                actionNoticeOk = ok
-                                actionNotice = msg
-                            }
-                        )
-                    }
-                )
-                ActionPillChip(
-                    label = if (exportingPdf) "导出中..." else "导出 PDF",
-                    icon = Icons.Outlined.PictureAsPdf,
-                    accent = LiquidColors.Blue,
-                    highlighted = false,
-                    onClick = { if (!exportingPdf) showPdfDialog = true }
-                )
-                ActionPillChip(
-                    label = if (quizMaskMode) "刷题遮挡：开" else "刷题遮挡",
-                    icon = Icons.Outlined.VisibilityOff,
-                    accent = LiquidColors.Purple,
-                    highlighted = quizMaskMode,
-                    onClick = {
-                        quizMaskMode = !quizMaskMode
-                        revealedInQuiz = emptySet()
-                    }
-                )
-            }
-        }
-
-        if (actionNotice.isNotBlank()) {
-            Text(
-                actionNotice,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (actionNoticeOk) LiquidColors.Mint else LiquidColors.Orange
-            )
-        }
-
-        if (questions.isEmpty()) {
-            EmptyHint(
-                title = "错题本还是空的",
-                body = "先点上方「同步」拉取课程、作业与考试，再点「收错题」。已支持抓取官方错题集、答卷错题、半对扣分题以及老师未公开标准答案的错题；无标答题目可一键调用 AI 生成解析。"
-            )
-        } else {
-            // 关键词搜索框
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("搜索题干、选项、课程、笔记...", style = MaterialTheme.typography.bodySmall) },
-                leadingIcon = {
-                    Icon(
-                        Icons.Outlined.Search,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                trailingIcon = if (query.isNotBlank()) {
-                    {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Outlined.Close, contentDescription = "清空", modifier = Modifier.size(16.dp))
-                        }
-                    }
-                } else null,
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                textStyle = MaterialTheme.typography.bodySmall,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = theme.cardTop.copy(alpha = if (theme.isDark) 0.30f else 0.72f),
-                    unfocusedContainerColor = theme.cardTop.copy(alpha = if (theme.isDark) 0.20f else 0.52f),
-                    focusedBorderColor = theme.accent,
-                    unfocusedBorderColor = Color.White.copy(alpha = theme.borderAlpha)
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            // 课程筛选
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                GlassChip(
-                    label = "全部课程 ${questions.size}",
-                    selected = course.isBlank(),
-                    onClick = { course = "" },
-                    accent = LiquidColors.Purple
-                )
-                courses.forEach { c ->
-                    GlassChip(
-                        label = c,
-                        selected = course == c,
-                        onClick = { course = c },
-                        accent = LiquidColors.Purple
-                    )
-                }
-            }
-
-            // 来源筛选
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                GlassChip(
-                    label = "全部来源",
-                    selected = kind.isBlank(),
-                    onClick = { kind = "" },
-                    accent = LiquidColors.Blue
-                )
-                GlassChip(
-                    label = "作业 $workCount",
-                    selected = kind == "work",
-                    onClick = { kind = "work" },
-                    accent = LiquidColors.Blue
-                )
-                GlassChip(
-                    label = "考试 $examCount",
-                    selected = kind == "exam",
-                    onClick = { kind = "exam" },
-                    accent = LiquidColors.Indigo
-                )
-                if (officialCount > 0) {
-                    GlassChip(
-                        label = "官方错题 $officialCount",
-                        selected = kind == "official",
-                        onClick = { kind = "official" },
-                        accent = LiquidColors.Orange
-                    )
-                }
-            }
-
-            // 状态快捷筛选
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                GlassChip(
-                    label = "全部状态",
-                    selected = statusFilter == "all",
-                    onClick = { statusFilter = "all" }
-                )
-                GlassChip(
-                    label = "未掌握 ${byKind.count { !it.mastered }}",
-                    selected = statusFilter == "unmastered",
-                    onClick = { statusFilter = "unmastered" },
-                    accent = LiquidColors.Mint
-                )
-                if (noStdCount > 0) {
-                    GlassChip(
-                        label = "无标答 $noStdCount",
-                        selected = statusFilter == "no_std",
-                        onClick = { statusFilter = "no_std" },
-                        accent = LiquidColors.Orange
-                    )
-                }
-                if (partialCount > 0) {
-                    GlassChip(
-                        label = "半对扣分 $partialCount",
-                        selected = statusFilter == "partial",
-                        onClick = { statusFilter = "partial" },
-                        accent = LiquidColors.Orange
-                    )
-                }
-                if (aiDoneCount > 0) {
-                    GlassChip(
-                        label = "AI 已解 $aiDoneCount",
-                        selected = statusFilter == "ai_done",
-                        onClick = { statusFilter = "ai_done" },
-                        accent = LiquidColors.Indigo
-                    )
-                }
-            }
-
-            Text(
-                "共 ${shown.size} 道 · 已掌握 $masteredCount · 无标答 ${shown.count { !it.hasStandardAnswer }} · AI 已解 ${shown.count { it.aiAnswer.isNotBlank() }}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            if (shown.isEmpty()) {
-                EmptyHint(
-                    title = "当前筛选下没有错题",
-                    body = "换个关键词或状态筛选条件试试"
-                )
-            } else {
-                // 按「课程 + 答卷」分组，组内按题号排
-                val groups = shown
-                    .groupBy { it.courseName.ifBlank { "未命名课程" } to paperLabel(it) }
-                    .toList()
-                    .sortedBy { it.first.first }
-                groups.forEach { (key, list) ->
-                    PaperHeader(
-                        courseName = key.first,
-                        paperLabel = key.second,
-                        kind = list.first().sourceKind,
-                        time = list.first().sourceTime,
-                        count = list.size
-                    )
-                    list.sortedBy { it.num }.forEach { q ->
-                        val open = q.id in expanded
-                        val answerVisible = !quizMaskMode || q.id in revealedInQuiz
-                        val solving = q.id in solvingIds
-                        QuestionCard(
-                            q = q,
-                            open = open,
-                            quizMaskMode = quizMaskMode,
-                            answerVisible = answerVisible,
-                            solving = solving,
-                            onToggleOpen = {
-                                if (quizMaskMode && !open) {
-                                    expanded = expanded + q.id
-                                } else if (quizMaskMode && open && !answerVisible) {
-                                    revealedInQuiz = revealedInQuiz + q.id
-                                } else {
-                                    expanded = if (open) expanded - q.id else expanded + q.id
-                                }
-                            },
-                            onRevealAnswer = {
-                                expanded = expanded + q.id
-                                revealedInQuiz = revealedInQuiz + q.id
-                            },
-                            onToggleMastered = { onToggleMastered(q, !q.mastered) },
-                            onEditNote = { noteEditing = q },
-                            onSolveAi = {
-                                if (solving) return@QuestionCard
-                                if (!aiConfig.isReady) {
-                                    showAiDialog = true
-                                    Toast.makeText(context, "请先配置 AI 接口地址与 API Key", Toast.LENGTH_SHORT).show()
-                                    return@QuestionCard
-                                }
-                                solvingIds = solvingIds + q.id
-                                expanded = expanded + q.id
-                                if (quizMaskMode) revealedInQuiz = revealedInQuiz + q.id
-                                onSolveSingle(q) { ok, msg ->
-                                    solvingIds = solvingIds - q.id
-                                    actionNoticeOk = ok
-                                    actionNotice = msg
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-        }
-    }
+    val workCount = remember(base) { base.count { it.sourceKind == "work" } }
+    val examCount = remember(base) { base.count { it.sourceKind == "exam" } }
+    val officialCount = remember(base) { base.count { it.sourceKind.isBlank() } }
+    val unmasteredByKindCount = remember(byKind) { byKind.count { !it.mastered } }
+    val noStdCount = remember(byKind) { byKind.count { !it.hasStandardAnswer } }
+    val partialCount = remember(byKind) { byKind.count { it.partialCorrect } }
+    val aiDoneCount = remember(byKind) { byKind.count { it.aiAnswer.isNotBlank() } }
+    val masteredShownCount = remember(shown) { shown.count { it.mastered } }
+    val noStdShownCount = remember(shown) { shown.count { !it.hasStandardAnswer } }
+    val aiDoneShownCount = remember(shown) { shown.count { it.aiAnswer.isNotBlank() } }
 
     if (showAiDialog) {
         AiConfigDialog(
@@ -570,6 +370,382 @@ fun WrongBookSection(
                 Toast.makeText(context, "笔记已保存", Toast.LENGTH_SHORT).show()
             }
         )
+    }
+
+    return WrongBookController(
+        questions = questions,
+        aiConfig = aiConfig,
+        courses = courses,
+        shown = shown,
+        flatRows = flatRows,
+        batchCandidates = batchCandidates,
+        workCount = workCount,
+        examCount = examCount,
+        officialCount = officialCount,
+        unmasteredByKindCount = unmasteredByKindCount,
+        noStdCount = noStdCount,
+        partialCount = partialCount,
+        aiDoneCount = aiDoneCount,
+        masteredShownCount = masteredShownCount,
+        noStdShownCount = noStdShownCount,
+        aiDoneShownCount = aiDoneShownCount,
+        course = course,
+        onCourseChange = { course = it },
+        kind = kind,
+        onKindChange = { kind = it },
+        statusFilter = statusFilter,
+        onStatusFilterChange = { statusFilter = it },
+        query = query,
+        onQueryChange = { query = it },
+        quizMaskMode = quizMaskMode,
+        onToggleQuizMask = {
+            quizMaskMode = !quizMaskMode
+            revealedInQuiz = emptySet()
+        },
+        expanded = expanded,
+        revealedInQuiz = revealedInQuiz,
+        solvingIds = solvingIds,
+        runningBatch = batchJob?.isActive == true,
+        batchProgress = batchProgress,
+        exportingPdf = exportingPdf,
+        actionNotice = actionNotice,
+        actionNoticeOk = actionNoticeOk,
+        onOpenAiConfig = { showAiDialog = true },
+        onClickBatchSolve = {
+            if (batchJob?.isActive == true) {
+                batchJob?.cancel()
+                batchJob = null
+            } else if (!aiConfig.isReady) {
+                showAiDialog = true
+                Toast.makeText(context, "请先配置 AI 接口地址与 API Key", Toast.LENGTH_SHORT).show()
+            } else if (batchCandidates.isEmpty()) {
+                Toast.makeText(context, "当前列表中的错题都已有 AI 解答", Toast.LENGTH_SHORT).show()
+            } else {
+                actionNotice = ""
+                batchProgress = "0/${batchCandidates.size}"
+                batchJob = onStartBatchSolve(
+                    batchCandidates,
+                    { done, total, _ -> batchProgress = "$done/$total" },
+                    { ok, msg ->
+                        batchJob = null
+                        batchProgress = ""
+                        actionNoticeOk = ok
+                        actionNotice = msg
+                    }
+                )
+            }
+        },
+        onOpenPdfDialog = { if (!exportingPdf) showPdfDialog = true },
+        onToggleOpen = { q ->
+            val isOpen = q.id in expanded
+            val visible = !quizMaskMode || q.id in revealedInQuiz
+            if (quizMaskMode && !isOpen) {
+                expanded = expanded + q.id
+            } else if (quizMaskMode && isOpen && !visible) {
+                revealedInQuiz = revealedInQuiz + q.id
+            } else {
+                expanded = if (isOpen) expanded - q.id else expanded + q.id
+            }
+        },
+        onRevealAnswer = { q ->
+            expanded = expanded + q.id
+            revealedInQuiz = revealedInQuiz + q.id
+        },
+        onToggleMastered = { q -> onToggleMastered(q, !q.mastered) },
+        onEditNote = { q -> noteEditing = q },
+        onSolveAi = { q ->
+            if (q.id !in solvingIds) {
+                if (!aiConfig.isReady) {
+                    showAiDialog = true
+                    Toast.makeText(context, "请先配置 AI 接口地址与 API Key", Toast.LENGTH_SHORT).show()
+                } else {
+                    solvingIds = solvingIds + q.id
+                    expanded = expanded + q.id
+                    if (quizMaskMode) revealedInQuiz = revealedInQuiz + q.id
+                    onSolveSingle(q) { ok, msg ->
+                        solvingIds = solvingIds - q.id
+                        actionNoticeOk = ok
+                        actionNotice = msg
+                    }
+                }
+            }
+        }
+    )
+}
+
+/**
+ * 错题本真正 `LazyColumn` 虚拟化条目：
+ * 顶部操作栏、筛选条作为独立 header item，每条分节头与错题卡片都是懒加载 item，彻底解决大题库卡顿。
+ */
+fun LazyListScope.wrongBookItems(
+    c: WrongBookController,
+    loadingSync: Boolean,
+    onSyncWrong: () -> Unit
+) {
+    item(key = "wb_top_bar", contentType = "wb_controls") {
+        val theme = LocalAppAppearance.current
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "官方错题集 + 已批答卷",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.weight(1f))
+                GlassChip(
+                    label = if (loadingSync) "收取中" else "收错题",
+                    selected = false,
+                    accent = LiquidColors.Purple,
+                    onClick = { if (!loadingSync) onSyncWrong() }
+                )
+            }
+
+            // 顶部功能条：AI 配置 / 批量 AI 补答 / 导出 PDF / 刷题遮挡
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ActionPillChip(
+                    label = if (c.aiConfig.isReady) "AI 已配置" else "AI 配置",
+                    icon = Icons.Outlined.Settings,
+                    accent = if (c.aiConfig.isReady) LiquidColors.Mint else theme.accent,
+                    highlighted = c.aiConfig.isReady,
+                    onClick = c.onOpenAiConfig
+                )
+                if (c.questions.isNotEmpty()) {
+                    ActionPillChip(
+                        label = when {
+                            c.runningBatch -> "停止 ${c.batchProgress}"
+                            c.batchCandidates.isNotEmpty() -> "批量 AI 补答 (${c.batchCandidates.size})"
+                            else -> "AI 已全覆盖"
+                        },
+                        icon = Icons.Outlined.AutoAwesome,
+                        accent = if (c.runningBatch) LiquidColors.Orange else LiquidColors.Indigo,
+                        highlighted = c.runningBatch,
+                        onClick = c.onClickBatchSolve
+                    )
+                    ActionPillChip(
+                        label = if (c.exportingPdf) "导出中..." else "导出 PDF",
+                        icon = Icons.Outlined.PictureAsPdf,
+                        accent = LiquidColors.Blue,
+                        highlighted = false,
+                        onClick = c.onOpenPdfDialog
+                    )
+                    ActionPillChip(
+                        label = if (c.quizMaskMode) "刷题遮挡：开" else "刷题遮挡",
+                        icon = Icons.Outlined.VisibilityOff,
+                        accent = LiquidColors.Purple,
+                        highlighted = c.quizMaskMode,
+                        onClick = c.onToggleQuizMask
+                    )
+                }
+            }
+
+            if (c.actionNotice.isNotBlank()) {
+                Text(
+                    c.actionNotice,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (c.actionNoticeOk) LiquidColors.Mint else LiquidColors.Orange
+                )
+            }
+        }
+    }
+
+    if (c.questions.isEmpty()) {
+        item(key = "wb_empty") {
+            EmptyHint(
+                title = "错题本还是空的",
+                body = "先点上方「同步」拉取课程、作业与考试，再点「收错题」。已支持抓取官方错题集、答卷错题、半对扣分题以及老师未公开标准答案的错题；无标答题目可一键调用 AI 生成解析。"
+            )
+        }
+        return
+    }
+
+    item(key = "wb_filters", contentType = "wb_filters") {
+        val theme = LocalAppAppearance.current
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(
+                value = c.query,
+                onValueChange = c.onQueryChange,
+                placeholder = { Text("搜索题干、选项、课程、笔记...", style = MaterialTheme.typography.bodySmall) },
+                leadingIcon = {
+                    Icon(
+                        Icons.Outlined.Search,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                trailingIcon = if (c.query.isNotBlank()) {
+                    {
+                        IconButton(onClick = { c.onQueryChange("") }) {
+                            Icon(Icons.Outlined.Close, contentDescription = "清空", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                } else null,
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                textStyle = MaterialTheme.typography.bodySmall,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = theme.cardTop.copy(alpha = if (theme.isDark) 0.30f else 0.72f),
+                    unfocusedContainerColor = theme.cardTop.copy(alpha = if (theme.isDark) 0.20f else 0.52f),
+                    focusedBorderColor = theme.accent,
+                    unfocusedBorderColor = Color.White.copy(alpha = theme.borderAlpha)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                GlassChip(
+                    label = "全部课程 ${c.questions.size}",
+                    selected = c.course.isBlank(),
+                    onClick = { c.onCourseChange("") },
+                    accent = LiquidColors.Purple
+                )
+                c.courses.forEach { courseName ->
+                    GlassChip(
+                        label = courseName,
+                        selected = c.course == courseName,
+                        onClick = { c.onCourseChange(courseName) },
+                        accent = LiquidColors.Purple
+                    )
+                }
+            }
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                GlassChip(
+                    label = "全部来源",
+                    selected = c.kind.isBlank(),
+                    onClick = { c.onKindChange("") },
+                    accent = LiquidColors.Blue
+                )
+                GlassChip(
+                    label = "作业 ${c.workCount}",
+                    selected = c.kind == "work",
+                    onClick = { c.onKindChange("work") },
+                    accent = LiquidColors.Blue
+                )
+                GlassChip(
+                    label = "考试 ${c.examCount}",
+                    selected = c.kind == "exam",
+                    onClick = { c.onKindChange("exam") },
+                    accent = LiquidColors.Indigo
+                )
+                if (c.officialCount > 0) {
+                    GlassChip(
+                        label = "官方错题 ${c.officialCount}",
+                        selected = c.kind == "official",
+                        onClick = { c.onKindChange("official") },
+                        accent = LiquidColors.Orange
+                    )
+                }
+            }
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                GlassChip(
+                    label = "全部状态",
+                    selected = c.statusFilter == "all",
+                    onClick = { c.onStatusFilterChange("all") }
+                )
+                GlassChip(
+                    label = "未掌握 ${c.unmasteredByKindCount}",
+                    selected = c.statusFilter == "unmastered",
+                    onClick = { c.onStatusFilterChange("unmastered") },
+                    accent = LiquidColors.Mint
+                )
+                if (c.noStdCount > 0) {
+                    GlassChip(
+                        label = "无标答 ${c.noStdCount}",
+                        selected = c.statusFilter == "no_std",
+                        onClick = { c.onStatusFilterChange("no_std") },
+                        accent = LiquidColors.Orange
+                    )
+                }
+                if (c.partialCount > 0) {
+                    GlassChip(
+                        label = "半对扣分 ${c.partialCount}",
+                        selected = c.statusFilter == "partial",
+                        onClick = { c.onStatusFilterChange("partial") },
+                        accent = LiquidColors.Orange
+                    )
+                }
+                if (c.aiDoneCount > 0) {
+                    GlassChip(
+                        label = "AI 已解 ${c.aiDoneCount}",
+                        selected = c.statusFilter == "ai_done",
+                        onClick = { c.onStatusFilterChange("ai_done") },
+                        accent = LiquidColors.Indigo
+                    )
+                }
+            }
+
+            Text(
+                "共 ${c.shown.size} 道 · 已掌握 ${c.masteredShownCount} · 无标答 ${c.noStdShownCount} · AI 已解 ${c.aiDoneShownCount}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+
+    if (c.flatRows.isEmpty()) {
+        item(key = "wb_no_match") {
+            EmptyHint(
+                title = "当前筛选下没有错题",
+                body = "换个关键词或状态筛选条件试试"
+            )
+        }
+    } else {
+        items(
+            items = c.flatRows,
+            key = { it.key },
+            contentType = { it.contentType }
+        ) { row ->
+            when (row) {
+                is WrongBookRow.Header -> PaperHeader(
+                    courseName = row.courseName,
+                    paperLabel = row.paperLabel,
+                    kind = row.kind,
+                    time = row.time,
+                    count = row.count
+                )
+                is WrongBookRow.Question -> {
+                    val q = row.q
+                    val open = q.id in c.expanded
+                    val answerVisible = !c.quizMaskMode || q.id in c.revealedInQuiz
+                    val solving = q.id in c.solvingIds
+                    QuestionCard(
+                        q = q,
+                        open = open,
+                        quizMaskMode = c.quizMaskMode,
+                        answerVisible = answerVisible,
+                        solving = solving,
+                        onToggleOpen = { c.onToggleOpen(q) },
+                        onRevealAnswer = { c.onRevealAnswer(q) },
+                        onToggleMastered = { c.onToggleMastered(q) },
+                        onEditNote = { c.onEditNote(q) },
+                        onSolveAi = { c.onSolveAi(q) }
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -703,7 +879,6 @@ private fun QuestionCard(
         },
         onClick = onToggleOpen
     ) {
-        // 顶部题号 + 状态徽章行
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -858,7 +1033,6 @@ private fun QuestionCard(
             )
             Spacer(Modifier.weight(1f))
 
-            // AI 解答快捷按钮
             Row(
                 Modifier
                     .clip(RoundedCornerShape(9.dp))
@@ -894,7 +1068,6 @@ private fun QuestionCard(
                 )
             }
 
-            // 个人笔记按钮
             Row(
                 Modifier
                     .clip(RoundedCornerShape(9.dp))
@@ -918,7 +1091,6 @@ private fun QuestionCard(
                 )
             }
 
-            // 标记掌握按钮
             Box(
                 Modifier
                     .clip(RoundedCornerShape(9.dp))

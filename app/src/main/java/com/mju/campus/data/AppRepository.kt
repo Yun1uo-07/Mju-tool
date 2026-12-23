@@ -21,10 +21,13 @@ import com.mju.campus.data.washer.WasherDevice
 import com.mju.campus.data.washer.WasherLoginResult
 import com.mju.campus.data.whq.WhqConfig
 import com.mju.campus.data.whq.WhqRoom
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -217,10 +220,14 @@ class AppRepository private constructor(private val context: Context) {
         )
     }
 
-    val cxNotices: Flow<List<ChaoxingNotice>> = context.dataStore.data.map { p ->
-        p[Keys.CX_NOTICES]?.let { runCatching { json.decodeFromString<List<ChaoxingNotice>>(it) }.getOrDefault(emptyList()) }
-            ?: emptyList()
-    }
+    val cxNotices: Flow<List<ChaoxingNotice>> = context.dataStore.data
+        .map { it[Keys.CX_NOTICES] }
+        .distinctUntilChanged()
+        .map { raw ->
+            raw?.let { runCatching { json.decodeFromString<List<ChaoxingNotice>>(it) }.getOrDefault(emptyList()) }
+                ?: emptyList()
+        }
+        .flowOn(Dispatchers.Default)
 
     /** 桌面小组件液态玻璃样式配置（全局默认 + 单组件覆盖）。 */
     val widgetStyleStore: Flow<WidgetStyleStore> = context.dataStore.data.map { p ->
@@ -235,15 +242,15 @@ class AppRepository private constructor(private val context: Context) {
     }
 
     val aiConfig: Flow<com.mju.campus.data.ai.AiSolverConfig> = combine(
-        context.dataStore.data,
-        secure.aiApiKeyEnc
-    ) { p, keyEnc ->
-        val cfg = p[Keys.AI_CONFIG_JSON]?.let {
+        context.dataStore.data.map { it[Keys.AI_CONFIG_JSON] }.distinctUntilChanged(),
+        secure.aiApiKeyEnc.distinctUntilChanged()
+    ) { raw, keyEnc ->
+        val cfg = raw?.let {
             runCatching { json.decodeFromString<com.mju.campus.data.ai.AiSolverConfig>(it).normalized() }
                 .getOrNull()
         } ?: com.mju.campus.data.ai.AiSolverConfig()
         cfg.copy(hasApiKey = keyEnc.isNotBlank())
-    }
+    }.flowOn(Dispatchers.Default)
 
     val aiApiKeyEnc: Flow<String> = secure.aiApiKeyEnc
 
@@ -330,50 +337,70 @@ class AppRepository private constructor(private val context: Context) {
     }
 
     /** 学习通签到任务列表。 */
-    val signTasks: Flow<List<SignTask>> = context.dataStore.data.map { p ->
-        p[Keys.CX_SIGN_TASKS]?.let {
-            runCatching { json.decodeFromString<List<SignTask>>(it) }.getOrDefault(emptyList())
-        } ?: emptyList()
-    }
+    val signTasks: Flow<List<SignTask>> = context.dataStore.data
+        .map { it[Keys.CX_SIGN_TASKS] }
+        .distinctUntilChanged()
+        .map { raw ->
+            raw?.let {
+                runCatching { json.decodeFromString<List<SignTask>>(it) }.getOrDefault(emptyList())
+            } ?: emptyList()
+        }
+        .flowOn(Dispatchers.Default)
 
     /** 学习通课程（作业/错题的维度）。 */
-    val cxCourses: Flow<List<CxCourse>> = context.dataStore.data.map { p ->
-        p[Keys.CX_COURSES]?.let {
-            runCatching { json.decodeFromString<List<CxCourse>>(it) }.getOrDefault(emptyList())
-        } ?: emptyList()
-    }
+    val cxCourses: Flow<List<CxCourse>> = context.dataStore.data
+        .map { it[Keys.CX_COURSES] }
+        .distinctUntilChanged()
+        .map { raw ->
+            raw?.let {
+                runCatching { json.decodeFromString<List<CxCourse>>(it) }.getOrDefault(emptyList())
+            } ?: emptyList()
+        }
+        .flowOn(Dispatchers.Default)
 
     /** 学习通作业（跨课程聚合）。 */
-    val cxWorks: Flow<List<CxWork>> = context.dataStore.data.map { p ->
-        p[Keys.CX_WORKS]?.let {
-            runCatching { json.decodeFromString<List<CxWork>>(it) }.getOrDefault(emptyList())
-        } ?: emptyList()
-    }
+    val cxWorks: Flow<List<CxWork>> = context.dataStore.data
+        .map { it[Keys.CX_WORKS] }
+        .distinctUntilChanged()
+        .map { raw ->
+            raw?.let {
+                runCatching { json.decodeFromString<List<CxWork>>(it) }.getOrDefault(emptyList())
+            } ?: emptyList()
+        }
+        .flowOn(Dispatchers.Default)
 
     /** 学习通考试。 */
-    val cxExams: Flow<List<CxExam>> = context.dataStore.data.map { p ->
-        p[Keys.CX_EXAMS]?.let {
-            runCatching { json.decodeFromString<List<CxExam>>(it) }.getOrDefault(emptyList())
-        } ?: emptyList()
-    }
+    val cxExams: Flow<List<CxExam>> = context.dataStore.data
+        .map { it[Keys.CX_EXAMS] }
+        .distinctUntilChanged()
+        .map { raw ->
+            raw?.let {
+                runCatching { json.decodeFromString<List<CxExam>>(it) }.getOrDefault(emptyList())
+            } ?: emptyList()
+        }
+        .flowOn(Dispatchers.Default)
 
-    /** 错题 / 答卷复盘（带本地「已掌握」标记）。 */
-    val cxQuestions: Flow<List<CxQuestion>> = context.dataStore.data.map { p ->
-        p[Keys.CX_QUESTIONS]?.let { raw ->
-            runCatching {
-                json.decodeFromString<List<CxQuestion>>(raw).map { q ->
-                    val cleanAnalysis = com.mju.campus.data.chaoxing.ChaoxingStudyClient.sanitizeTextField(q.analysis)
-                    val cleanMy = com.mju.campus.data.chaoxing.ChaoxingStudyClient.sanitizeTextField(q.myAnswer)
-                    val cleanRight = com.mju.campus.data.chaoxing.ChaoxingStudyClient.sanitizeTextField(q.rightAnswer)
-                    if (cleanAnalysis == q.analysis && cleanMy == q.myAnswer && cleanRight == q.rightAnswer) {
-                        q
-                    } else {
-                        q.copy(analysis = cleanAnalysis, myAnswer = cleanMy, rightAnswer = cleanRight)
+    /** 错题 / 答卷复盘（带本地「已掌握」标记，后台线程解码并按 Key 去重，不阻塞主线程）。 */
+    val cxQuestions: Flow<List<CxQuestion>> = context.dataStore.data
+        .map { it[Keys.CX_QUESTIONS] }
+        .distinctUntilChanged()
+        .map { raw ->
+            raw?.let {
+                runCatching {
+                    json.decodeFromString<List<CxQuestion>>(it).map { q ->
+                        val cleanAnalysis = com.mju.campus.data.chaoxing.ChaoxingStudyClient.sanitizeTextField(q.analysis)
+                        val cleanMy = com.mju.campus.data.chaoxing.ChaoxingStudyClient.sanitizeTextField(q.myAnswer)
+                        val cleanRight = com.mju.campus.data.chaoxing.ChaoxingStudyClient.sanitizeTextField(q.rightAnswer)
+                        if (cleanAnalysis == q.analysis && cleanMy == q.myAnswer && cleanRight == q.rightAnswer) {
+                            q
+                        } else {
+                            q.copy(analysis = cleanAnalysis, myAnswer = cleanMy, rightAnswer = cleanRight)
+                        }
                     }
-                }
-            }.getOrDefault(emptyList())
-        } ?: emptyList()
-    }
+                }.getOrDefault(emptyList())
+            } ?: emptyList()
+        }
+        .flowOn(Dispatchers.Default)
 
     val cxStudyLastSync: Flow<Long> = context.dataStore.data.map { p -> p[Keys.CX_STUDY_LAST_SYNC] ?: 0L }
 

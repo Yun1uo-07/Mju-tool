@@ -984,6 +984,13 @@ class ChaoxingStudyClient {
     private fun cleanAnswer(raw: String): String = sanitizeTextField(raw)
 
     companion object {
+        private val RE_SCRIPT = Regex("""(?is)<script[\s\S]*?</script>""")
+        private val RE_VAR_ASSIGN = Regex("""(?is)var\s+[A-Za-z_]\w*\s*=[\s\S]*?(;|$)""")
+        private val RE_NEW_IMAGE = Regex("""(?is)new\s+Image\s*\([^)]*\)""")
+        private val RE_BRACES = Regex("""[{}]""")
+        private val RE_MULTI_SPACE = Regex("""[ \t]+""")
+        private val RE_MULTI_NEWLINE = Regex("""\n{3,}""")
+
         private val JS_POLLUTION_MARKERS = listOf(
             "CozeBotSDK",
             "html2canvas",
@@ -1003,13 +1010,24 @@ class ChaoxingStudyClient {
 
         /**
          * 清洗答案/解析字段中可能混入的网页 JS 脚本垃圾（也用于读取本地旧缓存时自动自愈）。
+         * 正常短答案/纯中文文本直接 O(1) 字符短路返回，避免在长列表反序列化时触发无意义正则。
          */
         fun sanitizeTextField(raw: String): String {
             if (raw.isBlank()) return ""
+            // 超快短路：既不含脚本标点也不含可疑字母特征的普通答案（如 "A"、"AB"、"对"、纯中文）直接返回
+            val maybeScript = raw.indexOf('{') >= 0 ||
+                raw.indexOf('}') >= 0 ||
+                raw.indexOf('<') >= 0 ||
+                raw.indexOf(';') >= 0 ||
+                raw.indexOf('(') >= 0 ||
+                raw.indexOf("=>") >= 0 ||
+                raw.contains("CozeBotSDK", ignoreCase = true) ||
+                raw.contains("html2canvas", ignoreCase = true)
+            if (!maybeScript) return raw.trim()
+
             // 若整段文本命中学习通 AI 助手/截图脚本特征，直接判定为污染脚本并丢弃
             val hitCount = JS_POLLUTION_MARKERS.count { raw.contains(it, ignoreCase = true) }
             if (hitCount >= 1) {
-                // 如果前面还有少量真实中文解析，截断到脚本开头；否则直接清空
                 val firstScriptPos = listOf(
                     raw.indexOf("function "),
                     raw.indexOf("var newImg"),
@@ -1023,13 +1041,11 @@ class ChaoxingStudyClient {
             }
             if (looksLikeJsBlob(raw)) return ""
             var s = raw
-            s = s.replace(Regex("""(?is)<script[\s\S]*?</script>"""), " ")
-            s = s.replace(Regex("""(?is)var\s+[A-Za-z_]\w*\s*=[\s\S]*?(;|$)"""), " ")
-            s = s.replace(Regex("""(?is)new\s+Image\s*\([^)]*\)"""), " ")
-            s = s.replace(Regex("""[{}]"""), " ")
-            return s.replace(Regex("""[ \t]+"""), " ")
-                .replace(Regex("""\n{3,}"""), "\n\n")
-                .trim()
+            if (s.indexOf('<') >= 0) s = RE_SCRIPT.replace(s, " ")
+            if (s.contains("var ", ignoreCase = true)) s = RE_VAR_ASSIGN.replace(s, " ")
+            if (s.contains("Image", ignoreCase = true)) s = RE_NEW_IMAGE.replace(s, " ")
+            if (s.indexOf('{') >= 0 || s.indexOf('}') >= 0) s = RE_BRACES.replace(s, " ")
+            return RE_MULTI_NEWLINE.replace(RE_MULTI_SPACE.replace(s, " "), "\n\n").trim()
         }
 
         private fun looksLikeJsBlob(text: String): Boolean {

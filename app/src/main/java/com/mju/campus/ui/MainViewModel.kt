@@ -114,15 +114,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val cxNotices = repo.cxNotices.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val cxCookie: StateFlow<String> = repo.cxCookie.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
     val signTasks: StateFlow<List<SignTask>> =
-        repo.signTasks.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        repo.signTasks.stateIn(viewModelScope, SharingStarted.WhileSubscribed(30_000), emptyList())
     val cxCourses: StateFlow<List<CxCourse>> =
-        repo.cxCourses.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        repo.cxCourses.stateIn(viewModelScope, SharingStarted.WhileSubscribed(30_000), emptyList())
     val cxWorks: StateFlow<List<CxWork>> =
-        repo.cxWorks.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        repo.cxWorks.stateIn(viewModelScope, SharingStarted.WhileSubscribed(30_000), emptyList())
     val cxExams: StateFlow<List<CxExam>> =
-        repo.cxExams.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        repo.cxExams.stateIn(viewModelScope, SharingStarted.WhileSubscribed(30_000), emptyList())
     val cxQuestions: StateFlow<List<CxQuestion>> =
-        repo.cxQuestions.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        repo.cxQuestions.stateIn(viewModelScope, SharingStarted.WhileSubscribed(30_000), emptyList())
     val cxStudyLastSync: StateFlow<Long> =
         repo.cxStudyLastSync.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val grades: StateFlow<List<Grade>> = repo.grades.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
