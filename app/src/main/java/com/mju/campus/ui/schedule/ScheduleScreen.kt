@@ -11,7 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -146,7 +145,7 @@ fun ScheduleScreen(
     val timeColWidth = 38.dp
     val dayNames = listOf("一", "二", "三", "四", "五", "六", "日")
     val scroll = rememberScrollState()
-    val dark = isSystemInDarkTheme()
+    val dark = com.mju.campus.ui.theme.LocalAppAppearance.current.isDark
     var weekBarExpanded by remember { mutableStateOf(false) }
 
     // 前台秒级心跳：让"现在几点"参与重组，于是倒计时/当前节次高亮/跨天切周都自动跟上。
@@ -795,6 +794,7 @@ fun ScheduleScreen(
         TodayClassesDialog(
             todayIdx = todayIdx,
             todayWeek = todayWeek,
+            nowMillis = nowMillis,
             currentPeriod = currentPeriod,
             hasAnyCourse = courses.isNotEmpty(),
             todayCourses = todayCourses,
@@ -1118,7 +1118,7 @@ private fun LiveClassStrip(
     val clock = if (h > 0) String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, s)
     else String.format(java.util.Locale.US, "%02d:%02d", m, s)
 
-    val dark = isSystemInDarkTheme()
+    val dark = com.mju.campus.ui.theme.LocalAppAppearance.current.isDark
     Row(
         Modifier
             .fillMaxWidth()
@@ -1243,10 +1243,42 @@ private fun PracticeCoursesSection(list: List<PracticeCourse>) {
     }
 }
 
+internal enum class TodayCourseStatus { UPCOMING, ONGOING, FINISHED }
+
+/**
+ * 精确判定今日某节课的实时状态（待上课 / 正在上课 / 已结束）：
+ * 直接拿当前分钟数与该课「首节开始时间」「末节结束时间」比对，
+ * 避免课间、午休或放学后 `currentPeriod == 0` 导致已上完的课被误显示为「待上课」。
+ */
+internal fun resolveTodayCourseStatus(
+    course: Course,
+    nowMillis: Long,
+    periodTimes: List<Pair<String, String>> = Semester.periodTimes,
+    fallbackCurrentPeriod: Int = 0
+): TodayCourseStatus {
+    val startMin = clockToMinutes(periodTimes.getOrNull(course.startPeriod - 1)?.first.orEmpty())
+    val endMin = clockToMinutes(periodTimes.getOrNull(course.endPeriod - 1)?.second.orEmpty())
+    if (startMin >= 0 && endMin > startMin) {
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = nowMillis }
+        val nowMin = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+        return when {
+            nowMin >= endMin -> TodayCourseStatus.FINISHED
+            nowMin in startMin until endMin -> TodayCourseStatus.ONGOING
+            else -> TodayCourseStatus.UPCOMING
+        }
+    }
+    return when {
+        fallbackCurrentPeriod in course.startPeriod..course.endPeriod -> TodayCourseStatus.ONGOING
+        fallbackCurrentPeriod > course.endPeriod -> TodayCourseStatus.FINISHED
+        else -> TodayCourseStatus.UPCOMING
+    }
+}
+
 @Composable
 private fun TodayClassesDialog(
     todayIdx: Int,
     todayWeek: Int,
+    nowMillis: Long,
     currentPeriod: Int,
     hasAnyCourse: Boolean,
     todayCourses: List<Course>,
@@ -1290,15 +1322,22 @@ private fun TodayClassesDialog(
                     )
                     else -> todayCourses.forEach { c ->
                         val color = courseColors[c.colorIndex.coerceAtLeast(0) % courseColors.size]
-                        val statusText = when {
-                            currentPeriod in c.startPeriod..c.endPeriod -> "正在上课"
-                            currentPeriod > c.endPeriod -> "已结束"
-                            else -> "待上课"
+                        val status = resolveTodayCourseStatus(
+                            course = c,
+                            nowMillis = nowMillis,
+                            periodTimes = periodTimes,
+                            fallbackCurrentPeriod = currentPeriod
+                        )
+                        val isFinished = status == TodayCourseStatus.FINISHED
+                        val statusText = when (status) {
+                            TodayCourseStatus.ONGOING -> "正在上课"
+                            TodayCourseStatus.FINISHED -> "已结束"
+                            TodayCourseStatus.UPCOMING -> "待上课"
                         }
-                        val statusColor = when {
-                            currentPeriod in c.startPeriod..c.endPeriod -> Color(0xFF1B8F3A)
-                            currentPeriod > c.endPeriod -> MaterialTheme.colorScheme.onSurfaceVariant
-                            else -> LiquidColors.Blue
+                        val statusColor = when (status) {
+                            TodayCourseStatus.ONGOING -> Color(0xFF1B8F3A)
+                            TodayCourseStatus.FINISHED -> MaterialTheme.colorScheme.onSurfaceVariant
+                            TodayCourseStatus.UPCOMING -> LiquidColors.Blue
                         }
                         val startStr = periodTimes.getOrNull(c.startPeriod - 1)?.first.orEmpty()
                         val endStr = periodTimes.getOrNull(c.endPeriod - 1)?.second.orEmpty()
@@ -1310,8 +1349,8 @@ private fun TodayClassesDialog(
                             Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(color.copy(alpha = 0.12f))
-                                .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                .background(color.copy(alpha = if (isFinished) 0.05f else 0.12f))
+                                .border(1.dp, color.copy(alpha = if (isFinished) 0.16f else 0.35f), RoundedCornerShape(14.dp))
                                 .clickable { onOpenCourse(c) }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -1321,7 +1360,7 @@ private fun TodayClassesDialog(
                                     .width(4.dp)
                                     .height(38.dp)
                                     .clip(RoundedCornerShape(2.dp))
-                                    .background(color)
+                                    .background(if (isFinished) color.copy(alpha = 0.40f) else color)
                             )
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {

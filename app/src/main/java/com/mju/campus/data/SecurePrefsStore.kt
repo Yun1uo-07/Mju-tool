@@ -45,6 +45,7 @@ class SecurePrefsStore private constructor(private val context: Context) {
         val PICKUP_CREDS = stringPreferencesKey("pickup_creds_enc")
         val RESERVE_AUTH = stringPreferencesKey("reserve_auth_enc")
         val CHARGER_AUTH = stringPreferencesKey("charger_auth_enc")
+        val AI_API_KEY = stringPreferencesKey("ai_api_key_enc")
     }
 
     /** 读失败（文件损坏/权限）时给空值，不抛异常打断整个 App */
@@ -62,6 +63,7 @@ class SecurePrefsStore private constructor(private val context: Context) {
     val pickupCredsEnc: Flow<String> = prefs.map { it[Keys.PICKUP_CREDS] ?: "" }
     val reserveAuthEnc: Flow<String> = prefs.map { it[Keys.RESERVE_AUTH] ?: "" }
     val chargerAuthEnc: Flow<String> = prefs.map { it[Keys.CHARGER_AUTH] ?: "" }
+    val aiApiKeyEnc: Flow<String> = prefs.map { it[Keys.AI_API_KEY] ?: "" }
 
     suspend fun saveJwPassword(enc: String) {
         context.secureStore.edit { it[Keys.JW_PWD] = enc }
@@ -105,6 +107,10 @@ class SecurePrefsStore private constructor(private val context: Context) {
 
     suspend fun saveChargerAuth(enc: String) {
         context.secureStore.edit { it[Keys.CHARGER_AUTH] = enc }
+    }
+
+    suspend fun saveAiApiKey(enc: String) {
+        context.secureStore.edit { it[Keys.AI_API_KEY] = enc }
     }
 
     suspend fun clearAll() {

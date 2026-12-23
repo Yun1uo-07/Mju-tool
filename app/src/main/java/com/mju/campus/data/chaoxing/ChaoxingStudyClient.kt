@@ -123,9 +123,9 @@ class ChaoxingStudyClient {
             if (token.workEnc.isNotBlank()) append("&enc=").append(token.workEnc)
             append("&pageHeader=8")
         }
-        // 作业列表是分页的，只抓第一页会漏掉旧作业
+        // 作业列表是分页的，翻到没有新增条目为止（最多 12 页，避免作业多的课程漏抓旧作业）
         val all = LinkedHashMap<String, CxWork>()
-        for (page in 1..4) {
+        for (page in 1..12) {
             val html = runCatching { get(cookie, "$base&page=$page") }.getOrNull() ?: break
             val list = parseWorks(html, course)
             val before = all.size
@@ -204,7 +204,7 @@ class ChaoxingStudyClient {
         )
         val all = LinkedHashMap<String, CxExam>()
         for (base in endpoints) {
-            for (page in 1..4) {
+            for (page in 1..8) {
                 val html = runCatching { get(cookie, "$base$query&page=$page") }.getOrNull() ?: break
                 val list = parseExams(html, course)
                 val before = all.size
@@ -224,21 +224,27 @@ class ChaoxingStudyClient {
      */
     fun fetchExamCenter(cookie: String): List<CxExam> {
         val url = "https://mooc1.chaoxing.com/exam-ans/exam/test/examcode/examlist?edition=1&nohead=0&fid="
-        val form = FormBody.Builder()
-            .add("start", "0")
-            .add("nohead", "0")
-            .add("fid", "")
-            .add("status", "-1")
-            .add("clientexam", "-1")
-            .add("sw", "")
-            .build()
-        val direct = runCatching {
-            post(cookie, url, form, "https://mooc1.chaoxing.com/exam-ans/exam/test/examcode")
-        }.getOrNull()
-        if (!direct.isNullOrBlank()) {
+        val acc = LinkedHashMap<String, CxExam>()
+        // 考试中心分页按 start 偏移，最多扫 4 页（每页约 20 条），无新增即停
+        for (offset in listOf(0, 20, 40, 60)) {
+            val form = FormBody.Builder()
+                .add("start", offset.toString())
+                .add("nohead", "0")
+                .add("fid", "")
+                .add("status", "-1")
+                .add("clientexam", "-1")
+                .add("sw", "")
+                .build()
+            val direct = runCatching {
+                post(cookie, url, form, "https://mooc1.chaoxing.com/exam-ans/exam/test/examcode")
+            }.getOrNull()
+            if (direct.isNullOrBlank()) break
             val list = parseExamCenter(direct)
-            if (list.isNotEmpty()) return list
+            val before = acc.size
+            list.forEach { acc[it.id] = it }
+            if (list.isEmpty() || acc.size == before) break
         }
+        if (acc.isNotEmpty()) return acc.values.toList()
         // 考试中心要经过 i.chaoxing.com → verifyApp → redirectUrl → OAuth → examcode。
         // 照浏览器这条链走一遍，拿到带 examinationRole 的会话后再解析列表。
         runCatching { spaceExamCenter(cookie) }.getOrNull()?.let { html ->
@@ -543,23 +549,61 @@ class ChaoxingStudyClient {
         return parseWrongQuestions(get(cookie, url), course, typeLabel)
     }
 
+    /**
+     * 拉取一门课的官方错题集（先查题型分类，分类为空时兜底试常见题型 0/1/2/3/4）。
+     * 官方错题集里的题目天然标 `correct = false`，即使老师没给标准答案也会完整收进错题本。
+     */
+    fun fetchAllWrongQuestionsForCourse(cookie: String, course: CxCourse): List<CxQuestion> {
+        val types = runCatching { fetchWrongTypes(cookie, course) }.getOrDefault(emptyList())
+            .ifEmpty {
+                listOf(
+                    "0" to "单选题",
+                    "1" to "多选题",
+                    "2" to "填空题",
+                    "3" to "判断题",
+                    "4" to "简答题"
+                )
+            }
+        val out = LinkedHashMap<String, CxQuestion>()
+        for ((typeId, typeLabel) in types) {
+            val list = runCatching {
+                fetchWrongQuestions(cookie, course, typeId, typeLabel)
+            }.getOrDefault(emptyList())
+            list.forEach { q ->
+                out[q.id] = q.copy(correct = false)
+            }
+        }
+        return out.values.toList()
+    }
+
     internal fun parseWrongQuestions(html: String, course: CxCourse, typeLabel: String): List<CxQuestion> {
+        val safeHtml = CxHtml.stripScriptsAndStyles(html)
         val out = ArrayList<CxQuestion>()
-        for (block in CxHtml.splitBlocks(html, "topic_cell")) {
+        for (block in CxHtml.splitBlocks(safeHtml, "topic_cell")) {
             val title = CxHtml.byClass(block, "topic_title").ifBlank {
                 CxHtml.byClass(block, "questionTitle")
             }
             if (title.isBlank()) continue
-            val options = CxHtml.allByClass(block, "selection_answer").take(10)
-            val my = CxHtml.byClass(block, "short_my_answer").ifBlank {
-                CxHtml.byClass(block, "my_daan")
-            }
-            val right = CxHtml.byClass(block, "short_answer").ifBlank {
-                CxHtml.byClass(block, "zq_daan")
-            }
-            val analysis = CxHtml.byClass(block, "parsing_text").ifBlank {
-                CxHtml.byClass(block, "analysis")
-            }
+            val options = extractOptions(block)
+            val my = stripAnswerPrefix(
+                sanitizeTextField(
+                    CxHtml.byClass(block, "short_my_answer").ifBlank {
+                        CxHtml.byClass(block, "my_daan")
+                    }
+                )
+            )
+            val right = cleanRightAnswer(
+                sanitizeTextField(
+                    CxHtml.byClass(block, "short_answer").ifBlank {
+                        CxHtml.byClass(block, "zq_daan")
+                    }
+                )
+            )
+            val analysis = cleanAnalysis(
+                CxHtml.byClass(block, "parsing_text").ifBlank {
+                    CxHtml.byClass(block, "analysis")
+                }
+            )
             // 部分学校的错题集会带「来源：某次作业/章节」，有就记下来
             val sourceTitle = CxHtml.byClass(block, "topic_source").ifBlank {
                 CxHtml.byClass(block, "topic_from")
@@ -578,7 +622,8 @@ class ChaoxingStudyClient {
                     rightAnswer = right,
                     analysis = analysis,
                     source = "wrong",
-                    sourceTitle = sourceTitle
+                    sourceTitle = sourceTitle,
+                    correct = false
                 )
             )
         }
@@ -586,10 +631,25 @@ class ChaoxingStudyClient {
     }
 
     /**
-     * 直接抓一份答卷页并解析（作业用列表里给的 `work/task` 地址，考试用 reVersion 地址）。
-     *
-     * 之前所有来源都硬拼 `reVersionPaperMarkContentNew`，作业页其实不是这个入口，
-     * 抓回来是空壳 → 解析出 0 题。
+     * 作业答卷地址解析：
+     * 不少已批作业在列表里给的是 `/mooc2/work/dowork` 或 `/work/doHomeWorkNew` 跳转链接，
+     * 并不直接带 `answerId`；直接跳过会整份作业一道题都拉不到。
+     * 先跟随 302 落地拿真实答卷页 URL。
+     */
+    fun resolveWorkPaperUrl(cookie: String, workUrl: String): String {
+        if (workUrl.isBlank()) return ""
+        if (workUrl.contains("answerId=", ignoreCase = true) ||
+            workUrl.contains("/work/view", ignoreCase = true) ||
+            workUrl.contains("reVersionPaperMarkContentNew", ignoreCase = true)
+        ) {
+            return workUrl
+        }
+        return runCatching { follow(cookie, workUrl) }.getOrDefault(workUrl)
+    }
+
+    /**
+     * 直接抓一份答卷页并解析（作业用列表里给的 `work/task` / `work/view` 地址，考试用 reVersion 地址）。
+     * 若首跳拿回来是中转壳（0 题且页面里含答卷跳转链接或 answerId），自动再跟一跳补拉。
      */
     fun fetchPaperByUrl(
         cookie: String,
@@ -600,10 +660,42 @@ class ChaoxingStudyClient {
         sourceTime: String = ""
     ): List<CxQuestion> {
         if (url.isBlank()) return emptyList()
-        val html = get(cookie, url)
-        return parsePaperQuestions(html, course).map {
+        var html = get(cookie, url)
+        var parsed = parsePaperQuestions(html, course)
+        if (parsed.isEmpty()) {
+            val redirectUrl = extractEmbeddedPaperUrl(html, url)
+            if (!redirectUrl.isNullOrBlank() && redirectUrl != url) {
+                html = runCatching { get(cookie, redirectUrl) }.getOrDefault("")
+                if (html.isNotBlank()) {
+                    parsed = parsePaperQuestions(html, course)
+                }
+            }
+        }
+        return parsed.map {
             it.copy(sourceTitle = sourceTitle, sourceKind = sourceKind, sourceTime = sourceTime)
         }
+    }
+
+    /** 检查中转壳 HTML 里是否内嵌了真正的答卷查看链接（window.location / href）。 */
+    private fun extractEmbeddedPaperUrl(html: String, baseUrl: String): String? {
+        val patterns = listOf(
+            Regex("""(?i)location\.href\s*=\s*["']([^"']*(?:work/view|reVersionPaperMarkContentNew|doHomeWorkNew)[^"']*)["']"""),
+            Regex("""(?i)href\s*=\s*["']([^"']*(?:work/view|reVersionPaperMarkContentNew)[^"']*)["']""")
+        )
+        for (re in patterns) {
+            val raw = re.find(html)?.groupValues?.getOrNull(1)?.let(CxHtml::unescape)?.trim()
+            if (!raw.isNullOrBlank()) return absolutize(raw)
+        }
+        val answerId = extractVar(html, "workAnswerId", "answerId", "examAnswerId")
+        val courseId = extractVar(html, "courseId", "courseid").ifBlank { CxHtml.query(baseUrl, "courseId") }
+        val classId = extractVar(html, "classId", "clazzid", "classid").ifBlank { CxHtml.query(baseUrl, "classId") }
+        val cpi = extractVar(html, "cpi").ifBlank { CxHtml.query(baseUrl, "cpi") }
+        val workId = extractVar(html, "workId", "workid").ifBlank { CxHtml.query(baseUrl, "workId") }
+        if (answerId.isNotBlank() && courseId.isNotBlank() && classId.isNotBlank() && workId.isNotBlank()) {
+            return "https://mooc1.chaoxing.com/mooc-ans/mooc2/work/view" +
+                "?courseId=$courseId&classId=$classId&cpi=$cpi&workId=$workId&answerId=$answerId&enc="
+        }
+        return null
     }
 
     /** 原始 HTML（诊断用：解析不出题时把页面存下来看结构）。 */
@@ -620,14 +712,20 @@ class ChaoxingStudyClient {
         if (examUrl.isBlank()) return null
         if (examUrl.contains("reVersionPaperMarkContentNew")) return examUrl
         val finalUrl = runCatching { follow(cookie, examUrl) }.getOrNull() ?: return null
+        if (finalUrl.contains("reVersionPaperMarkContentNew")) return finalUrl
         val answerId = CxHtml.query(finalUrl, "examAnswerId")
             .ifBlank { CxHtml.query(finalUrl, "answerId") }
-        if (answerId.isBlank()) return null
+            .ifBlank { CxHtml.query(finalUrl, "id") }
+        if (answerId.isBlank()) {
+            return if (finalUrl.contains("/exam/test/look", ignoreCase = true) ||
+                finalUrl.contains("/exam/test/", ignoreCase = true)
+            ) finalUrl else null
+        }
         val courseId = CxHtml.query(finalUrl, "courseId")
         val classId = CxHtml.query(finalUrl, "classId")
         val cpi = CxHtml.query(finalUrl, "cpi")
         val examId = CxHtml.query(finalUrl, "examId")
-        if (courseId.isBlank() || classId.isBlank()) return null
+        if (courseId.isBlank() || classId.isBlank()) return finalUrl
         return buildString {
             append("https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew")
             append("?courseId=").append(courseId)
@@ -684,13 +782,16 @@ class ChaoxingStudyClient {
     }
 
     internal fun parsePaperQuestions(html: String, course: CxCourse): List<CxQuestion> {
+        // 先剥除整页 <script>/<style>，防止最后一道题的切片末尾吞入 CozeBotSDK / html2canvas 等页面脚本
+        val safeHtml = CxHtml.stripScriptsAndStyles(html)
         val out = ArrayList<CxQuestion>()
-        // 真实答卷页的题目容器是 `id="question123..." class="marBom60"`，
-        // 题干在 `.aiAreaContent` 里是**一整段纯文本**，没有 `.questionTitle`。
-        // 之前死等 questionTitle，结果整页解析出 0 道题。
-        var blocks = CxHtml.splitBlocks(html, "id=\"question")
-        if (blocks.isEmpty()) blocks = CxHtml.splitBlocks(html, "class=\"aiArea")
-        if (blocks.isEmpty()) blocks = CxHtml.splitBlocks(html, "class=\"mark_item")
+        // 兼容学习通全部新旧模板：mooc2 新答卷 / AIArea / mark_item / 老版作业 TiMu / questionLi
+        var blocks = CxHtml.splitBlocks(safeHtml, "id=\"question")
+        if (blocks.isEmpty()) blocks = CxHtml.splitBlocks(safeHtml, "class=\"marBom60")
+        if (blocks.isEmpty()) blocks = CxHtml.splitBlocks(safeHtml, "class=\"aiArea")
+        if (blocks.isEmpty()) blocks = CxHtml.splitBlocks(safeHtml, "class=\"mark_item")
+        if (blocks.isEmpty()) blocks = CxHtml.splitBlocks(safeHtml, "class=\"TiMu")
+        if (blocks.isEmpty()) blocks = CxHtml.splitBlocks(safeHtml, "class=\"questionLi")
         var index = 0
         for (block in blocks) {
             index++
@@ -699,28 +800,71 @@ class ChaoxingStudyClient {
             val body = if (block.trimStart().startsWith("<")) block else block.substringAfter('>', block)
             val full = CxHtml.text(body)
             if (full.isBlank()) continue
-            // 题干 = 「我的答案」之前的全部文字（含题号/题型/选项）
-            val cut = full.indexOf("我的答案").takeIf { it > 0 } ?: full.length
+            // 题干 = 「我的答案 / 学生答案 / 我的作答 / 正确答案 / 参考答案」之前最早出现处的全部文字
+            val markers = listOf("我的答案", "学生答案", "我的作答", "正确答案", "参考答案")
+            val cut = markers.map { full.indexOf(it) }.filter { it > 0 }.minOrNull() ?: full.length
             val stem = full.substring(0, cut).trim()
             if (stem.length < 4) continue
-            val my = cleanAnswer(CxHtml.byClass(body, "stuAnswerContent"))
-            val right = cleanAnswer(CxHtml.byClass(body, "rightAnswerContent"))
-            val analysis = CxHtml.byClass(body, "qtAnalysis").ifBlank {
-                CxHtml.byClass(body, "teacherComment")
-            }.ifBlank { CxHtml.byClass(body, "analysis") }
-            val marked = when {
-                body.contains("marking_cuo") -> false
-                body.contains("marking_dui") -> true
-                else -> null
-            }
-            // 页面没给对错标记时，用「我的答案 vs 正确答案」兜底
-            val correct = marked ?: when {
+
+            val my = stripAnswerPrefix(
+                cleanAnswer(
+                    CxHtml.byClass(body, "stuAnswerContent")
+                        .ifBlank { CxHtml.byClass(body, "myAnswer") }
+                        .ifBlank { CxHtml.byClass(body, "Py_answer") }
+                        .ifBlank { CxHtml.byClass(body, "mark_key") }
+                )
+            )
+            val right = cleanRightAnswer(
+                cleanAnswer(
+                    CxHtml.byClass(body, "rightAnswerContent")
+                        .ifBlank { CxHtml.byClass(body, "correctAnswer") }
+                        .ifBlank { CxHtml.byClass(body, "zq_daan") }
+                        .ifBlank { CxHtml.byClass(body, "colorGreen") }
+                )
+            )
+            val analysis = cleanAnalysis(
+                CxHtml.byClass(body, "qtAnalysis")
+                    .ifBlank { CxHtml.byClass(body, "teacherComment") }
+                    .ifBlank { CxHtml.byClass(body, "parsing_text") }
+                    .ifBlank { CxHtml.byClass(body, "analysis") }
+                    .ifBlank { CxHtml.byClass(body, "mark_fill") }
+            )
+
+            val meta = questionMeta(stem)
+            val earnedStr = extractEarnedScore(body, full)
+            val earnedVal = earnedStr.toDoubleOrNull()
+            val fullVal = meta.score.toDoubleOrNull()
+
+            // 对错与半对判定：优先看图标类名，其次看「实得分 vs 题目满分」（无标准答案时也能精准抓出错题/半对！）
+            val isHalfIcon = body.contains("marking_bandui") ||
+                body.contains("icon-bandui") ||
+                body.contains("half_dui") ||
+                body.contains("半对")
+            val isWrongIcon = body.contains("marking_cuo") ||
+                body.contains("icon-cuo") ||
+                body.contains("cuo_icon") ||
+                body.contains("answer_cuo")
+            val isRightIcon = body.contains("marking_dui") ||
+                body.contains("icon-dui") ||
+                body.contains("dui_icon")
+
+            val partialByScore = earnedVal != null && fullVal != null && fullVal > 0.0 &&
+                earnedVal > 0.0 && earnedVal < fullVal - 1e-4
+            val partial = isHalfIcon || partialByScore
+
+            val correct: Boolean? = when {
+                isHalfIcon || isWrongIcon -> false
+                isRightIcon -> true
+                // 即使老师没公开标准答案，只要「实得分 < 满分」就明确属于扣分错题！
+                earnedVal != null && fullVal != null && fullVal > 0.0 -> {
+                    earnedVal >= fullVal - 1e-4
+                }
                 right.isBlank() -> null
                 my.isBlank() -> false
-                normalizeAnswer(my) == normalizeAnswer(right) -> true
+                answersEqual(my, right) -> true
                 else -> false
             }
-            val meta = questionMeta(stem)
+
             out.add(
                 CxQuestion(
                     id = "paper|${course.courseId}|${meta.num.takeIf { it > 0 } ?: index}|${stem.hashCode()}",
@@ -737,11 +881,27 @@ class ChaoxingStudyClient {
                     rightAnswer = right,
                     analysis = analysis,
                     source = "paper",
-                    correct = correct
+                    correct = correct,
+                    earnedScore = earnedStr,
+                    partialCorrect = partial
                 )
             )
         }
         return out.distinctBy { it.id }
+    }
+
+    /** 提取本题实际得分（如 `0.0` / `2.0`），用于无标准答案时按「得分 < 满分」识别错题与半对题。 */
+    private fun extractEarnedScore(body: String, fullText: String): String {
+        val fromClass = CxHtml.byClass(body, "mark_score")
+            .ifBlank { CxHtml.byClass(body, "stuScore") }
+            .ifBlank { CxHtml.byClass(body, "score_num") }
+            .ifBlank { CxHtml.byClass(body, "totalScore") }
+        if (fromClass.isNotBlank()) {
+            val m = Regex("""(\d+(?:\.\d+)?)""").find(fromClass)
+            if (m != null) return m.groupValues[1]
+        }
+        val m = Regex("""(?:得分|本题得分|实得|分数)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*分?""").find(fullText)
+        return m?.groupValues?.getOrNull(1).orEmpty()
     }
 
     /**
@@ -751,7 +911,7 @@ class ChaoxingStudyClient {
     private fun questionMeta(stem: String): QuestionMeta {
         val head = stem.lineSequence().firstOrNull().orEmpty()
         val num = Regex("""^\s*(\d+)\s*[.、]""").find(head)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
-        val typeRe = Regex("""[(（]\s*(单选题|多选题|判断题|填空题|简答题|论述题|不定项选择题|名词解释|翻译题)\s*[,，]?\s*([\d.]+)?\s*分?\s*[)）]""")
+        val typeRe = Regex("""[(（]\s*(单选题|多选题|判断题|填空题|简答题|论述题|不定项选择题|名词解释|翻译题|计算题|阅读理解|完形填空|写作题|综合题|程序题|连线题|排序题)\s*[,，]?\s*([\d.]+)?\s*分?\s*[)）]""")
         val m = typeRe.find(head) ?: typeRe.find(stem)
         return QuestionMeta(
             num = num,
@@ -762,12 +922,12 @@ class ChaoxingStudyClient {
 
     /**
      * 选项提取：错题集用 `.selection_answer`，考试/作业答卷用
-     * `<ul class="mark_letter"><li>A. …</li></ul>`，两种都认。
+     * `<ul class="mark_letter">` 或 `<ul class="Zy_ulTop">`，三种都认。
      */
     private fun extractOptions(block: String): List<String> {
         val selected = CxHtml.allByClass(block, "selection_answer")
         if (selected.isNotEmpty()) return selected.take(10)
-        val ul = Regex("""(?is)<ul[^>]*class="[^"]*mark_letter[^"]*"[^>]*>([\s\S]*?)</ul>""")
+        val ul = Regex("""(?is)<ul[^>]*class="[^"]*(?:mark_letter|Zy_ulTop)[^"]*"[^>]*>([\s\S]*?)</ul>""")
             .find(block)?.groupValues?.getOrNull(1) ?: return emptyList()
         return Regex("""(?is)<li[^>]*>([\s\S]*?)</li>""")
             .findAll(ul)
@@ -777,21 +937,112 @@ class ChaoxingStudyClient {
             .toList()
     }
 
+    private fun stripAnswerPrefix(raw: String): String =
+        raw.replace(Regex("""^(?:我的答案|学生答案|我的作答|正确答案|参考答案)\s*[:：]\s*"""), "").trim()
+
+    private fun cleanRightAnswer(raw: String): String {
+        val s = stripAnswerPrefix(raw)
+        val lower = s.lowercase()
+        if (lower in setOf("", "无", "暂无", "暂未公布", "不公开", "无标准答案", "略", "null", "none")) {
+            return ""
+        }
+        return s
+    }
+
     private fun normalizeAnswer(s: String): String =
-        s.replace(Regex("""\s+"""), "").trim().lowercase()
+        s.replace(Regex("""[\s,，;；、]+"""), "").trim().lowercase()
+
+    /** 对比答案：兼容多选题字母顺序差异（如 "B,A" vs "AB"）以及判断题同义词。 */
+    internal fun answersEqual(my: String, right: String): Boolean {
+        val a = canonicalAnswer(my)
+        val b = canonicalAnswer(right)
+        if (a.isBlank() || b.isBlank()) return false
+        return a == b
+    }
+
+    private fun canonicalAnswer(s: String): String {
+        val n = normalizeAnswer(s)
+        return when (n) {
+            "对", "正确", "√", "true", "yes", "t" -> "true"
+            "错", "错误", "×", "false", "no", "f" -> "false"
+            else -> if (n.matches(Regex("""^[a-h]{2,8}$"""))) {
+                n.toCharArray().sorted().joinToString("")
+            } else {
+                n
+            }
+        }
+    }
+
+    private fun cleanAnalysis(raw: String): String =
+        sanitizeTextField(raw)
+            .replace(Regex("""^(?:答案解析|官方解析|题目解析|解析)\s*[:：]\s*"""), "")
+            .trim()
 
     /**
-     * 清洗答案文本：答题区常夹带图片上传脚本（`var newImg = new Image()` 之类），
-     * 不剔掉会把主观题误判成「答错」。
+     * 清洗答案/解析文本：剔除学习通页面混入的 JS 片段（如 CozeBotSDK / html2canvas / new Image）。
      */
-    private fun cleanAnswer(raw: String): String {
-        if (raw.isBlank()) return ""
-        var s = raw
-        s = s.replace(Regex("""(?is)<script[\s\S]*?</script>"""), " ")
-        s = s.replace(Regex("""(?is)var\s+[A-Za-z_]\w*\s*=[\s\S]*?(;|$)"""), " ")
-        s = s.replace(Regex("""(?is)new\s+Image\s*\([^)]*\)"""), " ")
-        s = s.replace(Regex("""[{}]"""), " ")
-        return s.replace(Regex("""\s+"""), " ").trim()
+    private fun cleanAnswer(raw: String): String = sanitizeTextField(raw)
+
+    companion object {
+        private val JS_POLLUTION_MARKERS = listOf(
+            "CozeBotSDK",
+            "html2canvas",
+            "convertDivToImage",
+            "showAssistant(",
+            "imgPromises",
+            "sendToIframeMessage",
+            "sendToIframeImageBase64",
+            "var newImg",
+            "newImg.onload",
+            "Promise.all(",
+            "ignoreElements:",
+            "document.getElementById",
+            "document.querySelector",
+            "window.addEventListener"
+        )
+
+        /**
+         * 清洗答案/解析字段中可能混入的网页 JS 脚本垃圾（也用于读取本地旧缓存时自动自愈）。
+         */
+        fun sanitizeTextField(raw: String): String {
+            if (raw.isBlank()) return ""
+            // 若整段文本命中学习通 AI 助手/截图脚本特征，直接判定为污染脚本并丢弃
+            val hitCount = JS_POLLUTION_MARKERS.count { raw.contains(it, ignoreCase = true) }
+            if (hitCount >= 1) {
+                // 如果前面还有少量真实中文解析，截断到脚本开头；否则直接清空
+                val firstScriptPos = listOf(
+                    raw.indexOf("function "),
+                    raw.indexOf("var newImg"),
+                    raw.indexOf("CozeBotSDK"),
+                    raw.indexOf("html2canvas"),
+                    raw.indexOf("convertDivToImage"),
+                    raw.indexOf("{")
+                ).filter { it >= 0 }.minOrNull() ?: 0
+                val prefix = raw.substring(0, firstScriptPos).trim()
+                return if (prefix.length >= 2 && !looksLikeJsBlob(prefix)) prefix else ""
+            }
+            if (looksLikeJsBlob(raw)) return ""
+            var s = raw
+            s = s.replace(Regex("""(?is)<script[\s\S]*?</script>"""), " ")
+            s = s.replace(Regex("""(?is)var\s+[A-Za-z_]\w*\s*=[\s\S]*?(;|$)"""), " ")
+            s = s.replace(Regex("""(?is)new\s+Image\s*\([^)]*\)"""), " ")
+            s = s.replace(Regex("""[{}]"""), " ")
+            return s.replace(Regex("""[ \t]+"""), " ")
+                .replace(Regex("""\n{3,}"""), "\n\n")
+                .trim()
+        }
+
+        private fun looksLikeJsBlob(text: String): Boolean {
+            var score = 0
+            if (text.contains("function ") || text.contains("function(")) score += 2
+            if (text.contains("=> {") || text.contains(")=>{")) score += 2
+            if (text.contains("setTimeout(") || text.contains("setInterval(")) score += 2
+            if (text.contains("return ") && text.contains(";")) score += 1
+            if (text.contains("var ") && text.contains(" = ")) score += 1
+            if (text.contains("try {") && text.contains("}")) score += 1
+            if (text.count { it == ';' } >= 4 && text.count { it == '{' } >= 2) score += 2
+            return score >= 3
+        }
     }
 
     private data class QuestionMeta(val num: Int, val type: String, val score: String)

@@ -32,6 +32,8 @@ import com.mju.campus.data.StudentProfile
 import com.mju.campus.data.TermCalculator
 import com.mju.campus.data.TermSpec
 import com.mju.campus.data.AppAppearanceConfig
+import com.mju.campus.data.ai.AiSolverClient
+import com.mju.campus.data.ai.AiSolverConfig
 import com.mju.campus.data.WidgetStyleConfig
 import com.mju.campus.data.WidgetStyleStore
 import com.mju.campus.widget.WidgetRefresher
@@ -140,6 +142,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val appearance: StateFlow<AppAppearanceConfig> =
         repo.appearance.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppAppearanceConfig())
+    val aiConfig: StateFlow<AiSolverConfig> =
+        repo.aiConfig.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AiSolverConfig())
     val comprehensive: StateFlow<ComprehensiveRecord> =
         repo.comprehensive.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ComprehensiveRecord())
 
@@ -1395,21 +1399,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val cookie = SecureStore.decrypt(repo.cxCookie.first())
                     if (cookie.isBlank()) error("还没有学习通会话：请先到「通知」页登录一次")
                     val client = ChaoxingStudyClient()
+                    val courses = repo.cxCourses.first()
                     val works = repo.cxWorks.first()
                     val exams = repo.cxExams.first()
                     val papers = ArrayList<PaperRef>()
+                    val seenPaperUrls = HashSet<String>()
+
+                    // 1. 作业答卷：不再因为列表 URL 缺 answerId 就直接跳过，允许对已完成/已过期作业跟随 302 补拿答卷
                     for (w in works) {
-                        val answerId = queryOf(w.url, "answerId").ifBlank { queryOf(w.url, "id") }
-                        if (answerId.isBlank()) continue
+                        if (w.url.isBlank()) continue
+                        val hasDirectId = queryOf(w.url, "answerId").isNotBlank() ||
+                            queryOf(w.url, "id").isNotBlank() ||
+                            w.url.contains("/work/view", ignoreCase = true)
+                        if (!hasDirectId && !w.done && w.state != 3) continue
                         val course = CxCourse(w.courseId, w.classId, w.cpi, w.courseName)
-                        // 作业优先用列表里给的 work/task 地址；硬拼 reVersion 会拿到空壳
-                        val url = w.url.ifBlank {
-                            client.paperUrl(course, answerId, queryOf(w.url, "examId"))
-                        }
-                        papers.add(PaperRef(course, url, w.title, "work", w.deadline))
+                        val resolvedUrl = client.resolveWorkPaperUrl(cookie, w.url)
+                        if (resolvedUrl.isBlank() || !seenPaperUrls.add(resolvedUrl)) continue
+                        papers.add(PaperRef(course, resolvedUrl, w.title, "work", w.deadline))
                     }
-                    // 考试：先按课程拿 openc，再把 transfer 入口解析成复盘页；
-                    // 学校允许查看的考试才能拿到题，不允许的会返回「该试卷不允许查看」
+
+                    // 2. 考试答卷：按课程取本课 openc，跟随 transfer 落地页拿真 examAnswerId
                     val opencByCourse = HashMap<String, String>()
                     for (e in exams) {
                         if (e.url.isBlank()) continue
@@ -1422,17 +1431,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             }.getOrDefault("")
                         }
                         val paperUrl = client.resolveExamPaperUrl(cookie, e.url, openc) ?: continue
+                        if (!seenPaperUrls.add(paperUrl)) continue
                         val course = CxCourse(e.courseId, e.classId, e.cpi, e.courseName)
                         papers.add(PaperRef(course, paperUrl, e.title, "exam", e.timeText))
                     }
-                    if (papers.isEmpty()) {
-                        error("没有可复盘的作业/考试：先点「同步」拉一次课程，再收错题")
+
+                    // 3. 官方错题集：补齐未在作业/考试列表中出现的章节测验与课程错题
+                    val officialCourses = LinkedHashMap<String, CxCourse>().apply {
+                        courses.forEach { put(it.key, it) }
+                        works.forEach { w ->
+                            val c = CxCourse(w.courseId, w.classId, w.cpi, w.courseName)
+                            if (c.courseId.isNotBlank() && c.classId.isNotBlank()) putIfAbsent(c.key, c)
+                        }
+                        exams.forEach { e ->
+                            val c = CxCourse(e.courseId, e.classId, e.cpi, e.courseName)
+                            if (c.courseId.isNotBlank() && c.classId.isNotBlank()) putIfAbsent(c.key, c)
+                        }
+                    }.values.toList()
+
+                    if (papers.isEmpty() && officialCourses.isEmpty()) {
+                        error("没有可复盘的课程、作业或考试：先点「同步」拉一次课程，再收错题")
                     }
 
-                    val acc = java.util.Collections.synchronizedList(ArrayList<CxQuestion>())
+                    val paperAcc = java.util.Collections.synchronizedList(ArrayList<CxQuestion>())
+                    val officialAcc = java.util.Collections.synchronizedList(ArrayList<CxQuestion>())
                     val total = java.util.concurrent.atomic.AtomicInteger(0)
                     val failed = java.util.concurrent.atomic.AtomicInteger(0)
                     val dump = java.util.concurrent.atomic.AtomicReference("")
+
                     coroutineScope {
                         papers.chunked(3).forEach { group ->
                             group.map { p ->
@@ -1447,11 +1473,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                             sourceTime = p.time
                                         )
                                         total.addAndGet(qs.size)
-                                        acc.addAll(qs.filter { it.correct == false })
-                                        // 一题没解析出来，或解析出来但「我的/正确答案」全空：
-                                        // 都说明模板对不上，存一份原始页面供排查
+                                        // 命中错/半对标记或得分低于满分即收（含无标准答案的错题/主观题）
+                                        paperAcc.addAll(qs.filter { it.isWrongOrDeducted })
                                         val needsDump = qs.isEmpty() ||
-                                            qs.all { it.myAnswer.isBlank() && it.rightAnswer.isBlank() }
+                                            qs.all { it.myAnswer.isBlank() && it.rightAnswer.isBlank() && it.earnedScore.isBlank() }
                                         if (needsDump && dump.get().isBlank()) {
                                             val html = runCatching { client.rawHtml(cookie, p.url) }
                                                 .getOrDefault("")
@@ -1461,17 +1486,58 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 }
                             }.awaitAll()
                         }
+
+                        officialCourses.chunked(3).forEach { group ->
+                            group.map { c ->
+                                async(Dispatchers.IO) {
+                                    runCatching {
+                                        val qs = client.fetchAllWrongQuestionsForCourse(cookie, c)
+                                        total.addAndGet(qs.size)
+                                        officialAcc.addAll(qs)
+                                    }
+                                }
+                            }.awaitAll()
+                        }
                     }
-                    repo.replaceCxQuestions(acc.toList())
-                    WrongReport(papers.size, total.get(), acc.size, failed.get(), dump.get())
+
+                    // 合并去重：优先保留带答卷出处/分值的答卷错题，再用官方错题集补漏
+                    val merged = LinkedHashMap<String, CxQuestion>()
+                    fun dedupKey(q: CxQuestion): String =
+                        "${q.courseId}|${q.title.replace(Regex("""\s+"""), "").take(72)}"
+                    paperAcc.forEach { q -> merged[dedupKey(q)] = q }
+                    officialAcc.forEach { q ->
+                        val k = dedupKey(q)
+                        val existing = merged[k]
+                        if (existing == null) {
+                            merged[k] = q
+                        } else if (existing.rightAnswer.isBlank() && q.rightAnswer.isNotBlank()) {
+                            merged[k] = existing.copy(
+                                rightAnswer = q.rightAnswer,
+                                analysis = existing.analysis.ifBlank { q.analysis }
+                            )
+                        }
+                    }
+                    val finalList = merged.values.toList()
+                    repo.replaceCxQuestions(finalList)
+                    val noStd = finalList.count { !it.hasStandardAnswer }
+                    WrongReport(
+                        papers = papers.size,
+                        officialCourses = officialCourses.size,
+                        questions = total.get(),
+                        wrong = finalList.size,
+                        noStdCount = noStd,
+                        failed = failed.get(),
+                        dumpPath = dump.get()
+                    )
                 }
             }
             val r = outcome.getOrNull()
             if (r == null) {
                 onDone(false, outcome.exceptionOrNull()?.message ?: "错题同步失败")
             } else {
-                val base = "扫了 ${r.papers} 份答卷 · 解析 ${r.questions} 题 · 收 ${r.wrong} 道错题" +
-                    if (r.failed > 0) " · 失败 ${r.failed}" else ""
+                val base = "扫了 ${r.papers} 份答卷 + ${r.officialCourses} 门课错题集 · 收 ${r.wrong} 道错题" +
+                    (if (r.noStdCount > 0) "（含无标答 ${r.noStdCount} 道）" else "") +
+                    (if (r.failed > 0) " · 失败 ${r.failed}" else "")
                 val tail = if (r.wrong == 0 && r.papers > 0 && r.dumpPath.isNotBlank()) {
                     "（没收到错题，已存诊断页：${r.dumpPath}）"
                 } else ""
@@ -1490,8 +1556,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private data class WrongReport(
         val papers: Int,
+        val officialCourses: Int,
         val questions: Int,
         val wrong: Int,
+        val noStdCount: Int,
         val failed: Int,
         val dumpPath: String
     )
@@ -1518,9 +1586,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching {
                     val cookie = SecureStore.decrypt(repo.cxCookie.first())
                     if (cookie.isBlank()) error("还没有学习通会话")
-                    val answerId = queryOf(work.url, "answerId").ifBlank { queryOf(work.url, "id") }
-                    val examId = queryOf(work.url, "examId")
-                    if (answerId.isBlank()) error("这条记录里没有答卷 id，直接进网页看吧")
                     val course = CxCourse(
                         courseId = work.courseId,
                         classId = work.classId,
@@ -1528,9 +1593,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         name = work.courseName
                     )
                     val client = ChaoxingStudyClient()
-                    val url = work.url.ifBlank {
-                        client.paperUrl(course, answerId, examId)
+                    val answerId = queryOf(work.url, "answerId").ifBlank { queryOf(work.url, "id") }
+                    val examId = queryOf(work.url, "examId")
+                    val url = when {
+                        work.url.isNotBlank() -> client.resolveWorkPaperUrl(cookie, work.url)
+                        answerId.isNotBlank() -> client.paperUrl(course, answerId, examId)
+                        else -> ""
                     }
+                    if (url.isBlank()) error("这条记录里没有可解析的答卷链接，请点「打开」查看网页")
                     val questions = client.fetchPaperByUrl(
                         cookie = cookie,
                         url = url,
@@ -1539,60 +1609,199 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         sourceKind = "work",
                         sourceTime = work.deadline
                     )
-                    if (questions.isEmpty()) error("答卷里没有解析出题目")
-                    val existing = repo.cxQuestions.first().filterNot { q -> questions.any { it.id == q.id } }
-                    repo.replaceCxQuestions(existing + questions)
-                    questions.size
+                    if (questions.isEmpty()) error("答卷里没有解析出题目（可能老师未开放查看或需网页登录）")
+                    val wrongOnly = questions.filter { it.isWrongOrDeducted }.ifEmpty { questions }
+                    val existing = repo.cxQuestions.first().filterNot { q -> wrongOnly.any { it.id == q.id } }
+                    repo.replaceCxQuestions(existing + wrongOnly)
+                    wrongOnly.size to questions.size
                 }
             }
-            val n = outcome.getOrNull()
-            if (n == null) onDone(false, outcome.exceptionOrNull()?.message ?: "复盘失败")
-            else onDone(true, "从答卷补收 $n 道题")
+            val res = outcome.getOrNull()
+            if (res == null) onDone(false, outcome.exceptionOrNull()?.message ?: "复盘失败")
+            else onDone(true, "解析 ${res.second} 题 · 收录 ${res.first} 题进错题本")
         }
     }
 
-    /** 已结束 / 已批阅的考试：同样把逐题对错收进错题本，并标注来自哪场考试。 */
+    /** 已结束 / 已批阅的考试：补拿本课 openc + 跟随 302 解析答卷，把错题/扣分题收进错题本。 */
     fun syncPaperForExam(exam: CxExam, onDone: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 runCatching {
                     val cookie = SecureStore.decrypt(repo.cxCookie.first())
                     if (cookie.isBlank()) error("还没有学习通会话")
-                    val answerId = queryOf(exam.url, "answerId").ifBlank {
-                        queryOf(exam.url, "id").ifBlank { queryOf(exam.url, "examId") }
-                    }
-                    val examId = queryOf(exam.url, "examId").ifBlank { answerId }
-                    if (answerId.isBlank()) error("这场考试没有答卷 id，直接进网页看吧")
                     val course = CxCourse(
                         courseId = exam.courseId,
                         classId = exam.classId,
                         cpi = exam.cpi,
                         name = exam.courseName
                     )
-                    val questions = ChaoxingStudyClient().fetchPaperQuestions(
-                        cookie = cookie,
-                        course = course,
-                        answerId = answerId,
-                        examId = examId,
-                        sourceTitle = exam.title,
-                        sourceKind = "exam",
-                        sourceTime = exam.timeText
-                    )
-                    if (questions.isEmpty()) error("答卷里没有解析出题目")
-                    val existing = repo.cxQuestions.first().filterNot { q -> questions.any { it.id == q.id } }
-                    repo.replaceCxQuestions(existing + questions)
-                    questions.size
+                    val client = ChaoxingStudyClient()
+                    val openc = runCatching { client.fetchToken(cookie, course).openc }.getOrDefault("")
+                    val resolvedUrl = client.resolveExamPaperUrl(cookie, exam.url, openc)
+                    val questions = if (!resolvedUrl.isNullOrBlank()) {
+                        client.fetchPaperByUrl(
+                            cookie = cookie,
+                            url = resolvedUrl,
+                            course = course,
+                            sourceTitle = exam.title,
+                            sourceKind = "exam",
+                            sourceTime = exam.timeText
+                        )
+                    } else {
+                        val answerId = queryOf(exam.url, "examAnswerId")
+                            .ifBlank { queryOf(exam.url, "answerId") }
+                            .ifBlank { queryOf(exam.url, "id") }
+                        val examId = queryOf(exam.url, "examId").ifBlank { answerId }
+                        if (answerId.isBlank()) error("这场考试未开放答卷查看或缺少答卷 id，请点「打开」看网页")
+                        client.fetchPaperQuestions(
+                            cookie = cookie,
+                            course = course,
+                            answerId = answerId,
+                            examId = examId,
+                            openc = openc,
+                            sourceTitle = exam.title,
+                            sourceKind = "exam",
+                            sourceTime = exam.timeText
+                        )
+                    }
+                    if (questions.isEmpty()) error("答卷里没有解析出题目（可能学校设置了禁止查看答卷）")
+                    val wrongOnly = questions.filter { it.isWrongOrDeducted }.ifEmpty { questions }
+                    val existing = repo.cxQuestions.first().filterNot { q -> wrongOnly.any { it.id == q.id } }
+                    repo.replaceCxQuestions(existing + wrongOnly)
+                    wrongOnly.size to questions.size
                 }
             }
-            val n = outcome.getOrNull()
-            if (n == null) onDone(false, outcome.exceptionOrNull()?.message ?: "复盘失败")
-            else onDone(true, "从这场考试补收 $n 道题")
+            val res = outcome.getOrNull()
+            if (res == null) onDone(false, outcome.exceptionOrNull()?.message ?: "复盘失败")
+            else onDone(true, "解析 ${res.second} 题 · 收录 ${res.first} 题进错题本")
         }
     }
 
     /** 本地「已掌握 / 仍需复习」。 */
     fun setQuestionMastered(id: String, mastered: Boolean) {
         viewModelScope.launch { repo.setQuestionMastered(id, mastered) }
+    }
+
+    fun saveQuestionNote(id: String, note: String) {
+        viewModelScope.launch { repo.saveQuestionNote(id, note) }
+    }
+
+    fun saveAiConfig(
+        config: AiSolverConfig,
+        plainApiKey: String?,
+        clearKey: Boolean = false,
+        onDone: (() -> Unit)? = null
+    ) {
+        viewModelScope.launch {
+            val enc: String? = when {
+                clearKey -> ""
+                !plainApiKey.isNullOrBlank() -> withContext(Dispatchers.IO) {
+                    SecureStore.encrypt(plainApiKey.trim())
+                }
+                else -> null
+            }
+            repo.saveAiConfig(config, enc)
+            onDone?.invoke()
+        }
+    }
+
+    fun testAiConnection(
+        config: AiSolverConfig,
+        plainApiKey: String?,
+        onDone: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val key = plainApiKey?.trim()?.takeIf { it.isNotBlank() }
+                        ?: SecureStore.decrypt(repo.aiApiKeyEnc.first())
+                    AiSolverClient().testConnection(config.normalized(), key)
+                }
+            }
+            val msg = result.getOrNull()
+            if (msg != null) onDone(true, msg)
+            else onDone(false, result.exceptionOrNull()?.message ?: "连接测试失败")
+        }
+    }
+
+    fun solveQuestionWithAi(question: CxQuestion, onDone: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val cfg = repo.aiConfig.first()
+                    val key = SecureStore.decrypt(repo.aiApiKeyEnc.first())
+                    if (key.isBlank() || cfg.baseUrl.isBlank() || cfg.model.isBlank()) {
+                        error("请先点击「AI 配置」填写接口地址、模型和 API Key")
+                    }
+                    val solved = AiSolverClient().solveQuestion(cfg, key, question)
+                    repo.saveQuestionAiAnswer(question.id, solved.answerText, solved.modelUsed)
+                    solved
+                }
+            }
+            val r = result.getOrNull()
+            if (r != null) onDone(true, "AI 解答完成（${r.modelUsed} · ${r.elapsedMs / 1000.0}s）")
+            else onDone(false, result.exceptionOrNull()?.message ?: "AI 解答失败")
+        }
+    }
+
+    /** 批量并发（2 路）给指定错题列表生成 AI 解答，每完成一题立即落盘缓存，支持取消。 */
+    fun batchSolveQuestionsWithAi(
+        targets: List<CxQuestion>,
+        onProgress: (done: Int, total: Int, okCount: Int) -> Unit,
+        onDone: (Boolean, String) -> Unit
+    ): kotlinx.coroutines.Job = viewModelScope.launch {
+        if (targets.isEmpty()) {
+            onDone(false, "当前没有需要 AI 补答的题目")
+            return@launch
+        }
+        val cfg = repo.aiConfig.first()
+        val key = withContext(Dispatchers.IO) { SecureStore.decrypt(repo.aiApiKeyEnc.first()) }
+        if (key.isBlank() || cfg.baseUrl.isBlank() || cfg.model.isBlank()) {
+            onDone(false, "请先点击「AI 配置」填写接口地址、模型和 API Key")
+            return@launch
+        }
+
+        val total = targets.size
+        val doneCount = java.util.concurrent.atomic.AtomicInteger(0)
+        val okCount = java.util.concurrent.atomic.AtomicInteger(0)
+        val lastErr = java.util.concurrent.atomic.AtomicReference("")
+        val client = AiSolverClient()
+        onProgress(0, total, 0)
+
+        try {
+            withContext(Dispatchers.IO) {
+                targets.chunked(2).forEach { pair ->
+                    coroutineScope {
+                        pair.map { q ->
+                            async {
+                                runCatching {
+                                    val solved = client.solveQuestion(cfg, key, q)
+                                    repo.saveQuestionAiAnswer(q.id, solved.answerText, solved.modelUsed)
+                                    okCount.incrementAndGet()
+                                }.onFailure { e ->
+                                    if (e is kotlinx.coroutines.CancellationException) throw e
+                                    lastErr.set(e.message.orEmpty())
+                                }
+                                val d = doneCount.incrementAndGet()
+                                val o = okCount.get()
+                                withContext(Dispatchers.Main) { onProgress(d, total, o) }
+                            }
+                        }.awaitAll()
+                    }
+                }
+            }
+            val okNum = okCount.get()
+            val failNum = total - okNum
+            val msg = if (failNum == 0) {
+                "批量 AI 解答完成：共 $okNum 题"
+            } else {
+                val tail = lastErr.get().takeIf { it.isNotBlank() }?.let { "（$it）" }.orEmpty()
+                "批量 AI 解答结束：成功 $okNum 题，失败 $failNum 题$tail"
+            }
+            onDone(okNum > 0, msg)
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            onDone(okCount.get() > 0, "已停止批量解答（已保存 ${okCount.get()} 题）")
+        }
     }
 
     fun saveAppearance(config: AppAppearanceConfig) {

@@ -16,12 +16,20 @@ internal object CxHtml {
     private val SPACES = Regex("[ \\t\\u00A0]+")
     private val BLANK_LINES = Regex("\\n{2,}")
 
+    /** 彻底剥离页面里的 `<script>` 与 `<style>`（含未闭合截断的 `<script` 尾巴），避免脚本混入题目或解析。 */
+    fun stripScriptsAndStyles(html: String): String {
+        if (html.isBlank()) return ""
+        return html
+            .replace(Regex("(?is)<script\\b[^>]*>[\\s\\S]*?</script>"), " ")
+            .replace(Regex("(?is)<style\\b[^>]*>[\\s\\S]*?</style>"), " ")
+            .replace(Regex("(?is)<script\\b[^>]*>[\\s\\S]*$"), " ")
+            .replace(Regex("(?is)<style\\b[^>]*>[\\s\\S]*$"), " ")
+    }
+
     /** 去标签 + 反转义 + 压空白，用于题干/答案/解析。 */
     fun text(html: String): String {
         if (html.isBlank()) return ""
-        val noScript = html
-            .replace(Regex("(?is)<script[^>]*>.*?</script>"), " ")
-            .replace(Regex("(?is)<style[^>]*>.*?</style>"), " ")
+        val noScript = stripScriptsAndStyles(html)
         val withBreaks = noScript
             .replace(Regex("(?i)<br\\s*/?>"), "\n")
             .replace(Regex("(?i)</(p|div|li|tr|h[1-6])>"), "\n")
@@ -70,21 +78,33 @@ internal object CxHtml {
      */
     fun firstBlockWithClass(html: String, className: String): String? = elementWithClass(html, className)
 
+    /**
+     * 精准匹配真正位于 HTML 标签 `class="..."` 属性里的独立类名（词边界），
+     * 彻底杜绝 `indexOf("analysis")` 误命中 `<script>` 代码、正文单词或 `aiAnalysis` 子串。
+     */
+    private fun classAttrRegex(className: String): Regex {
+        val escaped = Regex.escape(className)
+        return Regex(
+            """(?i)<[a-zA-Z][a-zA-Z0-9:-]*\b[^>]*\bclass\s*=\s*["'][^"']*(?<![a-zA-Z0-9_-])$escaped(?![a-zA-Z0-9_-])[^"']*["'][^>]*>"""
+        )
+    }
+
     fun elementWithClass(html: String, className: String): String? {
-        val idx = html.indexOf(className)
-        if (idx < 0) return null
-        val range = elementRangeAt(html, idx) ?: return null
+        if (html.isBlank() || className.isBlank()) return null
+        val m = classAttrRegex(className).find(html) ?: return null
+        val range = elementRangeAt(html, m.range.first + 1) ?: return null
         return html.substring(range.first, range.last + 1)
     }
 
     /** 所有同名 class 元素的纯文本（选项列表用）。 */
     fun allByClass(html: String, className: String): List<String> {
+        if (html.isBlank() || className.isBlank()) return emptyList()
+        val re = classAttrRegex(className)
         val out = ArrayList<String>()
         var from = 0
         while (from < html.length) {
-            val idx = html.indexOf(className, from)
-            if (idx < 0) break
-            val range = elementRangeAt(html, idx) ?: break
+            val m = re.find(html, from) ?: break
+            val range = elementRangeAt(html, m.range.first + 1) ?: break
             out.add(text(html.substring(range.first, range.last + 1)))
             from = range.last + 1
         }

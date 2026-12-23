@@ -110,7 +110,7 @@ private fun WorkRow(w: CxWork, onOpen: (CxWork) -> Unit, onReview: (CxWork) -> U
                 }
             }
             Spacer(Modifier.width(8.dp))
-            if (w.done) {
+            if (w.done || w.state == 3) {
                 Text(
                     "复盘",
                     style = MaterialTheme.typography.labelMedium,

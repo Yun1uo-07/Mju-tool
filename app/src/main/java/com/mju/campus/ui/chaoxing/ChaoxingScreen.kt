@@ -82,6 +82,7 @@ fun ChaoxingScreen(vm: MainViewModel) {
     val works by vm.cxWorks.collectAsState()
     val exams by vm.cxExams.collectAsState()
     val questions by vm.cxQuestions.collectAsState()
+    val aiConfig by vm.aiConfig.collectAsState()
     val context = LocalContext.current
 
     var loading by remember { mutableStateOf(false) }
@@ -390,9 +391,28 @@ fun ChaoxingScreen(vm: MainViewModel) {
                                 onClick = { if (!loading) syncWrong() }
                             )
                         }
-                        WrongBookSection(questions = questions) { q, mastered ->
-                            vm.setQuestionMastered(q.id, mastered)
-                        }
+                        WrongBookSection(
+                            questions = questions,
+                            aiConfig = aiConfig,
+                            onToggleMastered = { q, mastered ->
+                                vm.setQuestionMastered(q.id, mastered)
+                            },
+                            onSaveNote = { q, note ->
+                                vm.saveQuestionNote(q.id, note)
+                            },
+                            onSaveAiConfig = { cfg, newKey, clearKey ->
+                                vm.saveAiConfig(cfg, newKey, clearKey)
+                            },
+                            onTestAi = { cfg, newKey, cb ->
+                                vm.testAiConnection(cfg, newKey, cb)
+                            },
+                            onSolveSingle = { q, cb ->
+                                vm.solveQuestionWithAi(q, cb)
+                            },
+                            onStartBatchSolve = { targets, onProgress, onDone ->
+                                vm.batchSolveQuestionsWithAi(targets, onProgress, onDone)
+                            }
+                        )
                     }
                 }
             }

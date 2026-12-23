@@ -123,4 +123,15 @@ object MjuHttp {
 
     /** 通用只读请求（公告、静态资源） */
     val plain: OkHttpClient by lazy { sharedBase.newBuilder().build() }
+
+    /** AI 解答专用（长读超时以适配深度思考模型，独立于校内限流拦截器） */
+    val ai: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(90, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
 }

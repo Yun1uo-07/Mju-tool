@@ -153,9 +153,25 @@ data class CxQuestion(
     val sourceTime: String = "",
     /** 对错：null=未知 true=对 false=错 */
     val correct: Boolean? = null,
+    /** 本题实际得分（如 "0.0" / "2.0"），用于识别无标准答案但扣分的错题/半对题 */
+    val earnedScore: String = "",
+    /** 半对/扣分（非满分）标记 */
+    val partialCorrect: Boolean = false,
+    /** AI 生成的参考答案与解析（本地缓存，重扫不丢失） */
+    val aiAnswer: String = "",
+    /** 生成 AI 解答所用的模型名 */
+    val aiModel: String = "",
+    /** 用户手写笔记或补充答案（本地保存，重扫不丢失） */
+    val userNote: String = "",
     /** 本地「已掌握」标记，服务端不提供 */
     val mastered: Boolean = false
 ) {
+    val hasStandardAnswer: Boolean
+        get() = rightAnswer.isNotBlank()
+
+    val isWrongOrDeducted: Boolean
+        get() = source == "wrong" || correct == false || partialCorrect
+
     val sourceLabel: String
         get() = when {
             sourceTitle.isNotBlank() && sourceKind == "exam" -> "考试 · $sourceTitle"

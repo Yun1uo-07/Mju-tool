@@ -83,6 +83,7 @@ class AppRepository private constructor(private val context: Context) {
         val SCHEDULE_TIMING_UNDO_JSON = stringPreferencesKey("schedule_timing_undo_json")
         val WIDGET_STYLE_JSON = stringPreferencesKey("widget_style_json")
         val APP_APPEARANCE_JSON = stringPreferencesKey("app_appearance_json")
+        val AI_CONFIG_JSON = stringPreferencesKey("ai_config_json")
         val COMPREHENSIVE = stringPreferencesKey("comprehensive_json")
         val REMEMBER_JW_PWD = booleanPreferencesKey("remember_jw_pwd")
         val AUTO_CHECK_SCHEDULE = booleanPreferencesKey("auto_check_schedule")
@@ -233,6 +234,19 @@ class AppRepository private constructor(private val context: Context) {
         } ?: AppAppearanceConfig()
     }
 
+    val aiConfig: Flow<com.mju.campus.data.ai.AiSolverConfig> = combine(
+        context.dataStore.data,
+        secure.aiApiKeyEnc
+    ) { p, keyEnc ->
+        val cfg = p[Keys.AI_CONFIG_JSON]?.let {
+            runCatching { json.decodeFromString<com.mju.campus.data.ai.AiSolverConfig>(it).normalized() }
+                .getOrNull()
+        } ?: com.mju.campus.data.ai.AiSolverConfig()
+        cfg.copy(hasApiKey = keyEnc.isNotBlank())
+    }
+
+    val aiApiKeyEnc: Flow<String> = secure.aiApiKeyEnc
+
     /** 微后勤固定宿舍电费配置（查询免登录免 Cookie，只需保存三级房间 ID 与提醒阈值）。 */
     val whqConfig: Flow<WhqConfig> = context.dataStore.data.map { p ->
         WhqConfig(
@@ -345,8 +359,19 @@ class AppRepository private constructor(private val context: Context) {
 
     /** 错题 / 答卷复盘（带本地「已掌握」标记）。 */
     val cxQuestions: Flow<List<CxQuestion>> = context.dataStore.data.map { p ->
-        p[Keys.CX_QUESTIONS]?.let {
-            runCatching { json.decodeFromString<List<CxQuestion>>(it) }.getOrDefault(emptyList())
+        p[Keys.CX_QUESTIONS]?.let { raw ->
+            runCatching {
+                json.decodeFromString<List<CxQuestion>>(raw).map { q ->
+                    val cleanAnalysis = com.mju.campus.data.chaoxing.ChaoxingStudyClient.sanitizeTextField(q.analysis)
+                    val cleanMy = com.mju.campus.data.chaoxing.ChaoxingStudyClient.sanitizeTextField(q.myAnswer)
+                    val cleanRight = com.mju.campus.data.chaoxing.ChaoxingStudyClient.sanitizeTextField(q.rightAnswer)
+                    if (cleanAnalysis == q.analysis && cleanMy == q.myAnswer && cleanRight == q.rightAnswer) {
+                        q
+                    } else {
+                        q.copy(analysis = cleanAnalysis, myAnswer = cleanMy, rightAnswer = cleanRight)
+                    }
+                }
+            }.getOrDefault(emptyList())
         } ?: emptyList()
     }
 
@@ -914,21 +939,59 @@ class AppRepository private constructor(private val context: Context) {
             val old = p[Keys.CX_QUESTIONS]?.let {
                 runCatching { json.decodeFromString<List<CxQuestion>>(it) }.getOrDefault(emptyList())
             } ?: emptyList()
-            val mastered = old.filter { it.mastered }.map { it.id }.toSet()
-            val merged = list.map { if (it.id in mastered) it.copy(mastered = true) else it }
+            val oldById = old.associateBy { it.id }
+            // 兜底按「课程 + 题干归一化」找回旧记录，防止题号变动或模板更新导致 AI 解答/已掌握/笔记丢失
+            val oldByStem = old.associateBy { q ->
+                "${q.courseId}|${q.title.replace(Regex("""\s+"""), "").take(64)}"
+            }
+            val merged = list.map { item ->
+                val prev = oldById[item.id]
+                    ?: oldByStem["${item.courseId}|${item.title.replace(Regex("""\s+"""), "").take(64)}"]
+                if (prev == null) item
+                else item.copy(
+                    mastered = item.mastered || prev.mastered,
+                    aiAnswer = item.aiAnswer.ifBlank { prev.aiAnswer },
+                    aiModel = item.aiModel.ifBlank { prev.aiModel },
+                    userNote = item.userNote.ifBlank { prev.userNote }
+                )
+            }
             p[Keys.CX_QUESTIONS] = json.encodeToString<List<CxQuestion>>(merged)
         }
     }
 
     /** 切换单题的「已掌握」。 */
     suspend fun setQuestionMastered(id: String, mastered: Boolean) {
+        updateQuestion(id) { it.copy(mastered = mastered) }
+    }
+
+    /** 缓存单题的 AI 参考解答与模型名。 */
+    suspend fun saveQuestionAiAnswer(id: String, aiAnswer: String, aiModel: String) {
+        updateQuestion(id) { it.copy(aiAnswer = aiAnswer, aiModel = aiModel) }
+    }
+
+    /** 保存单题的个人笔记或补充答案。 */
+    suspend fun saveQuestionNote(id: String, note: String) {
+        updateQuestion(id) { it.copy(userNote = note.trim()) }
+    }
+
+    private suspend fun updateQuestion(id: String, transform: (CxQuestion) -> CxQuestion) {
         context.dataStore.edit { p ->
             val list = p[Keys.CX_QUESTIONS]?.let {
                 runCatching { json.decodeFromString<List<CxQuestion>>(it) }.getOrDefault(emptyList())
             } ?: emptyList()
             p[Keys.CX_QUESTIONS] = json.encodeToString<List<CxQuestion>>(
-                list.map { if (it.id == id) it.copy(mastered = mastered) else it }
+                list.map { if (it.id == id) transform(it) else it }
             )
+        }
+    }
+
+    suspend fun saveAiConfig(config: com.mju.campus.data.ai.AiSolverConfig, newApiKeyEnc: String? = null) {
+        val clean = config.normalized().copy(hasApiKey = false)
+        context.dataStore.edit { p ->
+            p[Keys.AI_CONFIG_JSON] = json.encodeToString(clean)
+        }
+        if (newApiKeyEnc != null) {
+            secure.saveAiApiKey(newApiKeyEnc)
         }
     }
 

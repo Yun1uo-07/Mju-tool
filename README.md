@@ -5,7 +5,7 @@
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack-Compose-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
-[![Version](https://img.shields.io/badge/Release-v0.21.6-0A84FF)](https://github.com/Yun1uo-07/Mju-tool/releases/latest)
+[![Version](https://img.shields.io/badge/Release-v0.21.7-0A84FF)](https://github.com/Yun1uo-07/Mju-tool/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 <p align="center">
@@ -19,17 +19,29 @@
 
 ---
 
-## 本次更新 v0.21.6（对比 v0.21.5）
+## 本次更新 v0.21.7（对比 v0.21.6）
 
-本版本为日常体验小更新：重点上线**全 App 护眼主题与自定义配色**（默认告别刺眼极光、无需开启系统深色模式即可切换），并根治 Android 11 / MIUI 12.5 上**上课提醒延迟**问题。与上一正式版 **v0.21.5** 的核心差异如下：
+本版本重点升级**学习通错题本全链路体验**（补齐无标答/半对扣分错题与官方错题集、新增 OpenAI 兼容 AI 解答与 A4 PDF 批量导出），并修复**今日课表状态卡在「待上课」**及**官方解析混入网页 JS 代码**两处问题。与上一正式版 **v0.21.6** 的核心差异如下：
+
+| 维度 | 上个版本（v0.21.6） | 当前版本（v0.21.7） |
+| :--- | :--- | :--- |
+| **学习通错题抓取与净化（修复）** | 无标准答案的错题/半对扣分题易被过滤、官方错题集未接入、部分作业缺 `answerId` 跳过，且最后一道题解析可能混入页面底部 `CozeBotSDK` / `html2canvas` 脚本代码 | **全面补全收录与三层净化**：接入官方错题集 + 扩大作业/考试分页 + 302 补拿 `answerId`/`openc` + 兼容 `TiMu`/`questionLi` 模板；支持「错/半对/得分小于满分」无标答错题收录；`CxHtml` 改为严格 `class` 属性词边界匹配并先剥离全部 `<script>`，本地旧缓存读取自动自愈 |
+| **AI 错题解答（新增）** | 无 | **OpenAI 兼容协议直连**（内置 DeepSeek / 通义千问 / 硅基流动 / Gemini / OpenAI / 自定义预设），API Key 走系统 Keystore 加密仅存本机；支持连通性测试、单题一键 AI 解答与 2 路并发批量补答（本地缓存重扫不丢失） |
+| **批量导出错题 PDF（新增）** | 仅支持 App 内查看 | **原生离线 A4 矢量中文 PDF 导出**：支持按当前筛选/未掌握/全部范围导出，提供 **完整解析版**（含 AI 解答与个人笔记）与 **刷题自测版**（答案汇总卷尾），支持保存文件与一键分享 |
+| **错题本刷题增强（新增）** | 仅支持课程与来源筛选 | 新增关键词搜索、「未掌握 / 无标答 / 半对扣分 / AI 已解」筛选、**刷题遮挡自测模式**与单题个人笔记/补充答案 |
+| **今日课表实时状态（修复）** | 课间、午休或放学后 `currentPeriod == 0`，已上完的课仍显示「待上课」 | 改为按当前分钟数与课程首尾时间精确比对，实时正确流转 **待上课 → 正在上课 → 已结束**（连堂课课间不闪烁，已结束自动淡化） |
+
+> 完整更新说明与安装包下载见 [RELEASE_NOTES.md](RELEASE_NOTES.md) 或 [GitHub Releases](https://github.com/Yun1uo-07/Mju-tool/releases/latest)。
+
+---
+
+### 历史更新 v0.21.6（对比 v0.21.5）
 
 | 维度 | 上个版本（v0.21.5） | 当前版本（v0.21.6） |
 | :--- | :--- | :--- |
 | **护眼主题与明暗模式（新增）** | 仅跟随系统深浅色，默认浅色极光光斑较亮较晃眼 | **默认切为柔和护眼「柔雾蓝」**（关闭斜向流光扫过），并在「我的 → 外观与护眼主题」内置 **跟随系统 / 始终浅色 / 始终深色** 切换，覆盖全部子页面并自动同步状态栏图标明暗 |
 | **预设与自定义配色（新增）** | 仅桌面小组件支持调色 | 预设列表首位新增 **「自定义」**（支持彩虹色相/浓郁度/明度滑块 + `#RRGGBB` 精准 Hex 输入，自动派生同色系浅/深色阶与高对比度文字），并内置 **柔雾蓝 / 暖纸护眼 / 莫兰迪灰紫 / 森屿青绿 / 原版极光** 5 套预设、光斑浓度、卡片雾面遮罩与**一键同步主色到小组件** |
 | **上课提醒准点率（修复）** | Android 11 及以下走 `setExactAndAllowWhileIdle`，Doze 与 MIUI 省电守护常顺延 5–15 分钟 | **全版本升级为 `AlarmManager.setAlarmClock()` 闹钟级唤醒**（免受 Doze 限流与对齐延迟），修复提前唤醒重复提醒与延迟文案不准，并新增 **「15 秒锁屏实测」**（通知直接显示实测误差秒数） |
-
-> 完整更新说明与安装包下载见 [RELEASE_NOTES.md](RELEASE_NOTES.md) 或 [GitHub Releases](https://github.com/Yun1uo-07/Mju-tool/releases/latest)。
 
 ---
 
