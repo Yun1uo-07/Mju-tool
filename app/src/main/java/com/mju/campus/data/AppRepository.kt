@@ -991,6 +991,29 @@ class AppRepository private constructor(private val context: Context) {
         updateQuestion(id) { it.copy(mastered = mastered) }
     }
 
+    /** 一次性后台清理旧磁盘缓存里残留的 JS 脚本垃圾，永久瘦身 mju_prefs，避免每次解码都背着几十 KB 脏脚本。 */
+    suspend fun cleanDirtyCxQuestionsOnDisk() {
+        context.dataStore.edit { p ->
+            val raw = p[Keys.CX_QUESTIONS] ?: return@edit
+            val decoded = runCatching { json.decodeFromString<List<CxQuestion>>(raw) }.getOrNull() ?: return@edit
+            var changed = false
+            val cleaned = decoded.map { q ->
+                val a = com.mju.campus.data.chaoxing.ChaoxingStudyClient.sanitizeTextField(q.analysis)
+                val m = com.mju.campus.data.chaoxing.ChaoxingStudyClient.sanitizeTextField(q.myAnswer)
+                val r = com.mju.campus.data.chaoxing.ChaoxingStudyClient.sanitizeTextField(q.rightAnswer)
+                if (a == q.analysis && m == q.myAnswer && r == q.rightAnswer) {
+                    q
+                } else {
+                    changed = true
+                    q.copy(analysis = a, myAnswer = m, rightAnswer = r)
+                }
+            }
+            if (changed) {
+                p[Keys.CX_QUESTIONS] = json.encodeToString<List<CxQuestion>>(cleaned)
+            }
+        }
+    }
+
     /** 缓存单题的 AI 参考解答与模型名。 */
     suspend fun saveQuestionAiAnswer(id: String, aiAnswer: String, aiModel: String) {
         updateQuestion(id) { it.copy(aiAnswer = aiAnswer, aiModel = aiModel) }

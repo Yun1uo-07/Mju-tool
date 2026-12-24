@@ -877,6 +877,7 @@ private fun QuestionCard(
             !q.hasStandardAnswer -> LiquidColors.Orange
             else -> LiquidColors.Purple
         },
+        refractBlobs = false,
         onClick = onToggleOpen
     ) {
         Row(

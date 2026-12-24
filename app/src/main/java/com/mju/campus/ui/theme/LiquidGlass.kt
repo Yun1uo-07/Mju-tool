@@ -243,13 +243,14 @@ fun GlassCard(
     shape: Shape = RoundedCornerShape(28.dp),
     contentPadding: PaddingValues = PaddingValues(20.dp),
     tint: Color = Color.Transparent,
+    refractBlobs: Boolean = true,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val theme = LocalAppAppearance.current
     val dark = theme.isDark
-    val motion = LocalLiquidMotion.current
-    val originState = remember { mutableStateOf(Offset.Zero) }
+    val motion = if (refractBlobs) LocalLiquidMotion.current else null
+    val originState = if (refractBlobs) remember { mutableStateOf(Offset.Zero) } else null
 
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -301,13 +302,17 @@ fun GlassCard(
 
     Box(
         modifier
-            .onGloballyPositioned {
-                val p = it.localToRoot(Offset.Zero)
-                val old = originState.value
-                if (kotlin.math.abs(old.x - p.x) > 0.5f || kotlin.math.abs(old.y - p.y) > 0.5f) {
-                    originState.value = p
-                }
-            }
+            .then(
+                if (refractBlobs && originState != null) {
+                    Modifier.onGloballyPositioned {
+                        val p = it.localToRoot(Offset.Zero)
+                        val old = originState.value
+                        if (kotlin.math.abs(old.x - p.x) > 0.5f || kotlin.math.abs(old.y - p.y) > 0.5f) {
+                            originState.value = p
+                        }
+                    }
+                } else Modifier
+            )
             .clip(shape)
             .background(cardBgBrush)
             .then(
@@ -329,7 +334,7 @@ fun GlassCard(
                 } else Modifier
             )
             .drawBehind {
-                if (motion != null && theme.config.blobIntensity > 0.01f) {
+                if (refractBlobs && motion != null && originState != null && theme.config.blobIntensity > 0.01f) {
                     val origin = originState.value
                     val blobs = computeBlobs(
                         motion.widthPx.floatValue,
@@ -357,7 +362,7 @@ fun GlassCard(
                     }
                 }
                 drawRect(brush = mistBrush)
-                if (theme.config.enableSheen && motion != null && motion.sheen.value >= 0f) {
+                if (refractBlobs && theme.config.enableSheen && motion != null && motion.sheen.value >= 0f) {
                     val sheen = motion.sheen.value
                     drawRect(
                         brush = Brush.linearGradient(

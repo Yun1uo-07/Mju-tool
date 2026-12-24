@@ -113,6 +113,7 @@ private fun WorkRow(w: CxWork, onOpen: (CxWork) -> Unit, onReview: (CxWork) -> U
         shape = RoundedCornerShape(20.dp),
         contentPadding = PaddingValues(14.dp),
         tint = accent,
+        refractBlobs = false,
         onClick = { onOpen(w) }
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -222,6 +223,7 @@ private fun ExamRowCard(
         shape = RoundedCornerShape(20.dp),
         contentPadding = PaddingValues(14.dp),
         tint = if (ended) Color.Transparent else LiquidColors.Purple,
+        refractBlobs = false,
         onClick = { onOpen(e) }
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

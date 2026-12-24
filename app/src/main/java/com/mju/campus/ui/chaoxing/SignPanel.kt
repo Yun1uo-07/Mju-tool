@@ -240,7 +240,8 @@ fun SignPanel(vm: MainViewModel, cookieEnc: String) {
     GlassCard(
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         shape = RoundedCornerShape(18.dp),
-        tint = LiquidColors.Orange
+        tint = LiquidColors.Orange,
+        refractBlobs = false
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(

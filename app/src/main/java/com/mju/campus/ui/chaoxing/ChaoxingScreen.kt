@@ -1,9 +1,6 @@
 package com.mju.campus.ui.chaoxing
 
-import android.app.Activity
 import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -36,8 +33,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,39 +70,32 @@ private fun kindAccent(kind: String): Color = when (kind) {
 }
 
 /**
- * 学习通聚合页。
+ * 学习通聚合页（按需零预渲染版）：
  *
  * 四个分段：待办通知 / 课程作业 / 考试 / 错题本。
- * 不新增底部 Tab、不堆统计大卡片 —— 顶部只留一行账号状态 + 动作，
- * 下面直接是内容列表；签到条有待签到时才展开。
+ * 顶层绝不提前订阅或渲染另外三个分段的数据（错题本/作业/考试/AI 配置均在点到对应分段时才挂载加载），
+ * 也绝不在进页首帧调用 Keystore 同步解密，保证点击底部「通知」Tab 秒开不卡顿。
  */
 @Composable
 fun ChaoxingScreen(vm: MainViewModel) {
-    val notices by vm.cxNotices.collectAsState()
     val cookieEnc by vm.cxCookie.collectAsState()
-    val works by vm.cxWorks.collectAsState()
-    val exams by vm.cxExams.collectAsState()
-    val questions by vm.cxQuestions.collectAsState()
-    val aiConfig by vm.aiConfig.collectAsState()
-    val context = LocalContext.current
+    val loggedIn = cookieEnc.isNotBlank()
 
     var loading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var ok by remember { mutableStateOf(false) }
-    var filter by remember { mutableStateOf("all") }
-    var segment by remember { mutableStateOf(0) }
+    var segment by rememberSaveable { mutableIntStateOf(0) }
     var sheetUrl by remember { mutableStateOf("") }
     var sheetTitle by remember { mutableStateOf("") }
+    var sheetCookie by remember { mutableStateOf("") }
     var showLoginSheet by remember { mutableStateOf(false) }
 
-    // 登录态直接看密文是否非空；明文 cookie 放 IO 线程异步解密，避免进页首帧被 Keystore TEE 阻塞
-    val loggedIn = cookieEnc.isNotBlank()
-    var cookie by remember { mutableStateOf("") }
-    LaunchedEffect(cookieEnc) {
-        cookie = if (cookieEnc.isBlank()) {
-            ""
+    // 仅在真正要打开页内网页时才去 IO 线程解一次 Cookie，进页首帧 0 次 Keystore IPC
+    LaunchedEffect(sheetUrl, cookieEnc) {
+        if (sheetUrl.isBlank() || cookieEnc.isBlank()) {
+            sheetCookie = ""
         } else {
-            withContext(Dispatchers.IO) {
+            sheetCookie = withContext(Dispatchers.IO) {
                 runCatching { SecureStore.decrypt(cookieEnc) }.getOrDefault("")
             }
         }
@@ -123,7 +115,6 @@ fun ChaoxingScreen(vm: MainViewModel) {
         }
     }
 
-    // 作业/考试「复盘」：把这份答卷的逐题对错收进错题本，并带上出处
     fun reviewWork(w: CxWork) {
         loading = true; ok = false; status = "正在收《${w.title}》的错题…"
         vm.syncPaperQuestions(w) { s, msg ->
@@ -140,7 +131,6 @@ fun ChaoxingScreen(vm: MainViewModel) {
         }
     }
 
-    // 一次性提示不常驻
     LaunchedEffect(status) {
         if (status.isNotBlank()) {
             delay(6000)
@@ -162,6 +152,188 @@ fun ChaoxingScreen(vm: MainViewModel) {
         }
     }
 
+    Scaffold(
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            LiquidTopBar(
+                title = "通知",
+                subtitle = if (loggedIn) "学习通已连接" else "学习通未登录"
+            )
+        }
+    ) { pad ->
+        Column(
+            Modifier
+                .padding(pad)
+                .fillMaxSize()
+                .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // 1. 紧凑账号状态条
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                refractBlobs = false
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (loggedIn) LiquidColors.Mint
+                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                            )
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (loggedIn) "学习通" else "学习通 · 未登录",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            if (loggedIn) "已连接 · 数据留在本机"
+                            else "登录后可同步签到 / 作业 / 错题",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    GlassChip(
+                        label = if (loading) "同步中" else "同步",
+                        selected = false,
+                        onClick = { if (!loading) syncStudy() }
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    GlassChip(
+                        label = if (!loggedIn) "登录" else "重登",
+                        selected = false,
+                        onClick = { showLoginSheet = true }
+                    )
+                }
+                AnimatedVisibility(
+                    visible = loading || status.isNotBlank(),
+                    enter = fadeIn(),
+                    exit = fadeOut()
+                ) {
+                    Row(
+                        Modifier.padding(top = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (loading) {
+                            CircularProgressIndicator(
+                                Modifier.size(12.dp),
+                                strokeWidth = 2.dp,
+                                color = LiquidColors.Blue
+                            )
+                            Spacer(Modifier.width(7.dp))
+                        }
+                        Text(
+                            if (loading) "同步中…" else status,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (loading) MaterialTheme.colorScheme.onSurfaceVariant
+                            else if (ok) LiquidColors.Mint else LiquidColors.Orange,
+                            maxLines = 2
+                        )
+                    }
+                }
+            }
+
+            // 2. 签到条（独立隔离，仅订阅 signTasks，不触发下方列表重组）
+            SignPanel(vm, cookieEnc)
+
+            // 3. 四分段切换（不提前拉取另外 3 个分段的列表统计，做到真正的按需加载）
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                GlassChip(label = "待办", selected = segment == 0, onClick = { segment = 0 })
+                GlassChip(label = "作业", selected = segment == 1, onClick = { segment = 1 })
+                GlassChip(label = "考试", selected = segment == 2, onClick = { segment = 2 })
+                GlassChip(label = "错题", selected = segment == 3, onClick = { segment = 3 })
+            }
+
+            // 4. 按需挂载当前选中分段的独立虚拟化列表（其余 3 个分段完全不订阅、不计算、不渲染）
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (segment) {
+                    0 -> NoticesTabContent(vm = vm, cookieEnc = cookieEnc)
+                    1 -> WorksTabContent(
+                        vm = vm,
+                        onOpen = { w ->
+                            sheetTitle = w.courseName.ifBlank { w.title }
+                            sheetUrl = w.url.ifBlank {
+                                "https://mooc1.chaoxing.com/mooc2/work/list?courseId=${w.courseId}" +
+                                    "&classId=${w.classId}&cpi=${w.cpi}&ut=s"
+                            }
+                        },
+                        onReview = { w -> reviewWork(w) }
+                    )
+                    2 -> ExamsTabContent(
+                        vm = vm,
+                        onOpen = { e ->
+                            sheetTitle = e.courseName.ifBlank { e.title }
+                            sheetUrl = e.url.ifBlank {
+                                "https://mooc1.chaoxing.com/exam-ans/mooc2/exam/exam-list" +
+                                    "?courseId=${e.courseId}&classId=${e.classId}&cpi=${e.cpi}&ut=s"
+                            }
+                        },
+                        onReview = { e -> reviewExam(e) }
+                    )
+                    3 -> WrongBookTabContent(
+                        vm = vm,
+                        loadingSync = loading,
+                        onSyncWrong = { syncWrong() }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showLoginSheet) {
+        ChaoxingLoginSheet(
+            vm = vm,
+            onDismiss = { showLoginSheet = false },
+            onLoggedIn = { ck -> handleCookieReady(ck) }
+        )
+    }
+
+    if (sheetUrl.isNotBlank() && (cookieEnc.isBlank() || sheetCookie.isNotBlank())) {
+        CxWebSheet(
+            url = sheetUrl,
+            title = sheetTitle,
+            cookie = sheetCookie,
+            onDismiss = { sheetUrl = "" },
+            onFinished = {
+                sheetUrl = ""
+                syncStudy()
+            }
+        )
+    }
+}
+
+/** 分段 0：待办通知（仅订阅 cxNotices）。 */
+@Composable
+private fun NoticesTabContent(
+    vm: MainViewModel,
+    cookieEnc: String
+) {
+    val notices by vm.cxNotices.collectAsState()
+    val context = LocalContext.current
+    var filter by remember { mutableStateOf("all") }
+
+    val kinds = remember {
+        listOf("all" to "全部", "work" to "作业", "exam" to "考试", "sign" to "签到", "notice" to "通知")
+    }
+    val unreadTotal = remember(notices) { notices.count { it.pending } }
+    val shownSorted = remember(notices, filter) {
+        val base = if (filter == "all") notices else notices.filter { it.kind == filter }
+        base.sortedByDescending { it.time }
+    }
+
     fun openDetail(n: ChaoxingNotice) {
         vm.markNoticeRead(n.id)
         val intent = Intent(context, ChaoxingDetailActivity::class.java)
@@ -177,18 +349,115 @@ fun ChaoxingScreen(vm: MainViewModel) {
         context.startActivity(intent)
     }
 
-    val kinds = remember {
-        listOf("all" to "全部", "work" to "作业", "exam" to "考试", "sign" to "签到", "notice" to "通知")
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item(key = "notice_filters") {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    kinds.filter { k ->
+                        k.first == "all" || notices.any { it.kind == k.first }
+                    }.forEach { (k, label) ->
+                        val n = when (k) {
+                            "all" -> unreadTotal
+                            "work" -> notices.count { it.kind == "work" && it.pending }
+                            "exam" -> notices.count { it.kind == "exam" && it.pending }
+                            else -> notices.count { it.kind == k && it.pending }
+                        }
+                        GlassChip(
+                            label = if (n > 0) "$label $n" else label,
+                            selected = filter == k,
+                            onClick = { filter = k },
+                            accent = if (k == "all") LiquidColors.Blue else kindAccent(k)
+                        )
+                    }
+                }
+                if (unreadTotal > 0) {
+                    Spacer(Modifier.width(8.dp))
+                    GlassChip(
+                        label = "全标已读",
+                        selected = false,
+                        onClick = { vm.markAllNoticesRead() }
+                    )
+                }
+            }
+        }
+        if (shownSorted.isEmpty()) {
+            item(key = "notice_empty") {
+                EmptyHint(
+                    title = if (notices.isEmpty()) "还没有通知" else "该分类暂无内容",
+                    body = if (notices.isEmpty()) "登录学习通后，作业 / 考试 / 签到 / 课程通知都会汇总到这里"
+                    else "换个分类看看"
+                )
+            }
+        } else {
+            items(shownSorted, key = { it.id }, contentType = { "cx_notice" }) { n ->
+                NoticeCard(
+                    n = n,
+                    onClick = { openDetail(n) },
+                    onToggleDone = { vm.markNoticeDone(n.id, !n.done) }
+                )
+            }
+        }
     }
-    val shownSorted = remember(notices, filter) {
-        val base = if (filter == "all") notices else notices.filter { it.kind == filter }
-        base.sortedByDescending { it.time }
+}
+
+/** 分段 1：课程作业（仅切到本分段才订阅 cxWorks）。 */
+@Composable
+private fun WorksTabContent(
+    vm: MainViewModel,
+    onOpen: (CxWork) -> Unit,
+    onReview: (CxWork) -> Unit
+) {
+    val works by vm.cxWorks.collectAsState()
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        cxWorksItems(works = works, onOpen = onOpen, onReview = onReview)
     }
-    val unreadTotal = remember(notices) { notices.count { it.pending } }
-    val pendingWork = remember(works) { works.count { !it.done } }
-    // 接口拉不到 / 已结束的考试，用通知里的「考试通知」补齐；过期的也留在列表里
+}
+
+/** 分段 2：考试列表（仅切到本分段才订阅 cxExams 并合并通知考试）。 */
+@Composable
+private fun ExamsTabContent(
+    vm: MainViewModel,
+    onOpen: (CxExam) -> Unit,
+    onReview: (CxExam) -> Unit
+) {
+    val exams by vm.cxExams.collectAsState()
+    val notices by vm.cxNotices.collectAsState()
     val examItems = remember(exams, notices) { CxExamMerge.merge(exams, notices) }
-    val wrongBookController = rememberWrongBookController(
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        cxExamsItems(exams = examItems, onOpen = onOpen, onReview = onReview)
+    }
+}
+
+/** 分段 3：错题本（仅切到本分段才订阅 cxQuestions 与 aiConfig，绝不拖慢通知首页）。 */
+@Composable
+private fun WrongBookTabContent(
+    vm: MainViewModel,
+    loadingSync: Boolean,
+    onSyncWrong: () -> Unit
+) {
+    val questions by vm.cxQuestions.collectAsState()
+    val aiConfig by vm.aiConfig.collectAsState()
+    val controller = rememberWrongBookController(
         questions = questions,
         aiConfig = aiConfig,
         onToggleMastered = { q, mastered -> vm.setQuestionMastered(q.id, mastered) },
@@ -200,232 +469,15 @@ fun ChaoxingScreen(vm: MainViewModel) {
             vm.batchSolveQuestionsWithAi(targets, onProgress, onDone)
         }
     )
-
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            LiquidTopBar(
-                title = "通知",
-                subtitle = when {
-                    !loggedIn -> "学习通未登录"
-                    notices.isEmpty() && works.isEmpty() -> "学习通已连接"
-                    else -> "作业 $pendingWork · 待办 $unreadTotal · 错题 ${questions.size}"
-                }
-            )
-        }
-    ) { pad ->
-        LazyColumn(
-            Modifier
-                .padding(pad)
-                .fillMaxSize()
-                .padding(horizontal = 20.dp),
-            contentPadding = PaddingValues(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item {
-                // 一行账号状态：不占大块空白
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (loggedIn) LiquidColors.Mint
-                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                                )
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                if (loggedIn) "学习通" else "学习通 · 未登录",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                if (loggedIn) "已连接 · 数据留在本机"
-                                else "登录后可同步签到 / 作业 / 错题",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        GlassChip(
-                            label = if (loading) "同步中" else "同步",
-                            selected = false,
-                            onClick = { if (!loading) syncStudy() }
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        GlassChip(
-                            label = if (!loggedIn) "登录" else "重登",
-                            selected = false,
-                            onClick = { showLoginSheet = true }
-                        )
-                    }
-                    AnimatedVisibility(
-                        visible = loading || status.isNotBlank(),
-                        enter = fadeIn(),
-                        exit = fadeOut()
-                    ) {
-                        Row(
-                            Modifier.padding(top = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (loading) {
-                                CircularProgressIndicator(
-                                    Modifier.size(12.dp),
-                                    strokeWidth = 2.dp,
-                                    color = LiquidColors.Blue
-                                )
-                                Spacer(Modifier.width(7.dp))
-                            }
-                            Text(
-                                if (loading) "同步中…" else status,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (loading) MaterialTheme.colorScheme.onSurfaceVariant
-                                else if (ok) LiquidColors.Mint else LiquidColors.Orange,
-                                maxLines = 2
-                            )
-                        }
-                    }
-                }
-            }
-
-            item {
-                // 签到是跨分段的紧急事项，放在分段切换之上当状态条；
-                // 没有待签到时只有一行，不占版面
-                SignPanel(vm, cookieEnc)
-            }
-
-            item {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    CxCountChip("待办", unreadTotal, segment == 0) { segment = 0 }
-                    CxCountChip("作业", pendingWork, segment == 1) { segment = 1 }
-                    CxCountChip("考试", examItems.size, segment == 2) { segment = 2 }
-                    CxCountChip("错题", questions.size, segment == 3) { segment = 3 }
-                }
-            }
-
-            when (segment) {
-                0 -> {
-                    item {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                Modifier
-                                    .weight(1f)
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                kinds.filter { k ->
-                                    k.first == "all" || notices.any { it.kind == k.first }
-                                }.forEach { (k, label) ->
-                                    val n = when (k) {
-                                        "all" -> unreadTotal
-                                        "work" -> notices.count { it.kind == "work" && it.pending }
-                                        "exam" -> notices.count { it.kind == "exam" && it.pending }
-                                        else -> notices.count { it.kind == k && it.pending }
-                                    }
-                                    GlassChip(
-                                        label = if (n > 0) "$label $n" else label,
-                                        selected = filter == k,
-                                        onClick = { filter = k },
-                                        accent = if (k == "all") LiquidColors.Blue else kindAccent(k)
-                                    )
-                                }
-                            }
-                            if (unreadTotal > 0) {
-                                Spacer(Modifier.width(8.dp))
-                                GlassChip(
-                                    label = "全标已读",
-                                    selected = false,
-                                    onClick = { vm.markAllNoticesRead() }
-                                )
-                            }
-                        }
-                    }
-                    if (shownSorted.isEmpty()) {
-                        item {
-                            EmptyHint(
-                                title = if (notices.isEmpty()) "还没有通知" else "该分类暂无内容",
-                                body = if (notices.isEmpty()) "登录学习通后，作业 / 考试 / 签到 / 课程通知都会汇总到这里"
-                                else "换个分类看看"
-                            )
-                        }
-                    } else {
-                        items(shownSorted, key = { it.id }, contentType = { "cx_notice" }) { n ->
-                            NoticeCard(
-                                n = n,
-                                onClick = { openDetail(n) },
-                                onToggleDone = { vm.markNoticeDone(n.id, !n.done) }
-                            )
-                        }
-                    }
-                }
-
-                1 -> cxWorksItems(
-                    works = works,
-                    onOpen = { w ->
-                        sheetTitle = w.courseName.ifBlank { w.title }
-                        sheetUrl = w.url.ifBlank {
-                            "https://mooc1.chaoxing.com/mooc2/work/list?courseId=${w.courseId}" +
-                                "&classId=${w.classId}&cpi=${w.cpi}&ut=s"
-                        }
-                    },
-                    onReview = { w -> reviewWork(w) }
-                )
-
-                2 -> cxExamsItems(
-                    exams = examItems,
-                    onOpen = { e ->
-                        sheetTitle = e.courseName.ifBlank { e.title }
-                        sheetUrl = e.url.ifBlank {
-                            "https://mooc1.chaoxing.com/exam-ans/mooc2/exam/exam-list" +
-                                "?courseId=${e.courseId}&classId=${e.classId}&cpi=${e.cpi}&ut=s"
-                        }
-                    },
-                    onReview = { e -> reviewExam(e) }
-                )
-
-                3 -> wrongBookItems(
-                    c = wrongBookController,
-                    loadingSync = loading,
-                    onSyncWrong = { syncWrong() }
-                )
-            }
-        }
-    }
-
-    if (showLoginSheet) {
-        ChaoxingLoginSheet(
-            vm = vm,
-            onDismiss = { showLoginSheet = false },
-            onLoggedIn = { ck -> handleCookieReady(ck) }
-        )
-    }
-
-    if (sheetUrl.isNotBlank()) {
-        CxWebSheet(
-            url = sheetUrl,
-            title = sheetTitle,
-            cookie = cookie,
-            onDismiss = { sheetUrl = "" },
-            onFinished = {
-                sheetUrl = ""
-                syncStudy()
-            }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        wrongBookItems(
+            c = controller,
+            loadingSync = loadingSync,
+            onSyncWrong = onSyncWrong
         )
     }
 }
@@ -439,6 +491,7 @@ private fun NoticeCard(n: ChaoxingNotice, onClick: () -> Unit, onToggleDone: () 
         shape = RoundedCornerShape(22.dp),
         contentPadding = PaddingValues(16.dp),
         tint = accent,
+        refractBlobs = false,
         onClick = onClick
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

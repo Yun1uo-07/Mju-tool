@@ -51,11 +51,12 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // 开机后/升级后把「后台检查课表」及上课/笔记提醒的闹钟重排回去。
-        lifecycleScope.launch {
+        // 开机后/升级后把「后台检查课表」及上课/笔记提醒的闹钟重排回去，并在后台一次性净化旧错题缓存。
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
                 com.mju.campus.data.update.UpdateManager.cleanup(applicationContext)
                 val repo = AppRepository.get(applicationContext)
+                repo.cleanDirtyCxQuestionsOnDisk()
                 val s = repo.settings.first()
                 ScheduleBackgroundSync.rescheduleIfEnabled(applicationContext, s.autoCheckSchedule)
                 ClassReminders.reschedule(applicationContext)
