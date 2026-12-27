@@ -108,7 +108,11 @@ async function boot() {
     S.hot = poiData.hot || [];
     S.categories = poiData.categories || [];
     S.roomRows = roomRows;
-    if (!S.schedInjected) S.sched = sched;
+    if (!S.schedInjected) {
+      const localSched = readBrowserLocalSchedule();
+      S.sched = localSched || sched;
+      if (localSched) S.schedFromBrowser = true;
+    }
     S.walk = G.loadWalk(walkRaw);
 
     window.__stage = 'data-loaded';
@@ -1548,7 +1552,7 @@ function renderScheduleGrid(allCourses, curWeek) {
   }
 
   const emptyHint = !allCourses.length
-    ? '<div class="sched-empty">还没有课表数据，请在「课表」或「我的 → 教务同步」导入后查看</div>'
+    ? '<div class="sched-empty">还没有同步你的个人课表：请在底部「课表」页点「一键同步 / 导入课表」，导入后这里会自动联动并支持点击课程 3D 定位教室</div>'
     : (!shown.length ? `<div class="sched-empty">第 ${selWeek} 周暂无课程，可点上方「全部」或其他周次查看</div>` : '');
 
   grid.innerHTML = `
@@ -1981,6 +1985,94 @@ window.MJU = {
   flyTo: (lng, lat, z) => flyTo([lng, lat], z || 18),
   state: () => S,
 };
+
+function formatWeeksCompact(arr) {
+  const sorted = Array.from(new Set((arr || []).map(Number).filter((n) => n >= 1 && n <= 30))).sort((a, b) => a - b);
+  if (!sorted.length) return '1-16周';
+  const segs = [];
+  let s = sorted[0], p = sorted[0];
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i] === p + 1) p = sorted[i];
+    else { segs.push(s === p ? `${s}` : `${s}-${p}`); s = p = sorted[i]; }
+  }
+  segs.push(s === p ? `${s}` : `${s}-${p}`);
+  return segs.join(',') + '周';
+}
+
+function calcWeekLocal(mondayStr, totalWeeks) {
+  if (!mondayStr || !/^\d{4}-\d{2}-\d{2}$/.test(mondayStr)) return 0;
+  const [y, m, d] = mondayStr.split('-').map(Number);
+  const start = new Date(y, m - 1, d);
+  const diff = Math.floor((Date.now() - start.getTime()) / 86400000);
+  return Math.max(1, Math.min(totalWeeks || 20, Math.floor(diff / 7) + 1));
+}
+
+function readBrowserLocalSchedule() {
+  try {
+    const rawCourses = localStorage.getItem('mju_app_courses');
+    const calRaw = localStorage.getItem('mju_app_calendar');
+    const cal = calRaw ? JSON.parse(calRaw) : {};
+    const termMonday = localStorage.getItem('mju_app_term_monday') || cal.termStart || '';
+    const totalWeeks = Number(cal.totalWeeks) || 20;
+    const currentWeek = Number(localStorage.getItem('mju_app_week')) || Number(cal.currentWeek) || calcWeekLocal(termMonday, totalWeeks) || 1;
+    const term = cal.termName || '本学期';
+    if (!rawCourses) return { term, currentWeek, totalWeeks, courses: [] };
+    const list = JSON.parse(rawCourses);
+    if (!Array.isArray(list)) return { term, currentWeek, totalWeeks, courses: [] };
+    // Filter out built-in placeholder demo courses before user imports their real schedule
+    const real = list.filter((c) => c && !/^demo[123]$/.test(String(c.id || '')));
+    const mapped = real.map((c) => ({
+      name: c.name || '',
+      room: c.room || '',
+      teacher: c.teacher || '',
+      day: Number(c.day) || 1,
+      startSection: Number(c.start || c.startSection) || 1,
+      endSection: Number(c.end || c.endSection || c.start) || 2,
+      weeks: Array.isArray(c.w) ? formatWeeksCompact(c.w) : (c.weeks || '1-16周'),
+    }));
+    return { term, currentWeek, totalWeeks, courses: mapped };
+  } catch (_) {
+    return null;
+  }
+}
+
+// Listen for real-time schedule & theme sync from parent /app/ shell (same-origin only)
+window.addEventListener('message', (e) => {
+  if (e.origin !== window.location.origin) return;
+  const msg = e.data;
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.type === 'mju:syncSchedule' && msg.payload) {
+    window.MJU.importSchedule(msg.payload);
+  } else if (msg.type === 'mju:syncTheme' && (msg.theme === 'dark' || msg.theme === 'light')) {
+    if (S.theme !== msg.theme) setTheme(msg.theme);
+  }
+});
+
+// Keep standalone /map/ window synced when /app/ updates localStorage in another tab
+window.addEventListener('storage', (e) => {
+  if (S.schedInjected) return;
+  if (e.key === 'mju_app_courses' || e.key === 'mju_app_calendar' || e.key === 'mju_app_week' || e.key === 'mju_app_term_monday') {
+    const localSched = readBrowserLocalSchedule();
+    if (localSched) {
+      S.sched = localSched;
+      initSchedule();
+    }
+  }
+});
+
+// Sync cloud school calendar for standalone /map/ visits
+fetch('/api/v1/config/calendar')
+  .then((r) => (r.ok ? r.json() : null))
+  .then((cal) => {
+    if (!cal || !cal.ok || S.schedInjected) return;
+    if (S.sched && S.schedFromBrowser) {
+      S.sched.term = cal.term_name || S.sched.term;
+      S.sched.totalWeeks = Number(cal.total_weeks) || S.sched.totalWeeks || 20;
+      if (cal.current_week) S.sched.currentWeek = Number(cal.current_week);
+      initSchedule();
+    }
+  })
+  .catch(() => {});
 
 /* 模块尾部再启动，确保所有 let/const 已初始化 */
 boot();

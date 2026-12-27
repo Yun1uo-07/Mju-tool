@@ -1,0 +1,79 @@
+:80, :8080 {
+	encode zstd gzip
+
+	# Only immutable filenames and the matching shell revision get the long TTL.
+	@thumbs path /assets/thumbs/* /assets/app-icon-192-v8.png
+	header @thumbs Cache-Control "public, max-age=31536000, immutable"
+	@shell {
+		path /app/app-shell.js /app/app-shell.css /app/schedule-import.js /app/data/whq_rooms.json
+		query v=8
+	}
+	header @shell Cache-Control "public, max-age=604800, immutable"
+	@revalidate path / /index.html /sw.js /app/ /app/index.html /app/sw.js /app/manifest.webmanifest /site-config.js /app.js /styles.css
+	header @revalidate Cache-Control "no-cache"
+	@admin path /admin /admin/*
+	header @admin Cache-Control "no-store"
+
+	# Static build output only. Missing blog entries must not return the homepage.
+	handle /blog {
+		redir /blog/ 301
+	}
+	handle_path /blog/* {
+		root * /srv/site/blog
+		file_server
+	}
+
+	@deployment path /Caddyfile /docker-compose.yml /DEPLOY_GUIDE.md
+	respond @deployment 404
+
+	# 1. Unified Go API Gateway (proxies /api/* to internal go-api container)
+	handle /api/* {
+		reverse_proxy go-api:8080 {
+			transport http {
+				dial_timeout 3s
+				response_header_timeout 110s
+				keepalive 45s
+				keepalive_idle_conns_per_host 16
+			}
+		}
+	}
+
+	# 2. 3D Campus Indoor Map Web Edition
+	handle_path /map/* {
+		root * /srv/map
+		file_server
+	}
+
+	# 3. Independent iOS / Desktop Native-Feel PWA (/app/)
+	handle /app {
+		redir /app/ 301
+	}
+	handle_path /app/* {
+		root * /srv/site/app
+		try_files {path} /index.html
+		file_server
+	}
+
+	# 3.5 Private Author Telemetry Dashboard (/admin/)
+	handle /admin {
+		redir /admin/ 301
+	}
+	handle_path /admin/* {
+		root * /srv/site/admin
+		try_files {path} /index.html
+		file_server
+	}
+
+	# 4. Clean MjuCampus Official Landing Page (/)
+	handle {
+		root * /srv/site
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+}

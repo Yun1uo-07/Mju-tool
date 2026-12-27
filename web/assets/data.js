@@ -7,7 +7,7 @@ const cache = new Map();
 
 async function getJSON(p) {
   if (cache.has(p)) return cache.get(p);
-  const pr = fetch(BASE + p + '?v=22').then((r) => {
+  const pr = fetch(BASE + p + '?v=23').then((r) => {
     if (!r.ok) throw new Error(p + ' HTTP ' + r.status);
     return r.json();
   });

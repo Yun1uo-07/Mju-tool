@@ -1,196 +1,181 @@
 # MjuCampus · 闽江校园通
 
-> 面向闽江大学学生的开源校园生活 App：课表、成绩、综测、学习通、**五平台驿站取件亮码、图书馆选座与研讨空间预约、宿舍洗浴、校园充电桩、双平台宿舍洗衣机（小依 × 乐爽）、直饮水、免登录宿舍电费**、7 款液态玻璃小组件与 3D 校园地图——全部数据只留在本机。
+> 面向闽江大学的全栈开源校园生活与学习平台：涵盖 **Android 原生客户端（Kotlin + Jetpack Compose）**、**112 栋 / 472 层 3D 校园室内地图（MapLibre GL）**、**Go + Python + pgvector 云端协同微服务**，以及正在备案内测筹备中的 **iOS 桌面轻应用（PWA）与原生客户端**——全程坚持零密码留存底线。
 
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
-[![Jetpack Compose](https://img.shields.io/badge/Jetpack-Compose-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
-[![Version](https://img.shields.io/badge/Release-v0.21.7-0A84FF)](https://github.com/Yun1uo-07/Mju-tool/releases/latest)
+[![Go](https://img.shields.io/badge/Go-1.23_Gin-00ADD8?logo=go&logoColor=white)](backend/go-api)
+[![Python](https://img.shields.io/badge/Python-3.12_FastAPI-3776AB?logo=python&logoColor=white)](backend/py-worker)
+[![pgvector](https://img.shields.io/badge/PostgreSQL-pgvector_HNSW-336791?logo=postgresql&logoColor=white)](backend/postgres)
+[![Release](https://img.shields.io/badge/Release-v0.21.7-0A84FF)](https://github.com/Yun1uo-07/Mju-tool/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 <p align="center">
-  <img src="docs/shots/release-0.20.0.png" width="880" alt="MjuCampus v0.20.0 概览">
+  <img src="docs/shots/hero-fullstack-2026.webp" width="900" alt="MjuCampus 全栈多端总览：Android 原生、3D 校园地图、iOS 轻应用筹备中与云端 RAG 协同">
 </p>
 
 **开源仓库**：<https://github.com/Yun1uo-07/Mju-tool>  
 **最新版本**：<https://github.com/Yun1uo-07/Mju-tool/releases/latest>  
-**截图画廊**：<https://Yun1uo-07.github.io/Mju-tool/gallery/>  
+**历史画廊**：<https://Yun1uo-07.github.io/Mju-tool/gallery/>  
 **问题反馈**：<z772395@gmail.com>
 
 ---
 
-## 本次更新 v0.21.7（对比 v0.21.6）
+## 多端生态与发布状态
 
-本版本重点升级**学习通错题本全链路体验**（补齐无标答/半对扣分错题与官方错题集、新增 OpenAI 兼容 AI 解答与 A4 PDF 批量导出），并修复**今日课表状态卡在「待上课」**及**官方解析混入网页 JS 代码**两处问题。与上一正式版 **v0.21.6** 的核心差异如下：
-
-| 维度 | 上个版本（v0.21.6） | 当前版本（v0.21.7） |
-| :--- | :--- | :--- |
-| **学习通错题抓取与净化（修复）** | 无标准答案的错题/半对扣分题易被过滤、官方错题集未接入、部分作业缺 `answerId` 跳过，且最后一道题解析可能混入页面底部 `CozeBotSDK` / `html2canvas` 脚本代码 | **全面补全收录与三层净化**：接入官方错题集 + 扩大作业/考试分页 + 302 补拿 `answerId`/`openc` + 兼容 `TiMu`/`questionLi` 模板；支持「错/半对/得分小于满分」无标答错题收录；`CxHtml` 改为严格 `class` 属性词边界匹配并先剥离全部 `<script>`，本地旧缓存读取自动自愈 |
-| **AI 错题解答（新增）** | 无 | **OpenAI 兼容协议直连**（内置 DeepSeek / 通义千问 / 硅基流动 / Gemini / OpenAI / 自定义预设），API Key 走系统 Keystore 加密仅存本机；支持连通性测试、单题一键 AI 解答与 2 路并发批量补答（本地缓存重扫不丢失） |
-| **批量导出错题 PDF（新增）** | 仅支持 App 内查看 | **原生离线 A4 矢量中文 PDF 导出**：支持按当前筛选/未掌握/全部范围导出，提供 **完整解析版**（含 AI 解答与个人笔记）与 **刷题自测版**（答案汇总卷尾），支持保存文件与一键分享 |
-| **错题本刷题增强（新增）** | 仅支持课程与来源筛选 | 新增关键词搜索、「未掌握 / 无标答 / 半对扣分 / AI 已解」筛选、**刷题遮挡自测模式**与单题个人笔记/补充答案 |
-| **今日课表实时状态（修复）** | 课间、午休或放学后 `currentPeriod == 0`，已上完的课仍显示「待上课」 | 改为按当前分钟数与课程首尾时间精确比对，实时正确流转 **待上课 → 正在上课 → 已结束**（连堂课课间不闪烁，已结束自动淡化） |
-
-> 完整更新说明与安装包下载见 [RELEASE_NOTES.md](RELEASE_NOTES.md) 或 [GitHub Releases](https://github.com/Yun1uo-07/Mju-tool/releases/latest)。
+| 终端 / 模块 | 技术栈 | 当前状态 | 说明 |
+| :--- | :--- | :--- | :--- |
+| **Android 原生客户端** | Kotlin 2.0 + Jetpack Compose + Material 3 | **已发布（v0.21.7）** | 完整教务、学习通、洗浴、五平台驿站、图书馆选座、充电桩、双平台洗衣机、7 款液态玻璃小组件与云端共享题库 |
+| **3D 校园室内地图** | MapLibre GL + GeoJSON + A* 路网 | **已开源（内置 + 静态站）** | 112 栋建筑、472 个楼层、12,659 个房间、34,482 节点步行导航与纯本地课表教室联动 |
+| **云端协同微服务** | Caddy 2 + Go/Gin + Python FastAPI + PostgreSQL (`pgvector`) + Redis 7 | **已开源（`backend/`）** | 免登公共服务缓存加速、本校共享 RAG 语义题库（0 Token 优先直答）、全校校历下发与多线路下载分流 |
+| **iOS 桌面轻应用（PWA）& 原生 Mju-iOS** | Liquid Glass PWA / KMP + SwiftUI | **备案内测筹备中（即将上线）** | 规划免登查电费/充电桩/洗衣机、3D 地图、本校 RAG 搜题及零服务器三合一本地课表导入，域名备案与内测完成后统一开放 |
 
 ---
 
-### 历史更新 v0.21.6（对比 v0.21.5）
+## 系统架构
 
-| 维度 | 上个版本（v0.21.5） | 当前版本（v0.21.6） |
-| :--- | :--- | :--- |
-| **护眼主题与明暗模式（新增）** | 仅跟随系统深浅色，默认浅色极光光斑较亮较晃眼 | **默认切为柔和护眼「柔雾蓝」**（关闭斜向流光扫过），并在「我的 → 外观与护眼主题」内置 **跟随系统 / 始终浅色 / 始终深色** 切换，覆盖全部子页面并自动同步状态栏图标明暗 |
-| **预设与自定义配色（新增）** | 仅桌面小组件支持调色 | 预设列表首位新增 **「自定义」**（支持彩虹色相/浓郁度/明度滑块 + `#RRGGBB` 精准 Hex 输入，自动派生同色系浅/深色阶与高对比度文字），并内置 **柔雾蓝 / 暖纸护眼 / 莫兰迪灰紫 / 森屿青绿 / 原版极光** 5 套预设、光斑浓度、卡片雾面遮罩与**一键同步主色到小组件** |
-| **上课提醒准点率（修复）** | Android 11 及以下走 `setExactAndAllowWhileIdle`，Doze 与 MIUI 省电守护常顺延 5–15 分钟 | **全版本升级为 `AlarmManager.setAlarmClock()` 闹钟级唤醒**（免受 Doze 限流与对齐延迟），修复提前唤醒重复提醒与延迟文案不准，并新增 **「15 秒锁屏实测」**（通知直接显示实测误差秒数） |
+所有涉及个人学号密码、教务 Cookie、学习通/洗浴/驿站凭据的请求均在**客户端本机直连并加密存储**；云端微服务只承担免登校园公共信息加速、匿名脱敏的本校共享 RAG 题库检索与公共校历下发。
 
----
+```mermaid
+flowchart LR
+    subgraph Clients["多端客户端（个人凭据仅留本机）"]
+        A["Android 原生 App<br/>Kotlin + Jetpack Compose"]
+        B["iOS 轻应用 PWA / Mju-iOS<br/>备案内测筹备中"]
+        C["3D 校园室内地图<br/>MapLibre GL · 472 层"]
+    end
 
-### 历史更新 v0.21.5（对比 v0.21.4）
+    subgraph Edge["边缘网关（Docker Compose · 2C2G）"]
+        GW["Caddy 2 反向代理<br/>静态托管 / 自动 HTTPS"]
+    end
 
-| 维度 | 上个版本（v0.21.4） | 当前版本（v0.21.5） |
-| :--- | :--- | :--- |
-| **宿舍洗浴（蓝牙水表）** | 旧版蓝牙三接口以 `android` 标识请求，服务端拦截导致「上次使用」及蓝牙开水报错「系统版本错误,请更新到最新版本」 | **同步 `linyu v3.2.2` 兼容修复**：蓝牙三接口覆写 `ios + 6.5.34` 标识（不改变签名与非蓝牙接口），全面恢复蓝牙水表开水、关水与结算 |
-| **宿舍洗浴（4G 云端表）** | 连续用水 10~15 分钟 `queryUsing` 缓存提前过期回空时，可能误判自动关停 | **同步 4G 防误关兜底**：回空前查结算接口复核未结算预扣态；手动关阀始终按原订单号下发 `closeOrder` 并识别服务端已收口提示 |
-| **校园充电桩（新增）** | 尚未接入校内电动自行车充电桩查询 | **新增「校园 → 宿舍生活 → 校园充电桩」**：内置 4 大片区 **23 台充电桩（230 口）**，默认 **0 登录免抓包**即可浏览/收藏/扫码查桩，任意桩卡片**一键拉起支付宝官方小程序实时页** |
-| **实时空口与热更新（新增）** | 无 | **三模式数据源无缝切换**：支持零成本 GitHub Actions 定时快照（内置 4 路国内加速镜像容灾 + 一键 3 秒续期脚本）、自定义中转 API（附 Cloudflare Worker `/api/admin/token` 手机端热更新）以及折叠的个人只读 Cookie 模式 |
+    subgraph Services["后端微服务集群"]
+        GO["Go / Gin 业务网关<br/>并发巡检 · 限流 · singleflight"]
+        RD[("Redis 7 (AOF)<br/>缓存 · 限流 · HLL 统计 · 校历")]
+        PY["Python FastAPI Worker<br/>题库解析 · HTML 净化 · 向量化"]
+        PG[("PostgreSQL 16 + pgvector<br/>HNSW 余弦索引 · 共享题库")]
+    end
 
----
-
-## 视觉亮点
-
-### 五平台驿站亮码 × 图书馆选座预约 × 暗色 GPU 丝滑底栏
-
-<p align="center">
-  <img src="docs/shots/features-0.20.0.png" width="880" alt="五平台驿站取件、图书馆预约与暗色液态玻璃体验">
-</p>
-
-### 双平台宿舍洗衣机：小依 × 乐爽 107 台国内直连
-
-<p align="center">
-  <img src="docs/shots/leshuang-hub-0.19.8.webp" width="880" alt="小依与乐爽双平台宿舍洗衣机与烘干机">
-</p>
-
-### 中国区 8 路高速竞速更新 · 64KB 测速熔断 · 安装前签名预检
-
-<p align="center">
-  <img src="docs/shots/fast-update-0.19.8.webp" width="880" alt="中国区 8 路高速竞速更新与签名一致性保护">
-</p>
-
-### 宿舍生活生态：洗浴 · 直饮水 · 7 款液态玻璃小组件
-
-<p align="center">
-  <img src="docs/shots/life-hub-0.19.7.webp" width="880" alt="宿舍洗浴、直饮水与宿舍洗衣机">
-</p>
-
-> 更多真机界面截图、3D 校园地图与验收联系表已归档在独立画廊页，避免 README 过长：  
-> **[打开 MjuCampus 截图导航](https://Yun1uo-07.github.io/Mju-tool/gallery/)**（原图均在仓库 `docs/shots/` 目录）
+    A & B & C --> GW
+    GW --> GO
+    GO <--> RD
+    GO --> PY
+    PY <--> PG
+```
 
 ---
 
-## 功能一览
+## 核心实景预览
 
-### 宿舍与校园生活
-- **驿站取件（五平台聚合亮码）**：纯本地直连聚合**淘宝菜鸟、拼多多多多驿站、京东、顺丰、如意邻里（圆通）**五大平台身份码与快递列表；支持亮码自动提亮屏幕、1 秒倒计时自动续期、全屏高亮扫码、跨平台运单号去重与互补查取件码、单号查件，以及桌面长按图标「驿站取件码」一秒直达。
-- **图书馆预约（`reserve.mju.edu.cn:7090`）**：自动复用教务统一身份认证无感登录并自动续期，原生查看 5 大场馆实时余位，支持**实时交互可视化选座平面图**（双指缩放/拖拽、点击看完整座位全称、`平面图/列表` 切换）、连续时段预约、取消 / 暂离 / 退座与扫码落座。
-- **宿舍洗浴（趣智校园）**：支持密码 / 短信验证码登录与加密记住密码一键重登，内置**按月完整账单流水**（消费 / 充值 / 退款 / 月卡 / 洗衣 + 收支汇总），自动按设备类型分流 **4G 云端控阀**（含长时用水防误关兜底）与 **BLE 蓝牙水表直连**（纯 Kotlin 签名、`clData` AES 解密与服务端版本兼容，零 `.so` 依赖）。
-- **校园充电桩（壹米快联）**：内置闽江学院 4 大生活区 **23 台充电桩（230 口）**，默认 **0 登录免抓包**即可浏览/收藏/扫码查桩并**一键直达支付宝官方小程序桩页**；支持零成本 GitHub Actions 国内多镜像实时空口快照、自定义中转 API（含口令热更新 Token）以及个人加密 Cookie 只读余额与账单。
-- **宿舍洗衣机（小依 × 乐爽双平台）**：
-  - **乐爽洗衣 / 烘干**：内置全校 **107 台设备 / 47 个楼层**，支持常驻楼层置顶秒查、扫码/输号单查、微信直达付款码，以及**自定义倒计时闹钟 + 「盯紧这台机器」后台状态轮询提醒**（检测到停止运行/恢复空闲立刻高优先级响铃通知并自动停服务）。
-  - **小依洗衣机**：绑定小依账号查询机器状态、剩余分钟、月卡与记录；支持联网与云端授信蓝牙近场启动，并可自动设置取衣闹钟提醒。
-- **直饮水余额（亚都）**：按真实会员 `uid` 精准关联本人账号，实时查看钱包本金/赠送余额、水卡状态与分页消费流水，支持页内完善资料并引导至微信官方页充值。
-- **宿舍电费（微后勤）**：**免登录直连**查询全校 6 区 / 66 栋 / 5,614 间宿舍剩余电量、近 30 天逐日用量，支持每日自动检查与低电量提醒。
+<p align="center">
+  <img src="docs/shots/showcase-4in1-2026.webp" width="900" alt="MjuCampus 核心界面实景：液态玻璃小组件、双平台洗衣机、免登宿舍电费与本校 RAG 期末搜题">
+</p>
 
-### 学习与教务
-- **课表与笔记**：周课表网格、跨节连排、单双周、课程颜色、课程笔记（作业 / 笔记 / 考点）与上课提醒。
-- **教务同步**：内置统一身份认证登录，拉取正方教务真实课表；支持 Cookie 会话复用、后台课表变动检查、空闲教室、选课筛选与教材查询。
-- **成绩与综测**：按学期查成绩，本机实时计算平均学分绩点与加权平均分；内置 2025 闽江口径综测折算器（德 20% / 智 65% / 体 5% / 美 5% / 劳 5%）。
-- **学习通**：全新升级**液态玻璃 AES 原生直连登录**（免跳转网页，支持本机加密记住密码，保留网页兜底应付短信/机构/双因子验证）；同步作业、考试、公告与签到；支持普通 / 签到码 / 定位直签与相机实时扫码签到；作业按课程聚合、错题按场次分组并支持标记「已掌握」。
+> 更多历史版本与真机单页截图已归档至独立画廊页，保持 README 简洁加载：**[打开 MjuCampus 截图画廊](https://Yun1uo-07.github.io/Mju-tool/gallery/)**。
 
-### 地图、组件与体验
-- **全新 4 栏液态玻璃架构 & 5 步初次设置**：精简为 `课表 / 校园 / 通知 / 我的` 四栏，底部导航升级 GPU 层零重组丝滑滑动，暗色模式切换彻底告别掉帧；「我的」顶部升级 Apple ID 极简名片与本学期进度光条；首次安装自动进入 5 步配置向导（老用户无感跳过）。
-- **3D 校园地图**：112 栋建筑、472 个楼层、12,659 个真实房间、34,482 节点步行路网；支持 2D/3D 切换、搜索、室内平面、A* 步行导航、深链分享与课表联动。
-- **桌面小组件（7 种尺寸）**：下一节课 4×2 / 迷你 2×2 / 今日课表横版 4×2 / 竖版 2×4 / 今明课表 / 本周课表 4×4 / 7 天全周课表（支持纯原生高清「空余留白 · 对齐」与「紧凑」双布局切换）；均支持液态玻璃装扮工坊。
-- **中国区 8 路高速应用内更新**：设置页「检查更新」并发竞速 8 个中国区优化 GitHub 镜像 + 官方直连，下载前 64KB Range 实测择优、低速（`<40 KB/s`）自动熔断切源，安装前自动预检 APK 证书 SHA-256 防签名冲突。
-- **Liquid Glass UI**：动态极光背景、毛玻璃卡片、胶囊按钮与浮动底栏，原生适配深色 / 浅色主题。
+---
+
+## 核心功能矩阵
+
+### 1. 学习、教务与本校共享 RAG 题库
+- **教务与课表**：本机直连正方教务同步课表、空闲教室、选课筛选、教材查询、成绩绩点与 2025 闽江口径综测折算；支持跨节连排、精确单双周、`AlarmManager.setAlarmClock()` 准点提醒、课程笔记及安卓/iOS 通用 `MJU1:` 口令分享。
+- **学习通与 AI 错题本**：液态玻璃原生直连登录，同步作业、考试、公告与签到（普通 / 签到码 / 定位 / 扫码）；错题本支持无标答/半对扣分题收录、三层 HTML 净化、**两级 RAG 瀑布流**（先查本校 `pgvector` 题库 0 Token 秒答，未命中再调用用户自配 OpenAI 兼容模型）及原生离线 A4 矢量 PDF 导出。
+- **云端 RAG 题库引擎**：支持 PDF / DOCX / TXT / MD 复习题库自动切分（兼容独立答案行、括号内嵌单选/多选/判断、康熙部首及偏旁字符归一化与选项正文反查），基于 `pgvector` HNSW 余弦索引实现 50ms 级语义直答。
+
+### 2. 宿舍与校园生活（多项免登录直查）
+- **五平台驿站亮码**：本地聚合淘宝菜鸟、拼多多、京东、顺丰、如意邻里（圆通）取件码与身份码，支持提亮屏幕、自动续期与桌面快捷方式直达。
+- **图书馆选座与研讨预约**：复用统一身份认证查看 5 大场馆余位，支持可视化平面图缩放选座、暂离、退座与扫码落座。
+- **校园充电桩（23 台 / 230 口）**：覆盖全校 4 大生活区，0 登录查看实时空口并一键直达支付宝官方小程序桩页。
+- **双平台宿舍洗衣机（小依 × 乐爽）**：内置 47 楼层 107 台乐爽设备实时空闲与余时查询、微信直达付款及「盯紧这台机器」后台响铃提醒；同步支持小依蓝牙近场启动。
+- **宿舍洗浴（趣智校园）**：同时兼容 4G 云端控阀（防误关兜底）与纯 Kotlin BLE 蓝牙水表直连，附按月账单流水。
+- **宿舍电费（微后勤）& 直饮水（亚都）**：免登录直查全校 6 区 66 栋 5,614 间宿舍余电与近 30 天逐日曲线，支持低电量提醒。
+
+### 3. 3D 地图、桌面小组件与体验
+- **3D 校园室内地图**：112 栋建筑、472 层室内平面、12,659 个房间、34,482 节点 A* 步行导航，纯本地联动用户课表一键定位教室。
+- **7 款液态玻璃小组件 & 护眼主题**：支持 2×2 / 4×2 / 2×4 / 4×4 等 7 种课表组件与自定义配色工坊；内置柔雾蓝、暖纸护眼等 5 套主题及全页面深浅色模式。
+- **中国区多路竞速更新**：应用内 8 路镜像 64KB Range 实测择优、低速熔断切源与安装前证书 SHA-256 校验。
+
+---
+
+## 最近版本动态
+
+当前正式版 **v0.21.7**：重点完成学习通错题本全链路升级（无标答错题收录 + AI 解答 + A4 PDF 导出）、云端 `Go + FastAPI + pgvector` 本校共享题库服务落地，以及 3D 地图纯本地课表联动。
+
+<details>
+<summary>展开查看 v0.21.5 ~ v0.21.7 核心更新摘要（完整对比见 RELEASE_NOTES.md）</summary>
+
+- **v0.21.7**：学习通官方错题集与无标答/半对题补全、三层防 JS 脚本污染净化、OpenAI 兼容 AI 错题解答、离线 A4 矢量 PDF 导出、今日课表实时状态精准流转。
+- **v0.21.6**：默认护眼「柔雾蓝」主题与全应用深浅色切换、自定义彩虹配色并同步小组件、上课提醒全版本升级 `setAlarmClock()` 闹钟级准点唤醒。
+- **v0.21.5**：新增全校 23 台 230 口校园充电桩模块与多源实时空口同步；同步蓝牙水表 `ios + 6.5.34` 兼容修复与 4G 云端水表防误关兜底。
+
+详细版本差异对比请查阅 [RELEASE_NOTES.md](RELEASE_NOTES.md)。
+</details>
 
 ---
 
 ## 快速开始
 
-### 环境要求
+### 1. 构建 Android 客户端
 
-- Android Studio（或 JDK 17+、Android SDK 35）
-- Gradle 8.9（仓库自带 Wrapper）
-- Windows / macOS / Linux 均可构建
-
-### 构建 APK
+需要 JDK 17+ 与 Android SDK 35（仓库自带 Gradle 8.9 Wrapper）：
 
 ```bash
 git clone https://github.com/Yun1uo-07/Mju-tool.git
 cd Mju-tool
 
-# Windows
-copy local.properties.example local.properties
-# macOS / Linux
-cp local.properties.example local.properties
+# 复制配置并指定本地 Android SDK 路径
+cp local.properties.example local.properties   # Windows 使用 copy
 
-# 编辑 local.properties，把 sdk.dir 指向你的 Android SDK
-./gradlew :app:assembleDebug        # macOS / Linux
-gradlew.bat :app:assembleDebug      # Windows
-```
-
-产物位于 `app/build/outputs/apk/debug/app-debug.apk`，安装命令：
-
-```bash
+./gradlew :app:assembleDebug                 # 生成 Debug APK
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Release 构建（需要签名时参考 [docs/BUILD.md](docs/BUILD.md) 配置 `keystore.properties`）：
+Release 签名构建说明见 [docs/BUILD.md](docs/BUILD.md)。
+
+### 2. 启动云端全栈服务（Go + Python + pgvector + Redis + Caddy）
+
+低内存 5 容器编排（实测 2C2G 主机总常驻内存约 `150–200 MiB`）：
 
 ```bash
-./gradlew :app:assembleRelease
+cd backend
+cp .env.example .env    # 按需配置 ADMIN_SECRET / PG_PASSWORD 等环境变量
+docker compose up -d --build
 ```
 
----
-
-## 校园地图网页版
-
-`web/` 是可独立部署的静态站点，不依赖后端：
+### 3. 本地预览 3D 校园地图静态站
 
 ```bash
 python -m http.server 8788 --directory web
-# 打开 http://127.0.0.1:8788/
-```
-
-部署到 GitHub Pages 见 [docs/DEPLOY.md](docs/DEPLOY.md)。地图验收脚本：
-
-```bash
-node tools/verify.mjs                 # 34 项断言 + 10 张截图
-python tools/contact_sheet.py         # 拼接验收联系表
+# 浏览器打开 http://127.0.0.1:8788/
 ```
 
 ---
 
-## 隐私与安全
+## 隐私与安全承诺
 
-- 教务密码/会话、学习通 Cookie、趣智校园洗浴会话、小依洗衣机 Token、乐爽账号凭据均经 **Android Keystore + AES-GCM** 加密后仅存本机独立文件 `mju_secure`（排除系统云备份），绝不上传任何第三方服务器。
-- 备份导出仅包含课表与笔记，绝不含任何密码、Cookie、Token 或个人凭据。
-- 趣智洗浴解绑仅清理本机数据，不调用远端退出接口；发生挤号时绝不自动重登密码，避免触发账号风控锁号。
-- 详细说明见 [docs/PRIVACY.md](docs/PRIVACY.md)。
+- **凭据绝不出端**：教务密码与会话、学习通 Cookie、洗浴/洗衣机/驿站凭据、用户自配 AI Key 全部经 **Android Keystore + AES-GCM** 加密存储于本机独立文件（排除系统云备份），绝不上传项目组或任何第三方服务器。
+- **公共与个人严格隔离**：云端微服务仅处理全校免登公共状态（充电桩空口、电费/洗衣机代理缓存、全校校历）与匿名脱敏的公开复习题库。
+- **完整隐私白皮书**：见 [docs/PRIVACY.md](docs/PRIVACY.md)。
 
 ---
 
 ## 目录结构
 
 ```text
-app/                 Android 客户端（Kotlin + Jetpack Compose）
-  src/main/java/     data（jwglxt / chaoxing / shower / washer / leshuang / water / whq）/ ui / widget / sync / notify
-  src/main/assets/   内置 Web 地图、宿舍房间索引与离线数据
-config/              可选只读功能配置模板（如乐爽只读查询配置）
-web/                 校园地图静态站点（MapLibre GL）与独立截图画廊
-map-data/            地图原始数据
-tools/               构建、打包、验收与部署脚本
-docs/                构建 / 部署 / 隐私 / 地图文档与视觉截图
+Mju-tool/
+├── app/                     # Android 客户端（Kotlin 2.0 + Jetpack Compose）
+│   ├── src/main/java/       # data（jwglxt/chaoxing/shower/washer/rag/whq）/ ui / widget / sync / notify
+│   └── src/main/assets/     # 内置 3D 地图资源与宿舍房间索引
+├── backend/                 # 云端全栈微服务（Docker Compose）
+│   ├── go-api/              # Go 1.23 + Gin 高并发网关（限流/缓存/巡检/校历/下载分流）
+│   ├── py-worker/           # Python 3.12 + FastAPI（题库解析/HTML净化/pgvector RAG）
+│   ├── postgres/            # PostgreSQL 16 + pgvector v0.8.0 构建配置
+│   ├── Caddyfile            # 统一网关与静态路由配置
+│   └── docker-compose.yml   # 5 容器低内存编排
+├── site/                    # Web 门户、筹备中的 iOS 轻应用（PWA）与运维看板源码
+├── web/                     # 独立可部署的 3D 校园室内地图（MapLibre GL）与截图画廊
+├── config/                  # 可选只读查询配置模板
+├── docs/                    # 架构规划、构建、部署、隐私文档与精选视觉图
+└── tools/                   # 构建、打包、地图验收与脚本工具
 ```
 
 ---
@@ -201,6 +186,6 @@ docs/                构建 / 部署 / 隐私 / 地图文档与视觉截图
 
 - 参考致谢：[new-school-sdk](https://github.com/f3ngka0/new-school-sdk)、[LinYu（淋浴）](https://github.com/yehu-imei/linyu)
 - 校园地图数据来源于学校公开地图接口，仅用于学习与个人使用
-- 感谢所有提供反馈与真机测试的同学
+- 感谢所有提供反馈、真机测试与复习题库支持的同学
 
 > 本项目为学生个人开发的非官方开源工具，与闽江大学官方及相关设备厂商无关。

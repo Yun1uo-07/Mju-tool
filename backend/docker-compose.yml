@@ -1,0 +1,114 @@
+x-logging: &small-logs
+  driver: json-file
+  options:
+    max-size: "8m"
+    max-file: "3"
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: mju-gateway
+    restart: unless-stopped
+    logging: *small-logs
+    mem_limit: 128m
+    environment:
+      - GOMAXPROCS=2
+      - GOMEMLIMIT=88MiB
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8080:8080"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../site:/srv/site:ro
+      - ../web:/srv/map:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - go-api
+    networks:
+      - mju-net
+
+  go-api:
+    build: ./go-api
+    container_name: mju-go-api
+    restart: unless-stopped
+    logging: *small-logs
+    mem_limit: 128m
+    environment:
+      - GOMAXPROCS=2
+      - GOMEMLIMIT=88MiB
+      - REDIS_ADDR=redis:6379
+      - PY_WORKER_URL=http://py-worker:8000
+      - MJU_APK_VERSION=v0.21.7
+      - QINIU_APK_URL=${QINIU_APK_URL:-}
+      - PORT=8080
+      - ADMIN_SECRET=${ADMIN_SECRET:-}
+      - CHARGER_JWT=${CHARGER_JWT:-}
+      - CHARGER_COOKIE=${CHARGER_COOKIE:-}
+    depends_on:
+      - redis
+      - py-worker
+    networks:
+      - mju-net
+
+  py-worker:
+    build: ./py-worker
+    container_name: mju-py-worker
+    restart: unless-stopped
+    logging: *small-logs
+    mem_limit: 320m
+    environment:
+      - MALLOC_ARENA_MAX=2
+      - DATABASE_URL=postgresql://mju:${PG_PASSWORD:-mju_pg_2026}@postgres:5432/mju_rag
+      - AI_BASE_URL=${AI_BASE_URL:-https://api.deepseek.com/v1}
+      - AI_MODEL=${AI_MODEL:-deepseek-chat}
+      - AI_API_KEY=${AI_API_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - mju-net
+
+  postgres:
+    build: ./postgres
+    container_name: mju-postgres
+    restart: unless-stopped
+    logging: *small-logs
+    mem_limit: 320m
+    environment:
+      - POSTGRES_USER=mju
+      - POSTGRES_PASSWORD=${PG_PASSWORD:-mju_pg_2026}
+      - POSTGRES_DB=mju_rag
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=20", "-c", "work_mem=2MB", "-c", "maintenance_work_mem=32MB", "-c", "max_parallel_workers_per_gather=0", "-c", "max_parallel_maintenance_workers=0"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mju -d mju_rag"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks:
+      - mju-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: mju-redis
+    restart: unless-stopped
+    logging: *small-logs
+    mem_limit: 160m
+    command: ["redis-server", "--maxmemory", "80mb", "--maxmemory-policy", "volatile-lru", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    networks:
+      - mju-net
+
+networks:
+  mju-net:
+    driver: bridge
+
+volumes:
+  caddy_data:
+  caddy_config:
+  redis_data:
+  pg_data:
