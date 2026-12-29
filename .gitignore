@@ -20,7 +20,10 @@ _ref/
 tools/_*.py
 
 # 本机测试数据（含真实/半真实抓包样例，不随仓库发布）
-app/src/test/
+app/src/test/**
+!app/src/test/**/
+# 只纳入使用构造数据的业务回归测试，不纳入任何本机抓包或样例文件。
+!app/src/test/java/com/mju/campus/feature/**/*Test.kt
 
 # 内部工作文档（含本地路径与调试记录，不随开源仓库发布）
 docs/*.md

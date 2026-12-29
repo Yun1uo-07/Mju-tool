@@ -160,10 +160,13 @@ python -m http.server 8788 --directory web
 
 ## 目录结构
 
+Android 客户端的功能分层、数据同步和本地测试方法见[架构说明](ARCHITECTURE.md)。
+
 ```text
 Mju-tool/
 ├── app/                     # Android 客户端（Kotlin 2.0 + Jetpack Compose）
-│   ├── src/main/java/       # data（jwglxt/chaoxing/shower/washer/rag/whq）/ ui / widget / sync / notify
+│   ├── src/main/java/       # ui / feature / data / platform / widget / sync / notify
+│   ├── src/test/java/       # 业务回归测试与分层检查
 │   └── src/main/assets/     # 内置 3D 地图资源与宿舍房间索引
 ├── backend/                 # 云端全栈微服务（Docker Compose）
 │   ├── go-api/              # Go 1.23 + Gin 高并发网关（限流/缓存/巡检/校历/下载分流）
