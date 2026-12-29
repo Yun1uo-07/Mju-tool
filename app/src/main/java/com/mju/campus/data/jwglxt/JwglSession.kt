@@ -99,7 +99,8 @@ internal object JwglSession {
         url: String,
         referer: String,
         form: String,
-        origin: String? = null
+        origin: String? = null,
+        strict: Boolean = false
     ): String {
         val rb = form.toRequestBody("application/x-www-form-urlencoded;charset=UTF-8".toMediaType())
         val b = Request.Builder().url(url)
@@ -110,7 +111,16 @@ internal object JwglSession {
             .header("X-Requested-With", "XMLHttpRequest")
             .header("Referer", referer)
         if (origin != null) b.header("Origin", origin)
-        return c.newCall(b.post(rb).build()).execute().use { it.body?.string().orEmpty() }
+        return c.newCall(b.post(rb).build()).execute().use { response ->
+            if (strict && !response.isSuccessful) {
+                when (response.code) {
+                    401 -> throw AcademicQueryException.SignedOut()
+                    403 -> throw AcademicQueryException.Denied()
+                    else -> error("教务查询失败（HTTP ${response.code}）")
+                }
+            }
+            response.body?.string().orEmpty()
+        }
     }
 
     fun getJson(c: OkHttpClient, url: String, referer: String): String {

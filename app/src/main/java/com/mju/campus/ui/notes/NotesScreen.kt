@@ -58,7 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mju.campus.data.Note
 import com.mju.campus.data.NoteType
-import com.mju.campus.ui.MainViewModel
+import com.mju.campus.feature.schedule.ScheduleFeature
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassIconButton
 import com.mju.campus.ui.theme.LiquidColors
@@ -73,10 +73,10 @@ private fun typeLabel(t: NoteType): String = when (t) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotesScreen(
-    vm: MainViewModel,
+    schedule: ScheduleFeature,
     onBack: (() -> Unit)? = null
 ) {
-    val notes by vm.notes.collectAsState()
+    val notes by schedule.notes.collectAsState()
     var showAdd by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Note?>(null) }
 
@@ -128,7 +128,7 @@ fun NotesScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
                                 checked = n.done,
-                                onCheckedChange = { vm.saveNote(n.copy(done = it)) },
+                                onCheckedChange = { schedule.saveNote(n.copy(done = it)) },
                                 modifier = Modifier.size(22.dp)
                             )
                             Spacer(Modifier.width(8.dp))
@@ -193,14 +193,14 @@ fun NotesScreen(
     }
 
     if (showAdd) {
-        NoteEditDialog(initial = null, onDismiss = { showAdd = false }, onSave = { vm.saveNote(it); showAdd = false })
+        NoteEditDialog(initial = null, onDismiss = { showAdd = false }, onSave = { schedule.saveNote(it); showAdd = false })
     }
     editing?.let { n ->
         NoteEditDialog(
             initial = n,
             onDismiss = { editing = null },
-            onSave = { vm.saveNote(it); editing = null },
-            onDelete = { vm.deleteNote(n.id); editing = null }
+            onSave = { schedule.saveNote(it); editing = null },
+            onDelete = { schedule.deleteNote(n.id); editing = null }
         )
     }
 }

@@ -3,7 +3,6 @@ package com.mju.campus.ui.update
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -31,23 +30,19 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
 import com.mju.campus.BuildConfig
-import com.mju.campus.data.update.DownloadProgress
-import com.mju.campus.data.update.SignatureCheckResult
-import com.mju.campus.data.update.UpdateCheckResult
+import com.mju.campus.data.update.AndroidUpdates
 import com.mju.campus.data.update.UpdateInfo
-import com.mju.campus.data.update.UpdateManager
+import com.mju.campus.feature.update.UpdateFeature
+import com.mju.campus.feature.update.UpdateUiState
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassChip
@@ -56,10 +51,6 @@ import com.mju.campus.ui.theme.LiquidBackground
 import com.mju.campus.ui.theme.LiquidColors
 import com.mju.campus.ui.theme.LiquidTopBar
 import com.mju.campus.ui.theme.MjuCampusTheme
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-import java.io.File
 import java.util.Locale
 
 class UpdateActivity : ComponentActivity() {
@@ -67,45 +58,23 @@ class UpdateActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val feature = UpdateFeature(lifecycleScope, AndroidUpdates(applicationContext))
+        feature.check()
         setContent {
             MjuCampusTheme {
                 LiquidBackground(Modifier.fillMaxSize()) {
-                    UpdateContent(onBack = { finish() })
+                    UpdateContent(feature, onBack = { finish() })
                 }
             }
         }
     }
 }
 
-private sealed interface UpdateUiState {
-    data class Checking(val status: String = "正在连接镜像源检查更新…") : UpdateUiState
-    data object UpToDate : UpdateUiState
-    data class Available(val info: UpdateInfo) : UpdateUiState
-    data class Downloading(
-        val info: UpdateInfo,
-        val status: String,
-        val progress: DownloadProgress? = null
-    ) : UpdateUiState
-
-    data class Installing(val info: UpdateInfo, val file: File) : UpdateUiState
-    data class SignatureMismatch(
-        val info: UpdateInfo,
-        val file: File,
-        val installedSha: String,
-        val apkSha: String
-    ) : UpdateUiState
-    data class Error(val message: String, val info: UpdateInfo? = null) : UpdateUiState
-}
-
 @Composable
-private fun UpdateContent(onBack: () -> Unit) {
+private fun UpdateContent(feature: UpdateFeature, onBack: () -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
-    var state by remember { mutableStateOf<UpdateUiState>(UpdateUiState.Checking()) }
-    /** null 表示自动按序优选所有镜像，非 null 表示优先从用户选定的镜像拉取。 */
-    var selectedMirrorId by remember { mutableStateOf<String?>(null) }
-    var activeJob by remember { mutableStateOf<Job?>(null) }
+    val state by feature.state.collectAsState()
+    val selectedMirrorId by feature.selectedMirrorId.collectAsState()
 
     fun openInBrowser(url: String) {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -113,99 +82,17 @@ private fun UpdateContent(onBack: () -> Unit) {
             .onFailure { Toast.makeText(context, "未找到可用浏览器", Toast.LENGTH_SHORT).show() }
     }
 
-    fun check() {
-        activeJob?.cancel()
-        activeJob = scope.launch {
-            state = UpdateUiState.Checking("正在通过可用镜像源检查最新版本…")
-            state = try {
-                val result = UpdateManager.check(
-                    preferredMirrorId = selectedMirrorId,
-                    onStatus = { statusText ->
-                        scope.launch {
-                            if (state is UpdateUiState.Checking) {
-                                state = UpdateUiState.Checking(statusText)
-                            }
-                        }
-                    }
-                )
-                when (result) {
-                    is UpdateCheckResult.Available -> UpdateUiState.Available(result.info)
-                    UpdateCheckResult.UpToDate -> UpdateUiState.UpToDate
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                UpdateUiState.Error(e.message ?: "检查更新失败")
-            }
-        }
-    }
-
-    fun downloadAndInstall(info: UpdateInfo, mirrorOverrideId: String? = selectedMirrorId) {
-        activeJob?.cancel()
-        activeJob = scope.launch {
-            state = UpdateUiState.Downloading(
-                info = info,
-                status = "正在匹配最快镜像节点…"
-            )
-            try {
-                val file = UpdateManager.download(
-                    context = context,
-                    info = info,
-                    preferredMirrorId = mirrorOverrideId,
-                    autoFallback = true,
-                    onStatus = { statusText ->
-                        scope.launch {
-                            val cur = state as? UpdateUiState.Downloading ?: return@launch
-                            state = cur.copy(status = statusText)
-                        }
-                    },
-                    onProgress = { progress ->
-                        scope.launch {
-                            val cur = state as? UpdateUiState.Downloading ?: return@launch
-                            state = cur.copy(
-                                status = "正在从「${progress.mirrorName}」下载…",
-                                progress = progress
-                            )
-                        }
-                    }
-                )
-                val sigResult = UpdateManager.checkSignatureCompatibility(context, file)
-                if (sigResult is SignatureCheckResult.Mismatch) {
-                    state = UpdateUiState.SignatureMismatch(
-                        info = info,
-                        file = file,
-                        installedSha = sigResult.installedShortSha,
-                        apkSha = sigResult.apkShortSha
-                    )
-                } else {
-                    state = UpdateUiState.Installing(info, file)
-                    UpdateManager.install(context, file)
-                }
-            } catch (e: CancellationException) {
-                // 用户主动取消或切换镜像，不显示错误页
-            } catch (e: Exception) {
-                state = UpdateUiState.Error(e.message ?: "下载或安装失败", info = info)
-            }
-        }
-    }
-
     fun switchToNextMirror(info: UpdateInfo, currentMirrorId: String?) {
-        val mirrors = UpdateManager.MIRRORS
-        val curIdx = mirrors.indexOfFirst { it.id == (currentMirrorId ?: selectedMirrorId) }
-        val next = mirrors[(curIdx + 1) % mirrors.size]
-        selectedMirrorId = next.id
-        Toast.makeText(context, "已切换至「${next.name}」", Toast.LENGTH_SHORT).show()
-        downloadAndInstall(info, mirrorOverrideId = next.id)
+        val name = feature.nextMirror(info, currentMirrorId)
+        Toast.makeText(context, "已切换至「$name」", Toast.LENGTH_SHORT).show()
     }
-
-    LaunchedEffect(Unit) { check() }
 
     Column(Modifier.fillMaxSize()) {
         LiquidTopBar(
             title = "检查更新",
             subtitle = "当前版本 v${BuildConfig.VERSION_NAME} · 支持多镜像加速",
             onBack = {
-                activeJob?.cancel()
+                feature.cancel()
                 onBack()
             }
         )
@@ -230,20 +117,20 @@ private fun UpdateContent(onBack: () -> Unit) {
                         label = "自动优选",
                         selected = selectedMirrorId == null,
                         accent = LiquidColors.Blue,
-                        onClick = { selectedMirrorId = null }
+                        onClick = { feature.select(null) }
                     )
-                    UpdateManager.MIRRORS.forEach { mirror ->
+                    feature.mirrors.forEach { mirror ->
                         GlassChip(
                             label = mirror.name,
                             selected = selectedMirrorId == mirror.id,
                             accent = if (mirror.id == "direct") LiquidColors.Indigo else LiquidColors.Teal,
-                            onClick = { selectedMirrorId = mirror.id }
+                            onClick = { feature.select(mirror.id) }
                         )
                     }
                 }
                 Spacer(Modifier.height(6.dp))
                 val chosenDesc = selectedMirrorId?.let { id ->
-                    UpdateManager.MIRRORS.firstOrNull { it.id == id }
+                    feature.mirrors.firstOrNull { it.id == id }
                         ?.let { "当前优先使用：${it.name}（${it.subtitle}），限速或不可用时自动切换其他更快节点。" }
                 } ?: "当前模式：并发竞速检查 + 下载前实测 8 个国内/香港节点吞吐，低速自动熔断切源。"
                 Text(
@@ -284,7 +171,7 @@ private fun UpdateContent(onBack: () -> Unit) {
                         GlassButton(
                             text = "重新检查",
                             icon = Icons.Outlined.Refresh,
-                            onClick = { check() },
+                            onClick = feature::check,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -296,7 +183,7 @@ private fun UpdateContent(onBack: () -> Unit) {
                             fontWeight = FontWeight.Bold
                         )
                         val checkedMirrorName = current.info.checkedMirrorId?.let { id ->
-                            UpdateManager.MIRRORS.firstOrNull { it.id == id }?.name
+                            feature.mirrors.firstOrNull { it.id == id }?.name
                         }
                         Text(
                             buildString {
@@ -316,7 +203,7 @@ private fun UpdateContent(onBack: () -> Unit) {
                         GlassButton(
                             text = "立即下载并安装",
                             icon = Icons.Outlined.CloudDownload,
-                            onClick = { downloadAndInstall(current.info) },
+                            onClick = { feature.download(current.info) },
                             primary = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -324,11 +211,7 @@ private fun UpdateContent(onBack: () -> Unit) {
                             text = "用浏览器下载（当前所选镜像）",
                             icon = Icons.Outlined.OpenInBrowser,
                             onClick = {
-                                val mirror = UpdateManager.orderedMirrors(
-                                    preferredMirrorId = selectedMirrorId,
-                                    checkedMirrorId = current.info.checkedMirrorId
-                                ).first()
-                                openInBrowser(mirror.wrap(current.info.downloadUrl))
+                                openInBrowser(feature.browserUrl(current.info))
                             },
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -390,8 +273,7 @@ private fun UpdateContent(onBack: () -> Unit) {
                             GlassButton(
                                 text = "取消",
                                 onClick = {
-                                    activeJob?.cancel()
-                                    state = UpdateUiState.Available(current.info)
+                                    feature.cancel()
                                 },
                                 modifier = Modifier.weight(0.8f)
                             )
@@ -407,7 +289,7 @@ private fun UpdateContent(onBack: () -> Unit) {
                         )
                         GlassButton(
                             text = "重新打开安装器",
-                            onClick = { UpdateManager.install(context, current.file) },
+                            onClick = feature::reopen,
                             primary = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -422,25 +304,19 @@ private fun UpdateContent(onBack: () -> Unit) {
                             color = LiquidColors.Orange
                         )
                         Text(
-                            "当前手机上已安装的版本（证书 ${current.installedSha}…）与新下载安装包（证书 ${current.apkSha}…）签名不同，直接覆盖会被系统拒绝。\n\n常见原因：旧版是测试/旧版随机签名包，新版已切换为统一正式签名。建议先在「我的 → 备份与数据」导出课表，卸载旧版后再安装新版，之后每次更新即可无痛覆盖。",
+                            "当前应用证书 ${current.installedSha}… 与下载的安装包证书 ${current.apkSha}… 不同，无法覆盖安装。请确认版本来源。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         GlassButton(
-                            text = "打开应用信息（卸载旧版）",
+                            text = "重新检查更新",
                             primary = true,
-                            onClick = {
-                                val intent = Intent(
-                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    Uri.fromParts("package", context.packageName, null)
-                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                runCatching { context.startActivity(intent) }
-                            },
+                            onClick = feature::check,
                             modifier = Modifier.fillMaxWidth()
                         )
                         GlassButton(
-                            text = "仍尝试直接打开安装器",
-                            onClick = { UpdateManager.install(context, current.file) },
+                            text = "查看发布页",
+                            onClick = { openInBrowser(feature.browserUrl(null)) },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -470,7 +346,7 @@ private fun UpdateContent(onBack: () -> Unit) {
                                 )
                                 GlassButton(
                                     text = "重新检查",
-                                    onClick = { check() },
+                                    onClick = feature::check,
                                     modifier = Modifier.weight(0.8f)
                                 )
                             }
@@ -478,7 +354,7 @@ private fun UpdateContent(onBack: () -> Unit) {
                             GlassButton(
                                 text = "重新检查",
                                 icon = Icons.Outlined.Refresh,
-                                onClick = { check() },
+                                onClick = feature::check,
                                 primary = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -487,11 +363,7 @@ private fun UpdateContent(onBack: () -> Unit) {
                             text = "用浏览器打开 Release 页",
                             icon = Icons.Outlined.OpenInBrowser,
                             onClick = {
-                                val target = current.info?.let { info ->
-                                    UpdateManager.orderedMirrors(selectedMirrorId, info.checkedMirrorId)
-                                        .first().wrap(info.downloadUrl)
-                                } ?: UpdateManager.RELEASES_PAGE_URL
-                                openInBrowser(target)
+                                openInBrowser(feature.browserUrl(current.info))
                             },
                             modifier = Modifier.fillMaxWidth()
                         )

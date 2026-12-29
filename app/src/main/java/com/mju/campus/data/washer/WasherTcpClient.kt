@@ -87,6 +87,8 @@ object WasherTcpClient {
         }
     }
 
+    internal class BeforeDispatchException(cause: IOException) : IOException(cause)
+
     /**
      * 通过官方 TCP 10227 `CMD08_ControlDevice` 下发联网启动指令（由小依服务端校验月卡/余额并计费）。
      *
@@ -102,22 +104,30 @@ object WasherTcpClient {
     ): WasherDevice? {
         if (token.isBlank()) throw IOException("未登录小依账号")
         if (device.name.isBlank()) throw IOException("缺少设备编号")
-        return withSession(token, timeoutMs) { session ->
-            val payload = buildControlPayload(device, washingMode, waterLevel, payCategory)
-            session.send(buildFrame(CMD_CONTROL, payload))
-            val frames = session.readUntil(5000L) {
-                it.cmd == CMD_CONTROL_RESULT || it.cmd == CMD_DEVICE_STATUS || it.cmd == CMD_EXCEPTION
+        var mayHaveSent = false
+        try {
+            return withSession(token, timeoutMs) { session ->
+                val payload = buildControlPayload(device, washingMode, waterLevel, payCategory)
+                val frame = buildFrame(CMD_CONTROL, payload)
+                mayHaveSent = true
+                session.send(frame)
+                val frames = session.readUntil(5000L) {
+                    it.cmd == CMD_CONTROL_RESULT || it.cmd == CMD_DEVICE_STATUS || it.cmd == CMD_EXCEPTION
+                }
+                val ex = frames.firstOrNull { it.cmd == CMD_EXCEPTION }
+                if (ex != null) throw IOException(extractExceptionInfo(ex.json))
+                val resultFrame = frames.firstOrNull {
+                    it.cmd == CMD_CONTROL_RESULT || it.cmd == CMD_DEVICE_STATUS
+                } ?: throw IOException("指令已发出但未收到设备回执，请稍后刷新查看状态")
+                val root = resultFrame.json as? JsonObject ?: return@withSession null
+                val devObj = (root["rawDevice"] as? JsonObject)
+                    ?: (root["device"] as? JsonObject)
+                    ?: root
+                WasherHttpClient.parseDevice(devObj)
             }
-            val ex = frames.firstOrNull { it.cmd == CMD_EXCEPTION }
-            if (ex != null) throw IOException(extractExceptionInfo(ex.json))
-            val resultFrame = frames.firstOrNull {
-                it.cmd == CMD_CONTROL_RESULT || it.cmd == CMD_DEVICE_STATUS
-            } ?: throw IOException("指令已发出但未收到设备回执，请稍后刷新查看状态")
-            val root = resultFrame.json as? JsonObject ?: return@withSession null
-            val devObj = (root["rawDevice"] as? JsonObject)
-                ?: (root["device"] as? JsonObject)
-                ?: root
-            WasherHttpClient.parseDevice(devObj)
+        } catch (error: IOException) {
+            if (!mayHaveSent) throw BeforeDispatchException(error)
+            throw error
         }
     }
 

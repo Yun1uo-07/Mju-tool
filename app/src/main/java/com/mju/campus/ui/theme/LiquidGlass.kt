@@ -562,6 +562,7 @@ fun LiquidTopBar(
         Column(Modifier.weight(1f)) {
             Text(
                 title,
+                color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.headlineLarge.copy(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.2.sp
@@ -878,4 +879,3 @@ fun LiquidBottomBar(
         }
     }
 }
-

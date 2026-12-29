@@ -38,7 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mju.campus.data.TermCalculator
 import com.mju.campus.data.jwglxt.TextbookItem
-import com.mju.campus.ui.MainViewModel
+import com.mju.campus.feature.academic.EnrolmentFeature
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassChip
@@ -54,7 +54,7 @@ import com.mju.campus.ui.theme.LiquidTopBar
  * 列表接口是 POST 表单；预订/退订要带整行教材字段。
  */
 @Composable
-fun TextbookScreen(vm: MainViewModel, onBack: () -> Unit) {
+fun TextbookScreen(enrolment: EnrolmentFeature, onBack: () -> Unit) {
     val term = remember { TermCalculator.autoTerm() }
     var items by remember { mutableStateOf<List<TextbookItem>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -69,7 +69,7 @@ fun TextbookScreen(vm: MainViewModel, onBack: () -> Unit) {
         loading = true
         status = ""
         isError = false
-        vm.loadTextbooks(term.xnm.toString(), term.jwglXqm, keyword.trim()) { ok, page, msg ->
+        enrolment.loadTextbooks(term.xnm.toString(), term.jwglXqm, keyword.trim()) { ok, page, msg ->
             loading = false
             isError = !ok
             if (ok) {
@@ -239,7 +239,7 @@ fun TextbookScreen(vm: MainViewModel, onBack: () -> Unit) {
                 TextButton(onClick = {
                     confirmBook = null
                     loading = true
-                    vm.bookTextbook(item) { out ->
+                    enrolment.bookTextbook(item) { out ->
                         loading = false
                         status = out.message
                         isError = !out.success
@@ -260,7 +260,7 @@ fun TextbookScreen(vm: MainViewModel, onBack: () -> Unit) {
                 TextButton(onClick = {
                     confirmUnbook = null
                     loading = true
-                    vm.unbookTextbook(item) { out ->
+                    enrolment.unbookTextbook(item) { out ->
                         loading = false
                         status = out.message
                         isError = !out.success

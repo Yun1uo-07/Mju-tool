@@ -1,8 +1,7 @@
-package com.mju.campus.ui.chaoxing
+package com.mju.campus.platform.web
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.view.ViewGroup
@@ -32,21 +31,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.mju.campus.data.net.MjuLinks
 
-private const val CX_UA =
+internal const val CX_UA =
     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
         "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
-
-private val CX_COOKIE_HOSTS = listOf(
-    "https://i.chaoxing.com",
-    "https://notice.chaoxing.com",
-    "https://mooc1.chaoxing.com",
-    "https://mooc1-1.chaoxing.com",
-    "https://mooc1-api.chaoxing.com",
-    "https://mobilelearn.chaoxing.com",
-    "https://passport2.chaoxing.com",
-    "https://p.cldisk.com",
-    "https://pan-yz.cldisk.com"
-)
 
 /**
  * 学习通内嵌浏览器（作业作答 / 签到 / 扫码提交共用）。
@@ -63,12 +50,12 @@ private val CX_COOKIE_HOSTS = listOf(
 @Composable
 fun CxWebView(
     url: String,
-    cookie: String,
     modifier: Modifier = Modifier,
     onProgress: (Int) -> Unit = {},
     onPageFinished: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
+    if (!studentSessionReady(StudentSite.STUDY)) return
 
     var fileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     var geoCallback by remember { mutableStateOf<Pair<String, GeolocationPermissions.Callback>?>(null) }
@@ -84,33 +71,34 @@ fun CxWebView(
         )
     }
 
-    val permLauncher = rememberLauncherForActivityResult(
+    val geoLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
-        val granted = grants.values.any { it }
-        geoCallback?.let { (origin, cb) ->
-            cb.invoke(origin, granted, false)
-            geoCallback = null
-        }
-        permissionRequest?.let { req ->
-            if (granted) req.grant(req.resources) else req.deny()
-            permissionRequest = null
-        }
+        geoCallback?.let { (origin, callback) -> callback.invoke(origin, grants.values.any { it }, false) }
+        geoCallback = null
     }
-
-    fun askPermissions() {
-        permLauncher.launch(
-            arrayOf(
-                Manifest.permission.CAMERA,
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            )
-        )
+    val cameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { allowed ->
+        permissionRequest?.let { request ->
+            if (allowed) request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else request.deny()
+        }
+        permissionRequest = null
     }
 
     Box(modifier.background(Color.White)) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
+            onRelease = { view ->
+                fileCallback?.onReceiveValue(null)
+                fileCallback = null
+                geoCallback?.let { (origin, callback) -> callback.invoke(origin, false, false) }
+                geoCallback = null
+                permissionRequest?.deny()
+                permissionRequest = null
+                view.stopLoading()
+                view.destroy()
+            },
             factory = { ctx ->
                 WebView(ctx).apply {
                     layoutParams = ViewGroup.LayoutParams(
@@ -127,18 +115,7 @@ fun CxWebView(
                         allowContentAccess = true
                     }
 
-                    val cm = CookieManager.getInstance()
-                    cm.setAcceptCookie(true)
-                    cm.setAcceptThirdPartyCookies(this, true)
-                    if (cookie.isNotBlank()) {
-                        for (host in CX_COOKIE_HOSTS) {
-                            for (part in cookie.split(";")) {
-                                val s = part.trim()
-                                if (s.isNotEmpty()) cm.setCookie(host, s)
-                            }
-                        }
-                        cm.flush()
-                    }
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
                     webViewClient = object : WebViewClient() {
                         override fun onPageFinished(view: WebView, u: String?) {
@@ -187,6 +164,10 @@ fun CxWebView(
                             origin: String,
                             callback: GeolocationPermissions.Callback
                         ) {
+                            if (!StudyOrigin.allowsDeviceAccess(origin) || geoCallback != null) {
+                                callback.invoke(origin, false, false)
+                                return
+                            }
                             val fine = ContextCompat.checkSelfPermission(
                                 context, Manifest.permission.ACCESS_FINE_LOCATION
                             ) == PackageManager.PERMISSION_GRANTED
@@ -197,19 +178,29 @@ fun CxWebView(
                                 callback.invoke(origin, true, false)
                             } else {
                                 geoCallback = origin to callback
-                                askPermissions()
+                                geoLauncher.launch(arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                ))
                             }
                         }
 
                         override fun onPermissionRequest(request: PermissionRequest) {
+                            if (!StudyOrigin.allowsDeviceAccess(request.origin.toString()) ||
+                                PermissionRequest.RESOURCE_VIDEO_CAPTURE !in request.resources ||
+                                permissionRequest != null
+                            ) {
+                                request.deny()
+                                return
+                            }
                             val cam = ContextCompat.checkSelfPermission(
                                 context, Manifest.permission.CAMERA
                             ) == PackageManager.PERMISSION_GRANTED
                             if (cam) {
-                                request.grant(request.resources)
+                                request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
                             } else {
                                 permissionRequest = request
-                                askPermissions()
+                                cameraLauncher.launch(Manifest.permission.CAMERA)
                             }
                         }
 
@@ -218,7 +209,7 @@ fun CxWebView(
                         }
                     }
 
-                    if (url.isBlank()) {
+                    if (url.isBlank() || !MjuLinks.allowed(url)) {
                         loadDataWithBaseURL(
                             null,
                             "<html><body style='font-family:sans-serif;padding:24px;color:#666'>" +

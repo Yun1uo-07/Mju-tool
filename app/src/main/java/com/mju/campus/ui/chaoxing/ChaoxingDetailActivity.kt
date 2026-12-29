@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -44,14 +45,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.mju.campus.data.SecureStore
+import com.mju.campus.platform.web.CxWebView
+import com.mju.campus.studyForActivity
 import com.mju.campus.ui.common.NoticeDetailContent
 import com.mju.campus.ui.theme.GlassChip
 import com.mju.campus.ui.theme.GlassIconButton
 import com.mju.campus.ui.theme.LiquidBackground
 import com.mju.campus.ui.theme.LiquidColors
 import com.mju.campus.ui.theme.MjuCampusTheme
-import kotlinx.coroutines.launch
 
 /**
  * 学习通通知详情。
@@ -75,8 +76,7 @@ class ChaoxingDetailActivity : ComponentActivity() {
         val kindLabel = intent.getStringExtra(EXTRA_KIND).orEmpty().ifBlank { "通知" }
         val sender = intent.getStringExtra(EXTRA_SENDER).orEmpty()
         val time = intent.getStringExtra(EXTRA_TIME).orEmpty()
-        val cookieEnc = intent.getStringExtra(EXTRA_COOKIE_ENC).orEmpty()
-        val cookie = runCatching { SecureStore.decrypt(cookieEnc) }.getOrDefault("")
+        val learning = studyForActivity()
         val noticeId = intent.getStringExtra(EXTRA_NOTICE_ID).orEmpty()
         val initialDone = intent.getBooleanExtra(EXTRA_DONE, false)
 
@@ -142,7 +142,6 @@ class ChaoxingDetailActivity : ComponentActivity() {
                             if (isWeb) {
                                 WebViewPane(
                                     url = url,
-                                    cookie = cookie,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             } else {
@@ -177,10 +176,7 @@ class ChaoxingDetailActivity : ComponentActivity() {
                                             val next = !done
                                             done = next
                                             status = if (next) "已标记为完成，列表里不再显示未读数字" else "已撤销完成标记"
-                                            kotlinx.coroutines.MainScope().launch {
-                                                val repo = com.mju.campus.data.AppRepository.get(this@ChaoxingDetailActivity)
-                                                repo.markNoticeDone(noticeId, next)
-                                            }
+                                            learning.markNoticeDone(noticeId, next)
                                         }
                                     }
                                 )
@@ -193,8 +189,8 @@ class ChaoxingDetailActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun WebViewPane(url: String, cookie: String, modifier: Modifier = Modifier) {
-        var progress by remember { mutableStateOf(0f) }
+    private fun WebViewPane(url: String, modifier: Modifier = Modifier) {
+        var progress by remember { mutableFloatStateOf(0f) }
         Column(modifier) {
             Box(
                 Modifier
@@ -218,7 +214,6 @@ class ChaoxingDetailActivity : ComponentActivity() {
             ) {
                 CxWebView(
                     url = url,
-                    cookie = cookie,
                     modifier = Modifier.fillMaxSize(),
                     onProgress = { progress = it / 100f }
                 )
@@ -233,7 +228,6 @@ class ChaoxingDetailActivity : ComponentActivity() {
         const val EXTRA_KIND = "kind"
         const val EXTRA_SENDER = "sender"
         const val EXTRA_TIME = "time"
-        const val EXTRA_COOKIE_ENC = "cookie_enc"
         const val EXTRA_NOTICE_ID = "notice_id"
         const val EXTRA_DONE = "done"
     }

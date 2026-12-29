@@ -29,7 +29,7 @@ import kotlinx.coroutines.isActive
  *    为什么不每秒写 state：整张课表 12×7 个格子，每秒重组一次是纯浪费；
  *    而所有展示都只到"分钟"精度，分钟粒度完全够。
  *
- *  - **远端同步（[SyncPolicy]）**：只在「距上次同步超过 TTL」且「App 在前台」时触发，
+ *  - **远端同步（[com.mju.campus.feature.academic.SyncPolicy]）**：只在「距上次同步超过 TTL」且「App 在前台」时触发，
  *    且有最小间隔兜底。
  *
  * ## 只在可见时走
@@ -56,37 +56,4 @@ fun rememberForegroundClock(): Long {
         }
     }
     return minuteTick
-}
-
-/**
- * 同步策略：什么时候该真的去打服务器。
- *
- * TTL 取 12 小时，和 ZZUPocket 的 `SyncPolicy.TTL_MS` 一致：
- * 课表一天最多变一次，12 小时足够新鲜；同时"打开 App 就看到今天的课"
- * 靠本地缓存已经满足，不需要每次启动都联网。
- *
- * 纯函数，可单测（不依赖 Android 时间服务）。
- */
-object SyncPolicy {
-
-    /** 数据超过这个年龄就算"陈旧"，值得后台刷一次 */
-    const val TTL_MS = 12L * 60 * 60 * 1000
-
-    /** 两次自动同步之间的硬下限，防手滑/防循环触发 */
-    const val MIN_GAP_MS = 3L * 60 * 1000
-
-    /**
-     * 该不该自动同步。
-     *
-     * @param lastSyncAt 上次成功同步的时刻；0 表示从没同步过
-     * @param now 当前时刻
-     */
-    fun shouldAutoSync(lastSyncAt: Long, now: Long = System.currentTimeMillis()): Boolean {
-        if (lastSyncAt <= 0L) return true
-        // 时钟被往回拨（用户改时间/换时区）→ 别信这个差值，直接允许同步一次
-        if (now < lastSyncAt) return true
-        val age = now - lastSyncAt
-        if (age < MIN_GAP_MS) return false
-        return age >= TTL_MS
-    }
 }

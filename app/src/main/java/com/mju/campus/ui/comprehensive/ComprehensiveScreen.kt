@@ -45,7 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.mju.campus.data.ComprehensiveCalculator
 import com.mju.campus.data.ComprehensiveRecord
 import com.mju.campus.data.GradeCalculator
-import com.mju.campus.ui.MainViewModel
+import com.mju.campus.feature.academic.AcademicRecords
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassTextButton
@@ -166,9 +166,9 @@ private fun levelOf(total: Double): String = when {
 }
 
 @Composable
-fun ComprehensiveScreen(vm: MainViewModel, onBack: () -> Unit) {
-    val saved by vm.comprehensive.collectAsState()
-    val grades by vm.grades.collectAsState()
+fun ComprehensiveScreen(results: AcademicRecords, onBack: () -> Unit) {
+    val saved by results.comprehensive.collectAsState()
+    val grades by results.grades.collectAsState()
     val gradeSummary = remember(grades) { GradeCalculator.summarize(grades) }
     val uriHandler = LocalUriHandler.current
 
@@ -351,7 +351,7 @@ fun ComprehensiveScreen(vm: MainViewModel, onBack: () -> Unit) {
             GlassButton(
                 text = "保存本次计算",
                 onClick = {
-                    vm.saveComprehensive(buildRecord())
+                    results.saveComprehensive(buildRecord())
                     status = "已保存 · " + SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(Date())
                 },
                 primary = true,

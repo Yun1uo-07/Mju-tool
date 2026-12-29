@@ -16,7 +16,6 @@ import com.mju.campus.notify.ClassReminders
 import com.mju.campus.notify.NoteReminders
 import com.mju.campus.sync.ScheduleBackgroundSync
 import com.mju.campus.ui.AppRoot
-import com.mju.campus.ui.jiaowu.JiaowuLoginActivity
 import com.mju.campus.ui.theme.MjuCampusTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -81,9 +80,7 @@ class MainActivity : ComponentActivity() {
      */
     private fun handleShortcut(intent: Intent?) {
         when (intent?.getStringExtra(EXTRA_OPEN)) {
-            "jwgl_login" -> runCatching {
-                startActivity(Intent(this, JiaowuLoginActivity::class.java))
-            }
+            "jwgl_login" -> initialRouteState.value = "jiaowu_portal"
             "notes" -> initialRouteState.value = "notes"
             "pickup" -> initialRouteState.value = "pickup"
             "schedule_today" -> {

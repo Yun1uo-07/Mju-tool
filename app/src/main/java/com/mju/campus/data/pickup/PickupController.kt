@@ -1051,6 +1051,8 @@ class PickupController(
     }
 
     fun jdOnCaptchaResult(dataJson: String) {
+        if (_loginState.value.jdCaptchaUrl == null) return
+        _loginState.value = _loginState.value.copy(jdCaptchaUrl = null)
         scope.launch(Dispatchers.IO) {
             try {
                 val root = JSONObject(dataJson)
@@ -1126,6 +1128,8 @@ class PickupController(
     }
 
     fun sfOnCaptchaResult(dataJson: String) {
+        if (_loginState.value.sfGeetestOpen == false) return
+        _loginState.value = _loginState.value.copy(sfGeetestOpen = false)
         scope.launch(Dispatchers.IO) {
             _loginState.value = _loginState.value.copy(busy = true)
             try {

@@ -50,7 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mju.campus.ui.MainViewModel
+import com.mju.campus.feature.campus.CampusOverview
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassSectionLabel
 import com.mju.campus.ui.theme.LiquidColors
@@ -67,7 +67,7 @@ private fun fmtNum(v: Double): String =
  */
 @Composable
 fun CampusHubScreen(
-    vm: MainViewModel,
+    overview: CampusOverview,
     onOpenPickup: () -> Unit,
     onOpenElectricity: () -> Unit,
     onOpenShower: () -> Unit,
@@ -83,18 +83,18 @@ fun CampusHubScreen(
     onOpenComprehensive: () -> Unit,
     onOpenServices: () -> Unit
 ) {
-    val pickupSummary by vm.pickupController.summary.collectAsState()
-    val chargerSummary by vm.chargerController.summary.collectAsState()
-    val whqConfig by vm.whqConfig.collectAsState()
-    val showerConfig by vm.showerConfig.collectAsState()
-    val washerConfig by vm.washerConfig.collectAsState()
-    val leshuangConfig by vm.leshuangConfig.collectAsState()
-    val washerPlatform by vm.washerPlatform.collectAsState()
-    val waterConfig by vm.waterConfig.collectAsState()
-    val grades by vm.grades.collectAsState()
-    val exams by vm.exams.collectAsState()
-    val notes by vm.notes.collectAsState()
-    val settings by vm.settings.collectAsState()
+    val pickupSummary by overview.pickupSummary.collectAsState()
+    val chargerSummary by overview.chargerSummary.collectAsState()
+    val whqConfig by overview.whqConfig.collectAsState()
+    val showerConfig by overview.showerConfig.collectAsState()
+    val washerConfig by overview.washerConfig.collectAsState()
+    val leshuangConfig by overview.leshuangConfig.collectAsState()
+    val washerPlatform by overview.washerPlatform.collectAsState()
+    val waterConfig by overview.waterConfig.collectAsState()
+    val grades by overview.grades.collectAsState()
+    val exams by overview.exams.collectAsState()
+    val notes by overview.notes.collectAsState()
+    val settings by overview.settings.collectAsState()
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -298,7 +298,8 @@ fun CampusHubScreen(
                     chargerSummary.isExpired -> "已过期"
                     chargerSummary.knownIdleCount != null && chargerSummary.knownTotalCount != null ->
                         "空 ${chargerSummary.knownIdleCount}/${chargerSummary.knownTotalCount} 口"
-                    chargerSummary.isBound -> "实时模式"
+                    chargerSummary.outdated -> "待更新"
+                    chargerSummary.isBound -> "待查询"
                     else -> "免登直达"
                 }
                 val chargerSub = when {

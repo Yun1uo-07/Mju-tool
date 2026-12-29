@@ -24,11 +24,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,21 +35,29 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mju.campus.data.Exam
-import com.mju.campus.ui.MainViewModel
+import com.mju.campus.data.TermCalculator
+import com.mju.campus.data.TermSpec
+import com.mju.campus.feature.academic.AcademicRecords
+import com.mju.campus.feature.academic.ExamState
+import com.mju.campus.feature.academic.daysUntilExam
+import com.mju.campus.ui.academic.AcademicTermPicker
+import com.mju.campus.ui.rememberForegroundClock
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassDivider
 import com.mju.campus.ui.theme.GlassIconButton
 import com.mju.campus.ui.theme.LiquidColors
 import com.mju.campus.ui.theme.LiquidTopBar
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
-
-private fun daysUntilExam(exam: Exam, today: LocalDate): Long? {
-    val d = runCatching { LocalDate.parse(exam.date) }.getOrNull() ?: return null
-    return ChronoUnit.DAYS.between(today, d)
-}
+import java.time.Instant
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.awaitCancellation
 
 private fun countdownBadge(days: Long?): Pair<String, Color>? {
     if (days == null) return null
@@ -65,48 +72,52 @@ private fun countdownBadge(days: Long?): Pair<String, Color>? {
     }
 }
 
+private class ExamEntry(results: AcademicRecords) : ViewModel() {
+    val schedule = results.newExamSchedule(viewModelScope)
+}
+
 @Composable
-fun ExamsScreen(vm: MainViewModel, onBack: () -> Unit) {
-    val exams by vm.exams.collectAsState()
-    val config by vm.jwglConfig.collectAsState()
-    val lastSync by vm.examsLastSync.collectAsState()
-
-    var loading by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("") }
-    var isError by remember { mutableStateOf(false) }
-
-    val today = remember { LocalDate.now() }
-    val upcoming = remember(exams, today) {
-        exams.filter { (daysUntilExam(it, today) ?: 0L) >= 0L }
+fun ExamsScreen(results: AcademicRecords, onLogin: () -> Unit, onBack: () -> Unit) {
+    val entry = viewModel { ExamEntry(results) }
+    val controller = entry.schedule
+    val state by controller.state.collectAsState()
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner, controller) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            controller.onVisible()
+            awaitCancellation()
+        }
     }
-    val nextExam = remember(upcoming) { upcoming.firstOrNull() }
+    ExamsContent(state, controller::select, { controller.refresh() }, onLogin, onBack)
+}
+
+@Composable
+internal fun ExamsContent(
+    state: ExamState,
+    onSelect: (TermSpec) -> Unit,
+    doSync: () -> Unit,
+    onLogin: () -> Unit,
+    onBack: () -> Unit
+) {
+    val exams = state.exams
+    val loading = state.loading
+    val now = rememberForegroundClock()
+    val today = Instant.ofEpochMilli(now).atZone(TermCalculator.campusZone).toLocalDate()
+    val updated = state.record?.checkedAt?.takeIf { it > 0L }?.let {
+        DateTimeFormatter.ofPattern("MM-dd HH:mm:ss").format(Instant.ofEpochMilli(it).atZone(TermCalculator.campusZone))
+    }
+    val nextExam = remember(exams, now) { state.nextExam(now) }
     val grouped = remember(exams) {
         exams.groupBy { it.date.ifBlank { "待定日期" } }
     }
 
-    val doSync = {
-        if (!loading) {
-            loading = true
-            isError = false
-            status = ""
-            vm.syncExams(config.xnm, config.xqm) { ok, msg ->
-                loading = false
-                isError = !ok
-                status = msg
-            }
-        }
-    }
-
     Scaffold(
         containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = {
             LiquidTopBar(
                 title = "考试安排",
-                subtitle = when {
-                    exams.isNotEmpty() -> "共 ${exams.size} 场 · 即将到来 ${upcoming.size} 场"
-                    lastSync > 0L -> "本学期暂无考试安排"
-                    else -> "同步教务考试时间与座位"
-                },
+                subtitle = state.term.label,
                 onBack = onBack,
                 trailing = {
                     GlassIconButton(onClick = doSync) {
@@ -133,13 +144,25 @@ fun ExamsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (status.isNotBlank()) {
+            AcademicTermPicker(state.term, onSelect = onSelect)
+            val summary = when {
+                loading -> "正在从教务系统查询…"
+                state.error != null && updated != null -> "更新失败 · 显示 $updated 的结果"
+                state.error != null -> null
+                updated != null -> "共 ${exams.size} 场 · 上次成功更新 $updated"
+                else -> null
+            }
+            if (summary != null) {
                 Text(
-                    status,
+                    summary,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (isError) MaterialTheme.colorScheme.error else LiquidColors.Blue,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
+            }
+            if (state.error != null && exams.isNotEmpty()) {
+                Text(state.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                if (state.loginRequired) GlassButton(text = "登录教务系统", onClick = onLogin)
             }
 
             if (nextExam != null) {
@@ -194,17 +217,34 @@ fun ExamsScreen(vm: MainViewModel, onBack: () -> Unit) {
 
             if (exams.isEmpty()) {
                 GlassCard(contentPadding = PaddingValues(18.dp)) {
-                    Text("暂无考试安排", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        when {
+                            loading -> "正在同步考试安排"
+                            state.loginRequired -> "需要登录教务系统"
+                            state.error != null -> "未能更新考试安排"
+                            state.confirmedEmpty -> "所选学期暂未查到考试"
+                            else -> "尚未查询"
+                        },
+                        style = MaterialTheme.typography.titleMedium
+                    )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "复用教务登录会话，点击下方按钮即可拉取本学期考场与座位信息。",
+                        state.error ?: if (state.confirmedEmpty) {
+                            "教务系统返回了空列表。请核对上方学期，或稍后重新查询。"
+                        } else {
+                            "考试学期可以单独选择，不会改变课表。"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(12.dp))
                     GlassButton(
-                        text = if (loading) "同步中…" else "同步考试安排",
-                        onClick = doSync,
+                        text = when {
+                            loading -> "同步中…"
+                            state.loginRequired -> "登录教务系统"
+                            else -> "同步考试安排"
+                        },
+                        onClick = if (state.loginRequired) onLogin else doSync,
                         primary = true,
                         enabled = !loading,
                         modifier = Modifier.fillMaxWidth()

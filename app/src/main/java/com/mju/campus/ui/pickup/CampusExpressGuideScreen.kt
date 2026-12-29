@@ -47,7 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.mju.campus.data.pickup.CampusPickupStation
 import com.mju.campus.data.pickup.ExpressCarrier
 import com.mju.campus.data.pickup.ExpressCarrierResolver
-import com.mju.campus.ui.MainViewModel
+import com.mju.campus.data.pickup.PickupController
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassDivider
@@ -168,11 +168,11 @@ fun CampusStationPill(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CampusExpressGuideScreen(
-    vm: MainViewModel,
+    pickupController: PickupController,
     onNavigateToMap: (String) -> Unit,
     onBack: () -> Unit,
 ) {
-    val controller = vm.pickupController
+    val controller = pickupController
     val expressState by controller.expressState.collectAsState()
 
     LaunchedEffect(Unit) {

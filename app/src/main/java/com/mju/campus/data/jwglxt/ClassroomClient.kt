@@ -67,7 +67,7 @@ class ClassroomClient(private val baseUrl: String = "http://jwgl.mju.edu.cn") {
     }
 
     /** 查询空闲教室，并返回刷新后的完整会话 Cookie。 */
-    fun queryWithSession(
+    internal fun pageWithSession(
         cookie: String,
         year: String,
         term: String,
@@ -79,52 +79,24 @@ class ClassroomClient(private val baseUrl: String = "http://jwgl.mju.edu.cn") {
         minSeats: Int = 0,
         buildingId: String = "",
         categoryId: String = "",
-        pageSize: Int = 200
-    ): Pair<List<Classroom>, String> {
+        pageSize: Int = 200,
+        page: Int = 1
+    ): Pair<ClassroomPage, String> {
         val (c, jar) = JwglSession.client(cookie)
-        val warmed = warmUp(c, year, term, campusId)
+        val warmed = page > 1 || warmUp(c, year, term, campusId)
         if (!warmed) {
             error("教务会话已失效或未完全登录：请先在「教务同步」登录一次")
         }
 
-        val zcd = weekMask(weeks)
-        val jcd = periodMask(periods)
-        val form = buildString {
-            append("xqh_id=").append(campusId)
-            append("&xnm=").append(year)
-            append("&xqm=").append(term)
-            append("&cdlb_id=").append(categoryId)
-            append("&cdejlb_id=")
-            append("&qszws=").append(if (minSeats > 0) minSeats else "")
-            append("&jszws=")
-            append("&cdmc=").append(JwglSession.enc(keyword))
-            append("&lh=").append(buildingId)
-            append("&jyfs=0&cdjylx=&sfbhkc=")
-            append("&zcd=").append(zcd)
-            append("&xqj=").append(dayOfWeek)
-            append("&jcd=").append(jcd)
-            append("&_search=false")
-            append("&nd=").append(System.currentTimeMillis())
-            append("&queryModel.showCount=").append(pageSize)
-            append("&queryModel.currentPage=1")
-            append("&queryModel.sortName=cdbh+")
-            append("&queryModel.sortOrder=asc")
-            append("&time=1")
-        }
+        val form = classroomForm(
+            year, term, weekMask(weeks), periodMask(periods), dayOfWeek,
+            keyword, minSeats, buildingId, categoryId, campusId, pageSize, page
+        )
 
-        var body = JwglSession.postForm(c, queryUrl, indexUrl, form, baseUrl)
-
-        var attempts = 0
-        while (!body.trimStart().startsWith("{") && attempts < 2) {
-            attempts++
-            if (!warmUp(c, year, term, campusId)) break
-            body = JwglSession.postForm(c, queryUrl, indexUrl, form, baseUrl)
-        }
-
-        if (!body.trimStart().startsWith("{")) {
-            error("空闲教室接口未返回 JSON：教务会话可能已失效，请到「教务同步」重新登录")
-        }
-        return parse(body) to jar.header()
+        fun request() = JwglSession.postForm(c, queryUrl, indexUrl, form, baseUrl, strict = true)
+        var body = request()
+        if (JwglSession.isLoginHtml(body) && warmUp(c, year, term, campusId)) body = request()
+        return parsePage(body, page) to jar.header()
     }
 
     /** 兼容旧签名：查询空闲教室。 */
@@ -141,7 +113,7 @@ class ClassroomClient(private val baseUrl: String = "http://jwgl.mju.edu.cn") {
         buildingId: String = "",
         categoryId: String = "",
         pageSize: Int = 200
-    ): List<Classroom> = queryWithSession(
+    ): List<Classroom> = pageWithSession(
         cookie = cookie,
         year = year,
         term = term,
@@ -154,7 +126,7 @@ class ClassroomClient(private val baseUrl: String = "http://jwgl.mju.edu.cn") {
         buildingId = buildingId,
         categoryId = categoryId,
         pageSize = pageSize
-    ).first
+    ).first.rooms
 
     /**
      * 预热：按浏览器的真实顺序把页面和字典都走一遍。
@@ -212,17 +184,18 @@ class ClassroomClient(private val baseUrl: String = "http://jwgl.mju.edu.cn") {
         return out.distinctBy { it.first }
     }
 
-    /** 解析 jqGrid 响应（便于单测）。 */
-    fun parse(text: String): List<Classroom> {
-        val root = runCatching { json.parseToJsonElement(text.trim()).jsonObject }.getOrNull()
-            ?: return emptyList()
-        val arr = findItems(root) ?: return emptyList()
+    /** 只有明确的空列表代表当时段无空教室，错误页和结构变化须走失败分支。 */
+    fun parse(text: String): List<Classroom> = parsePage(text, null).rooms
+
+    internal fun parsePage(text: String, expected: Int? = 1): ClassroomPage {
+        val page = parseAcademicPage(text, expected)
+        val arr = page.rows
         val out = ArrayList<Classroom>()
         for (el in arr) {
             val o = el as? JsonObject ?: continue
             val code = o.str("cdbh", "cddm", "cd_id", "jsh")
             val name = o.str("cdmc", "cdmc_like", "cd_mc").ifBlank { code }
-            if (name.isBlank()) continue
+            if (name.isBlank()) throw AcademicQueryException.Incomplete()
             out.add(
                 Classroom(
                     id = code.ifBlank { name },
@@ -231,12 +204,12 @@ class ClassroomClient(private val baseUrl: String = "http://jwgl.mju.edu.cn") {
                     campus = o.str("xqmc", "xqm"),
                     category = o.str("cdlbmc", "cdlbmc_like", "cdlxmc", "cdlb"),
                     seats = o.int("zws", "zws_num", "zwsl", "skzws"),
-                    building = o.str("lhmc", "lh", "jzwmc"),
+                    building = o.str("jxlmc", "lhmc", "jzwmc", "lh"),
                     note = o.str("cdjylxmc", "cdjylx", "bz")
                 )
             )
         }
-        return out.distinctBy { it.id }
+        return ClassroomPage(out.distinctBy { it.id }, page.number, arr.size, page.total, page.pages)
     }
 
     private fun findItems(o: JsonObject): JsonArray? {

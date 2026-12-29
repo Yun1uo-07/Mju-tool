@@ -43,10 +43,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.mju.campus.data.SecureStore
 import com.mju.campus.data.SignTask
-import com.mju.campus.data.chaoxing.SignClient
-import com.mju.campus.ui.MainViewModel
+import com.mju.campus.feature.study.StudyFeature
+import com.mju.campus.platform.location.CxLocation
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassChip
 import com.mju.campus.ui.theme.LiquidColors
@@ -74,8 +73,8 @@ private fun stateColor(t: SignTask): Color = when (t.state) {
  * 不会一直挂着「已取消读取」这种一次性提示。
  */
 @Composable
-fun SignPanel(vm: MainViewModel, cookieEnc: String) {
-    val tasks by vm.signTasks.collectAsState()
+fun SignPanel(learning: StudyFeature) {
+    val tasks by learning.signTasks.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(false) }
@@ -120,7 +119,7 @@ fun SignPanel(vm: MainViewModel, cookieEnc: String) {
                 return@launch
             }
             status = "定位 %.5f, %.5f，提交中…".format(loc.latitude, loc.longitude)
-            vm.signWithLocation(task, loc.latitude, loc.longitude, "") { s, msg ->
+            learning.signWithLocation(task, loc.latitude, loc.longitude, "") { s, msg ->
                 loading = false
                 ok = s
                 status = msg
@@ -149,7 +148,7 @@ fun SignPanel(vm: MainViewModel, cookieEnc: String) {
         when (task.signType) {
             "normal" -> {
                 loading = true; ok = false; status = "正在签到…"
-                vm.doSign(task.activeId, task.courseId, task.classId, "") { s, msg ->
+                learning.doSign(task.activeId, task.courseId, task.classId, "") { s, msg ->
                     loading = false; ok = s; status = msg
                 }
             }
@@ -184,14 +183,11 @@ fun SignPanel(vm: MainViewModel, cookieEnc: String) {
         loading = false
         if (res.resultCode == Activity.RESULT_OK) {
             val json = res.data?.getStringExtra(SignWebActivity.EXTRA_RESULT_JSON).orEmpty()
-            val list = SignClient().parseSignTasks(json)
-            if (list.isEmpty()) {
-                ok = false
-                status = "没有待签到活动（或该账号暂无签到）"
-            } else {
-                vm.replaceSignTasks(list)
-                ok = true
-                status = "共 ${list.size} 个签到，待签到 ${list.count { it.state == 0 }} 个"
+            loading = true
+            learning.importSignTasks(json) { success, message ->
+                loading = false
+                ok = success
+                status = message
             }
         } else {
             ok = false
@@ -208,7 +204,7 @@ fun SignPanel(vm: MainViewModel, cookieEnc: String) {
             loading = true
             ok = false
             status = "已识别二维码，正在提交…"
-            vm.qrSignUrl(text) { url ->
+            learning.qrSignUrl(text) { url ->
                 loading = false
                 if (url.isNullOrBlank()) {
                     ok = false
@@ -298,14 +294,13 @@ fun SignPanel(vm: MainViewModel, cookieEnc: String) {
                     loading = true
                     ok = false
                     status = "正在拉取签到列表…"
-                    vm.syncSignTasks { s, msg ->
+                    learning.syncSignTasks { s, msg ->
                         loading = false
                         ok = s
                         status = msg
                         if (!s) {
                             webLauncher.launch(
                                 Intent(context, SignWebActivity::class.java)
-                                    .putExtra(SignWebActivity.EXTRA_COOKIE_ENC, cookieEnc)
                             )
                         }
                     }
@@ -380,7 +375,7 @@ fun SignPanel(vm: MainViewModel, cookieEnc: String) {
                         status = "签到码不能为空"
                     } else {
                         loading = true; ok = false; status = "正在提交签到码…"
-                        vm.doSign(task.activeId, task.courseId, task.classId, code) { s, msg ->
+                        learning.doSign(task.activeId, task.courseId, task.classId, code) { s, msg ->
                             loading = false; ok = s; status = msg
                         }
                     }
@@ -423,7 +418,7 @@ fun SignPanel(vm: MainViewModel, cookieEnc: String) {
                         status = "内容为空"
                     } else {
                         loading = true
-                        vm.qrSignUrl(scanned) { url ->
+                        learning.qrSignUrl(scanned) { url ->
                             loading = false
                             if (url.isNullOrBlank()) {
                                 ok = false
@@ -448,12 +443,14 @@ fun SignPanel(vm: MainViewModel, cookieEnc: String) {
         CxWebSheet(
             url = sheetUrl,
             title = sheetTask?.courseName?.ifBlank { sheetTask?.title.orEmpty() }.orEmpty(),
-            cookie = runCatching { SecureStore.decrypt(cookieEnc) }.getOrDefault(""),
             onDismiss = { sheetUrl = ""; sheetTask = null },
             onFinished = {
-                val task = sheetTask
-                if (task != null && task.activeId.isNotBlank()) {
-                    vm.replaceSignTasks(tasks.map { if (it.activeId == task.activeId) it.copy(state = 1) else it })
+                loading = true
+                status = "正在核对签到状态…"
+                learning.syncSignTasks { success, message ->
+                    loading = false
+                    ok = success
+                    status = message
                 }
                 sheetUrl = ""
                 sheetTask = null

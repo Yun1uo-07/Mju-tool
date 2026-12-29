@@ -207,7 +207,7 @@ object CourseSource {
 /**
  * 一门课。
  *
- * ⚠️ [source] 不是装饰：教务同步走 [AppRepository.replaceSyncedCourses]，只替换
+ * ⚠️ [source] 不是装饰：教务同步走 [AppRepository.replaceSyncedSchedule]，只替换
  * `source == jwgl` 的那批；手动加的课（[CourseSource.MANUAL]）永远保留。
  * 早期版本没有这个字段，同步一次就会把手加课静默清空。
  *

@@ -227,6 +227,7 @@ object WasherHttpClient {
     ): String {
         val resp = postForm(
             path = "/api/ble/control",
+            billable = true,
             phone = phone,
             token = token,
             fields = mapOf(
@@ -307,7 +308,8 @@ object WasherHttpClient {
         path: String,
         phone: String,
         token: String,
-        fields: Map<String, String>
+        fields: Map<String, String>,
+        billable: Boolean = false
     ): JsonObject {
         val form = FormBody.Builder()
         fields.forEach { (k, v) -> form.add(k, v) }
@@ -319,7 +321,11 @@ object WasherHttpClient {
             .header("token", token)
             .header("phoneModel", deviceModelLabel())
             .build()
-        http.newCall(req).execute().use { response ->
+        val transport = if (billable) http.newBuilder()
+            .retryOnConnectionFailure(false)
+            .followRedirects(false)
+            .build() else http
+        transport.newCall(req).execute().use { response ->
             val text = response.body?.string().orEmpty().trim()
             if (!response.isSuccessful) {
                 throw IOException("小依服务返回 HTTP ${response.code}")

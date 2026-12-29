@@ -31,7 +31,8 @@ import java.io.IOException
  */
 private val Context.secureStore: DataStore<Preferences> by preferencesDataStore(name = "mju_secure")
 
-class SecurePrefsStore private constructor(private val context: Context) {
+class SecurePrefsStore private constructor(context: Context) {
+    private val store = context.secureStore
 
     private object Keys {
         val JW_PWD = stringPreferencesKey("jw_pwd_enc")
@@ -49,7 +50,7 @@ class SecurePrefsStore private constructor(private val context: Context) {
     }
 
     /** 读失败（文件损坏/权限）时给空值，不抛异常打断整个 App */
-    private val prefs: Flow<Preferences> = context.secureStore.data
+    private val prefs: Flow<Preferences> = store.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
 
     val jwPasswordEnc: Flow<String> = prefs.map { it[Keys.JW_PWD] ?: "" }
@@ -65,56 +66,64 @@ class SecurePrefsStore private constructor(private val context: Context) {
     val chargerAuthEnc: Flow<String> = prefs.map { it[Keys.CHARGER_AUTH] ?: "" }
     val aiApiKeyEnc: Flow<String> = prefs.map { it[Keys.AI_API_KEY] ?: "" }
 
+    /** 同一笔本地事务更新账号会话。null 只用于同账号网页登录时保留原选择。 */
+    suspend fun setAcademicSession(cookie: String, password: String?) {
+        store.edit { p ->
+            p[Keys.JW_COOKIE] = cookie
+            if (password != null) p[Keys.JW_PWD] = password
+        }
+    }
+
     suspend fun saveJwPassword(enc: String) {
-        context.secureStore.edit { it[Keys.JW_PWD] = enc }
+        store.edit { it[Keys.JW_PWD] = enc }
     }
 
     suspend fun saveJwCookie(enc: String) {
-        context.secureStore.edit { it[Keys.JW_COOKIE] = enc }
+        store.edit { it[Keys.JW_COOKIE] = enc }
     }
 
     suspend fun saveCxCookie(enc: String) {
-        context.secureStore.edit { it[Keys.CX_COOKIE] = enc }
+        store.edit { it[Keys.CX_COOKIE] = enc }
     }
 
     suspend fun saveCxSavedPwd(enc: String) {
-        context.secureStore.edit { it[Keys.CX_SAVED_PWD] = enc }
+        store.edit { it[Keys.CX_SAVED_PWD] = enc }
     }
 
     suspend fun saveXyToken(enc: String) {
-        context.secureStore.edit { it[Keys.XY_TOKEN] = enc }
+        store.edit { it[Keys.XY_TOKEN] = enc }
     }
 
     suspend fun saveQzxySession(enc: String) {
-        context.secureStore.edit { it[Keys.QZXY_SESSION] = enc }
+        store.edit { it[Keys.QZXY_SESSION] = enc }
     }
 
     suspend fun saveQzxySavedPwd(enc: String) {
-        context.secureStore.edit { it[Keys.QZXY_SAVED_PWD] = enc }
+        store.edit { it[Keys.QZXY_SAVED_PWD] = enc }
     }
 
     suspend fun saveLeshuangCred(enc: String) {
-        context.secureStore.edit { it[Keys.LESHUANG_CRED] = enc }
+        store.edit { it[Keys.LESHUANG_CRED] = enc }
     }
 
     suspend fun savePickupCreds(enc: String) {
-        context.secureStore.edit { it[Keys.PICKUP_CREDS] = enc }
+        store.edit { it[Keys.PICKUP_CREDS] = enc }
     }
 
     suspend fun saveReserveAuth(enc: String) {
-        context.secureStore.edit { it[Keys.RESERVE_AUTH] = enc }
+        store.edit { it[Keys.RESERVE_AUTH] = enc }
     }
 
     suspend fun saveChargerAuth(enc: String) {
-        context.secureStore.edit { it[Keys.CHARGER_AUTH] = enc }
+        store.edit { it[Keys.CHARGER_AUTH] = enc }
     }
 
     suspend fun saveAiApiKey(enc: String) {
-        context.secureStore.edit { it[Keys.AI_API_KEY] = enc }
+        store.edit { it[Keys.AI_API_KEY] = enc }
     }
 
     suspend fun clearAll() {
-        context.secureStore.edit { it.clear() }
+        store.edit { it.clear() }
     }
 
     companion object {

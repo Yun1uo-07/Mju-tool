@@ -75,6 +75,9 @@ data class LeshuangCredential(
 }
 
 @Serializable
+enum class OrderStage { CREATING, STARTING, RUNNING, STOPPING }
+
+@Serializable
 data class LeshuangActiveOrder(
     val orderId: String,
     val sn: Int,
@@ -82,7 +85,8 @@ data class LeshuangActiveOrder(
     val priceName: String,
     val money: Double,
     val durationMinutes: Int,
-    val startedAtMillis: Long
+    val startedAtMillis: Long,
+    val stage: OrderStage = OrderStage.RUNNING
 )
 
 /** 乐爽洗衣非敏感本地配置快照（不含 userId / token）。 */

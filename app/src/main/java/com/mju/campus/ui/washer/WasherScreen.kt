@@ -7,7 +7,6 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,7 +47,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -56,7 +54,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,18 +71,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import com.mju.campus.data.SecureStore
-import com.mju.campus.data.washer.WasherBalance
-import com.mju.campus.data.washer.WasherBleController
-import com.mju.campus.data.washer.WasherBleState
-import com.mju.campus.data.washer.WasherCaptcha
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mju.campus.data.washer.WasherDevice
-import com.mju.campus.data.washer.WasherHttpClient
-import com.mju.campus.data.washer.WasherPriceTable
 import com.mju.campus.data.washer.WasherRecord
-import com.mju.campus.data.washer.WasherTcpClient
+import com.mju.campus.feature.washer.LaundryFeature
+import com.mju.campus.feature.washer.LoginMode
+import com.mju.campus.feature.washer.StartChannel
+import com.mju.campus.feature.washer.StartConfirmation
 import com.mju.campus.notify.WasherReminders
-import com.mju.campus.ui.MainViewModel
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassChip
@@ -94,19 +92,11 @@ import com.mju.campus.ui.theme.GlassTextButton
 import com.mju.campus.ui.theme.GlassTextField
 import com.mju.campus.ui.theme.LiquidColors
 import com.mju.campus.ui.theme.LiquidTopBar
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-private enum class LoginMode(val label: String) {
-    PASSWORD("密码登录"),
-    SMS("短信验证码"),
-    TOKEN("Token 导入")
-}
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 
 private val COMMON_WASH_MODES = listOf(
     1 to "强力洗",
@@ -122,41 +112,46 @@ private val WATER_LEVELS = listOf(
     3 to "高水位"
 )
 
-@Composable
-fun WasherScreen(vm: MainViewModel, onBack: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val config by vm.washerConfig.collectAsState()
-    val tokenEnc by vm.washerTokenEnc.collectAsState()
-    val platform by vm.washerPlatform.collectAsState()
-    val leshuangConfig by vm.leshuangConfig.collectAsState()
-    val token = remember(tokenEnc) {
-        if (tokenEnc.isBlank()) "" else runCatching { SecureStore.decrypt(tokenEnc) }.getOrDefault("")
-    }
-    val loggedIn = config.isLoggedIn && token.isNotBlank()
+private class WasherEntry(laundry: LaundryFeature) : ViewModel() {
+    val session = laundry.newSession(viewModelScope)
+    override fun onCleared() = session.leave()
+}
 
-    // 登录表单状态
+@Composable
+fun WasherScreen(laundry: LaundryFeature, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val model = viewModel { WasherEntry(laundry) }
+    val session = model.session
+    val state by session.state.collectAsState()
+    val auth = session.auth
+    val login by auth.state.collectAsState()
+    val config by laundry.washerConfig.collectAsState()
+    val platform by laundry.washerPlatform.collectAsState()
+    val leshuangConfig by laundry.leshuangConfig.collectAsState()
+    val loggedIn = state.loggedIn
+    val device = state.data.device
+    val balance = state.data.balance
+    val priceTable = state.data.prices
+    val records = state.data.records
+    val loading = state.loading
+    val error = state.error
+    val actionMsg = state.message
+    val starting = state.starting
+    val bleStatusText = state.linkLabel
+    val bleState = state.reading
+    val authLoading = login.sending
+    val captcha = login.captcha
+    val captchaLoading = login.captchaLoading
+    val authError = login.error
+    val smsSentTip = login.smsTip
+
     var loginMode by rememberSaveable { mutableStateOf(LoginMode.PASSWORD) }
     var phoneInput by rememberSaveable { mutableStateOf(config.phone) }
     var passwordInput by remember { mutableStateOf("") }
-    var captcha by remember { mutableStateOf<WasherCaptcha?>(null) }
     var captchaCode by remember { mutableStateOf("") }
     var smsCode by remember { mutableStateOf("") }
-    var smsSentTip by remember { mutableStateOf<String?>(null) }
     var tokenInput by remember { mutableStateOf("") }
-    var captchaLoading by remember { mutableStateOf(false) }
-    var authLoading by remember { mutableStateOf(false) }
-    var authError by remember { mutableStateOf<String?>(null) }
-
-    // 设备 / 余额 / 策略 / 记录状态
-    var device by remember { mutableStateOf<WasherDevice?>(null) }
-    var balance by remember { mutableStateOf<WasherBalance?>(null) }
-    var priceTable by remember { mutableStateOf<WasherPriceTable?>(null) }
-    var records by remember { mutableStateOf<List<WasherRecord>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var actionMsg by remember { mutableStateOf<String?>(null) }
-
     // 切换设备弹窗
     var showSwitchDevice by remember { mutableStateOf(false) }
     var switchDeviceInput by remember { mutableStateOf(config.deviceName) }
@@ -164,49 +159,10 @@ fun WasherScreen(vm: MainViewModel, onBack: () -> Unit) {
     // 启动洗衣选项
     var selectedMode by rememberSaveable { mutableIntStateOf(2) }
     var selectedLevel by rememberSaveable { mutableIntStateOf(3) }
-    var confirmStartKind by remember { mutableStateOf<String?>(null) } // "online" | "ble"
-    var starting by remember { mutableStateOf(false) }
-
+    var confirmation by remember { mutableStateOf<StartConfirmation?>(null) }
     // 洗完提醒闹钟
     var reminderAtMillis by rememberSaveable { mutableLongStateOf(0L) }
-
-    // BLE 近场控制器
-    val bleController = remember(context) { WasherBleController(context.applicationContext) }
-    var blePhase by remember { mutableStateOf(WasherBleController.LinkPhase.IDLE) }
-    var bleStatusText by remember { mutableStateOf("未连接") }
-    var bleState by remember { mutableStateOf<WasherBleState?>(null) }
     var pendingBleAction by remember { mutableStateOf<(() -> Unit)?>(null) }
-
-    DisposableEffect(bleController) {
-        bleController.onPhaseChanged = { phase, msg ->
-            blePhase = phase
-            bleStatusText = msg
-        }
-        bleController.onState = { st ->
-            bleState = st
-            val cur = device
-            if (cur != null && st.deviceState >= 0) {
-                device = cur.copy(
-                    statusCode = st.deviceState,
-                    washStatus = if (st.washingState >= 0) st.washingState else cur.washStatus,
-                    leftMinutes = st.leftMinutes
-                )
-            }
-        }
-        bleController.onError = { err ->
-            starting = false
-            Toast.makeText(context, err, Toast.LENGTH_LONG).show()
-        }
-        bleController.onStartSucceeded = { msg ->
-            starting = false
-            actionMsg = msg
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-        }
-        onDispose {
-            bleController.close()
-        }
-    }
-
     val blePermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
@@ -240,175 +196,26 @@ fun WasherScreen(vm: MainViewModel, onBack: () -> Unit) {
         }
     }
 
-    fun refreshAll(overrideDeviceName: String? = null, quiet: Boolean = false) {
-        if (!loggedIn) return
-        scope.launch {
-            if (!quiet) {
-                loading = true
-                error = null
-            }
+    LaunchedEffect(owner, platform) {
+        if (platform != "leshuang") owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            session.enter()
             try {
-                val snap = withContext(Dispatchers.IO) {
-                    val targetName = overrideDeviceName?.trim()?.takeIf { it.isNotBlank() }
-                        ?: config.deviceName.takeIf { it.isNotBlank() }
-
-                    var activeDev: WasherDevice? = null
-                    if (targetName != null) {
-                        // 优先 TCP CMD06 查实时运行状态，失败回退 HTTP getDevice
-                        activeDev = runCatching { WasherTcpClient.queryDeviceStatus(token, targetName) }.getOrNull()
-                            ?: runCatching { WasherHttpClient.getDevice(config.phone, token, targetName) }.getOrNull()
-                    }
-                    if (activeDev == null) {
-                        val tcpList = runCatching { WasherTcpClient.fetchDevices(token) }.getOrDefault(emptyList())
-                        activeDev = tcpList.firstOrNull { it.online } ?: tcpList.firstOrNull()
-                    }
-                    if (activeDev != null && activeDev.name.isNotBlank()) {
-                        // 用 getDevice 补齐固件/包月字段（若 TCP 未带全）
-                        val httpDev = runCatching {
-                            WasherHttpClient.getDevice(config.phone, token, activeDev.name)
-                        }.getOrNull()
-                        if (httpDev != null && activeDev.remainDays == 0 && httpDev.remainDays > 0) {
-                            activeDev = activeDev.copy(remainDays = httpDev.remainDays)
-                        }
-                    }
-
-                    val areaCode = activeDev?.areaCode?.takeIf { it.isNotBlank() } ?: config.areaCode
-                    val bal = runCatching {
-                        WasherHttpClient.getUserInfo(config.phone, token, areaCode, activeDev)
-                    }.getOrNull()
-                    val strat = activeDev?.name?.takeIf { it.isNotBlank() }?.let { devName ->
-                        runCatching { WasherHttpClient.getStrategy(config.phone, token, devName) }.getOrNull()
-                    }
-                    val hist = runCatching {
-                        WasherHttpClient.getHistory(config.phone, token, page = 1, size = 15)
-                    }.getOrDefault(emptyList())
-                    Quad(activeDev, bal, strat, hist)
-                }
-                if (snap.first != null) device = snap.first
-                if (snap.second != null) balance = snap.second
-                if (snap.third != null) priceTable = snap.third
-                records = snap.fourth
-                if (snap.first != null || snap.second != null) {
-                    vm.updateWasherSnapshot(snap.first, snap.second)
-                }
-            } catch (e: Exception) {
-                if (!quiet) error = e.message ?: "刷新洗衣机状态失败"
+                awaitCancellation()
             } finally {
-                if (!quiet) loading = false
+                session.leave()
             }
         }
     }
-
-    // 进入页面自动刷新
-    LaunchedEffect(loggedIn, config.deviceName) {
+    LaunchedEffect(loggedIn, loginMode, platform, state.initialized) {
         if (loggedIn) {
-            refreshAll()
+            passwordInput = ""
+            smsCode = ""
+            tokenInput = ""
+        } else if (state.initialized && platform != "leshuang" && loginMode != LoginMode.TOKEN && captcha == null) {
+            auth.loadImage()
         }
     }
-
-    // 运行中每 10 秒自动静默轮询剩余分钟
-    LaunchedEffect(loggedIn, device?.name, device?.statusCode) {
-        val dev = device ?: return@LaunchedEffect
-        if (!loggedIn || !dev.isRunning) return@LaunchedEffect
-        while (true) {
-            delay(10_000L)
-            refreshAll(overrideDeviceName = dev.name, quiet = true)
-        }
-    }
-
-    fun loadCaptchaImage(forceNewUuid: Boolean = true) {
-        scope.launch {
-            captchaLoading = true
-            try {
-                val targetUuid = if (forceNewUuid) null else captcha?.uuid
-                captcha = withContext(Dispatchers.IO) { WasherHttpClient.fetchCaptcha(targetUuid) }
-                captchaCode = ""
-            } catch (e: Exception) {
-                authError = e.message ?: "获取图形验证码失败"
-            } finally {
-                captchaLoading = false
-            }
-        }
-    }
-
-    // 未登录切到密码/短信页时自动拉取图形验证码
-    LaunchedEffect(loggedIn, loginMode) {
-        if (!loggedIn && (loginMode == LoginMode.PASSWORD || loginMode == LoginMode.SMS) && captcha == null) {
-            loadCaptchaImage(forceNewUuid = true)
-        }
-    }
-
-    fun triggerOnlineStart() {
-        val dev = device ?: return
-        scope.launch {
-            starting = true
-            actionMsg = null
-            error = null
-            try {
-                val payCategory = if (dev.remainDays > 0) 5 else 1
-                val msg = withContext(Dispatchers.IO) {
-                    if (dev.isCatOne) {
-                        WasherHttpClient.controlOnline(
-                            phone = config.phone,
-                            token = token,
-                            deviceName = dev.name,
-                            washingMode = selectedMode,
-                            waterLevel = selectedLevel
-                        )
-                    } else {
-                        // Legacy/普通联网机优先走小依官方 TCP CMD08（自动按月卡/按次计费），失败时回退 HTTP
-                        val tcpRes = runCatching {
-                            WasherTcpClient.sendOnlineControl(
-                                token = token,
-                                device = dev,
-                                washingMode = selectedMode,
-                                waterLevel = selectedLevel,
-                                payCategory = payCategory
-                            )
-                        }
-                        if (tcpRes.isSuccess) {
-                            val payLabel = if (payCategory == 5) "包月卡" else "余额/次卡"
-                            "联网启动指令已下发（$payLabel），请留意洗衣机响应"
-                        } else {
-                            WasherHttpClient.controlOnline(
-                                phone = config.phone,
-                                token = token,
-                                deviceName = dev.name,
-                                washingMode = selectedMode,
-                                waterLevel = selectedLevel
-                            )
-                        }
-                    }
-                }
-                actionMsg = msg
-                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                delay(1800L)
-                refreshAll(overrideDeviceName = dev.name, quiet = true)
-            } catch (e: Exception) {
-                error = e.message ?: "联网启动失败"
-            } finally {
-                starting = false
-            }
-        }
-    }
-
-    fun triggerCloudBleStart() {
-        val dev = device ?: return
-        ensureBlePermissions {
-            starting = true
-            actionMsg = null
-            error = null
-            bleController.connectAndStartWithCloudAuth(
-                WasherBleController.CloudStartRequest(
-                    phone = config.phone,
-                    token = token,
-                    deviceName = dev.name,
-                    washingMode = selectedMode,
-                    waterLevel = selectedLevel
-                )
-            )
-        }
-    }
+    LaunchedEffect(captcha) { captchaCode = "" }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -454,20 +261,20 @@ fun WasherScreen(vm: MainViewModel, onBack: () -> Unit) {
                         selected = platform != "leshuang",
                         accent = LiquidColors.Blue,
                         modifier = Modifier.weight(1f),
-                        onClick = { vm.setWasherPlatform("xiaoyi") }
+                        onClick = { laundry.setWasherPlatform("xiaoyi") }
                     )
                     GlassChip(
                         label = "乐爽洗衣 / 烘干",
                         selected = platform == "leshuang",
                         accent = LiquidColors.Teal,
                         modifier = Modifier.weight(1f),
-                        onClick = { vm.setWasherPlatform("leshuang") }
+                        onClick = { laundry.setWasherPlatform("leshuang") }
                     )
                 }
             }
 
             if (platform == "leshuang") {
-                LeshuangWasherPanel(vm = vm)
+                LeshuangWasherPanel(laundry = laundry)
             } else if (!loggedIn) {
                 // ==================== 未登录：小依账号登录卡 ====================
                 GlassCard(tint = LiquidColors.Blue, contentPadding = PaddingValues(18.dp)) {
@@ -491,7 +298,7 @@ fun WasherScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 selected = loginMode == mode,
                                 onClick = {
                                     loginMode = mode
-                                    authError = null
+                                    auth.clearError()
                                 }
                             )
                         }
@@ -545,8 +352,8 @@ fun WasherScreen(vm: MainViewModel, onBack: () -> Unit) {
                                     .background(Color.White.copy(alpha = 0.72f))
                                     .border(0.8.dp, LiquidColors.Blue.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
                                     .clickable(enabled = !captchaLoading) {
-                                        authError = null
-                                        loadCaptchaImage(forceNewUuid = true)
+                                        auth.clearError()
+                                        auth.loadImage()
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -589,28 +396,9 @@ fun WasherScreen(vm: MainViewModel, onBack: () -> Unit) {
                             )
                             GlassButton(
                                 text = "发短信",
-                                enabled = !authLoading && phoneInput.length == 11 && captcha != null && captchaCode.isNotBlank(),
+                                enabled = !authLoading && !captchaLoading && phoneInput.length == 11 && captcha != null && captchaCode.isNotBlank(),
                                 onClick = {
-                                    scope.launch {
-                                        authLoading = true
-                                        authError = null
-                                        try {
-                                            val msg = withContext(Dispatchers.IO) {
-                                                WasherHttpClient.sendSmsCode(
-                                                    phoneInput,
-                                                    captcha!!.uuid,
-                                                    captchaCode
-                                                )
-                                            }
-                                            smsSentTip = msg
-                                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                                        } catch (e: Exception) {
-                                            authError = e.message ?: "发送短信验证码失败"
-                                            loadCaptchaImage(forceNewUuid = false)
-                                        } finally {
-                                            authLoading = false
-                                        }
-                                    }
+                                    auth.sendCode(phoneInput, captchaCode)
                                 },
                                 modifier = Modifier.width(104.dp)
                             )
@@ -640,44 +428,9 @@ fun WasherScreen(vm: MainViewModel, onBack: () -> Unit) {
                     GlassButton(
                         text = if (authLoading) "登录中…" else "登录并同步设备",
                         primary = true,
-                        enabled = !authLoading && phoneInput.length == 11,
+                        enabled = !authLoading && !captchaLoading && phoneInput.length == 11,
                         onClick = {
-                            scope.launch {
-                                authLoading = true
-                                authError = null
-                                try {
-                                    val res = withContext(Dispatchers.IO) {
-                                        when (loginMode) {
-                                            LoginMode.PASSWORD -> {
-                                                val cap = captcha ?: error("请先点击右侧获取图形验证码")
-                                                if (passwordInput.isBlank()) error("请输入密码")
-                                                if (captchaCode.isBlank()) error("请输入图形验证码")
-                                                WasherHttpClient.loginWithPassword(
-                                                    phoneInput, passwordInput, cap.uuid, captchaCode
-                                                )
-                                            }
-                                            LoginMode.SMS -> {
-                                                val cap = captcha ?: error("请先获取图形验证码并发送短信")
-                                                if (smsCode.isBlank()) error("请输入短信验证码")
-                                                WasherHttpClient.loginWithSms(phoneInput, cap.uuid, smsCode)
-                                            }
-                                            LoginMode.TOKEN -> {
-                                                if (tokenInput.length < 16) error("请输入有效 Token")
-                                                WasherHttpClient.autoLogin(phoneInput, tokenInput)
-                                            }
-                                        }
-                                    }
-                                    vm.saveWasherSession(res)
-                                    Toast.makeText(context, "小依账号登录成功", Toast.LENGTH_SHORT).show()
-                                } catch (e: Exception) {
-                                    authError = e.message ?: "登录失败，请检查账号或验证码"
-                                    if (loginMode == LoginMode.PASSWORD) {
-                                        loadCaptchaImage(forceNewUuid = false)
-                                    }
-                                } finally {
-                                    authLoading = false
-                                }
-                            }
+                            auth.login(loginMode, phoneInput, passwordInput, captchaCode, smsCode, tokenInput)
                         },
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -845,7 +598,7 @@ fun WasherScreen(vm: MainViewModel, onBack: () -> Unit) {
                             icon = Icons.Outlined.Refresh,
                             enabled = !loading,
                             primary = !isRunning,
-                            onClick = { refreshAll() },
+                            onClick = { session.refresh() },
                             modifier = Modifier.weight(1.1f)
                         )
                         GlassButton(
@@ -872,12 +625,8 @@ fun WasherScreen(vm: MainViewModel, onBack: () -> Unit) {
                         GlassTextButton(
                             text = "退出登录",
                             onClick = {
-                                bleController.close()
-                                vm.clearWasherSession()
-                                device = null
-                                balance = null
-                                priceTable = null
-                                records = emptyList()
+                                if (starting) return@GlassTextButton
+                                session.logout()
                                 Toast.makeText(context, "已退出小依账号", Toast.LENGTH_SHORT).show()
                             }
                         )
@@ -982,14 +731,14 @@ fun WasherScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 icon = Icons.Outlined.Wifi,
                                 primary = true,
                                 enabled = !starting && cur?.online == true && !isRunning,
-                                onClick = { confirmStartKind = "online" },
+                                onClick = { confirmation = session.prepare(selectedMode, selectedLevel, StartChannel.ONLINE) },
                                 modifier = Modifier.weight(1f)
                             )
                             GlassButton(
                                 text = "蓝牙启动",
                                 icon = Icons.Outlined.PlayArrow,
-                                enabled = !starting && !isRunning,
-                                onClick = { confirmStartKind = "ble" },
+                                enabled = !starting && !isRunning && cur != null,
+                                onClick = { confirmation = session.prepare(selectedMode, selectedLevel, StartChannel.BLUETOOTH) },
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -1004,13 +753,13 @@ fun WasherScreen(vm: MainViewModel, onBack: () -> Unit) {
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
-                                if (blePhase == WasherBleController.LinkPhase.CONNECTED) {
+                                if (state.connected) {
                                     Icons.Outlined.BluetoothConnected
                                 } else {
                                     Icons.Outlined.Bluetooth
                                 },
                                 contentDescription = null,
-                                tint = if (blePhase == WasherBleController.LinkPhase.CONNECTED) {
+                                tint = if (state.connected) {
                                     LiquidColors.Mint
                                 } else {
                                     LiquidColors.Blue
@@ -1032,15 +781,15 @@ fun WasherScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 }
                             }
                             GlassChip(
-                                label = if (blePhase == WasherBleController.LinkPhase.IDLE) "近场连接" else "断开",
-                                selected = blePhase != WasherBleController.LinkPhase.IDLE,
+                                label = if (!state.linkActive) "近场连接" else "断开",
+                                selected = state.linkActive,
                                 onClick = {
-                                    if (blePhase == WasherBleController.LinkPhase.IDLE) {
+                                    if (!state.linkActive) {
                                         ensureBlePermissions {
-                                            bleController.connectAndMonitor(displayDevName)
+                                            session.monitor(displayDevName)
                                         }
                                     } else {
-                                        bleController.close()
+                                        session.disconnect()
                                     }
                                 }
                             )
@@ -1121,7 +870,7 @@ fun WasherScreen(vm: MainViewModel, onBack: () -> Unit) {
                     onClick = {
                         val target = switchDeviceInput.trim()
                         showSwitchDevice = false
-                        refreshAll(overrideDeviceName = target)
+                        session.refresh(target)
                     }
                 ) { Text("切换并查询") }
             },
@@ -1132,13 +881,13 @@ fun WasherScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
 
     // 启动二次确认弹窗（避免误触扣费）
-    confirmStartKind?.let { kind ->
-        val devName = device?.name?.ifBlank { config.deviceName } ?: config.deviceName
-        val modeLabel = WasherDevice.modeLabel(selectedMode)
-        val levelLabel = WasherDevice.levelLabel(selectedLevel)
-        val channelLabel = if (kind == "online") "小依云端联网启动" else "云端授信蓝牙近场启动"
+    confirmation?.let { choice ->
+        val devName = choice.deviceName
+        val modeLabel = WasherDevice.modeLabel(choice.mode)
+        val levelLabel = WasherDevice.levelLabel(choice.level)
+        val channelLabel = if (choice.channel == StartChannel.ONLINE) "小依云端联网启动" else "云端授信蓝牙近场启动"
         AlertDialog(
-            onDismissRequest = { confirmStartKind = null },
+            onDismissRequest = { confirmation = null },
             title = { Text("确认启动洗衣机？") },
             text = {
                 Text(
@@ -1149,19 +898,17 @@ fun WasherScreen(vm: MainViewModel, onBack: () -> Unit) {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val chosen = kind
-                    confirmStartKind = null
-                    if (chosen == "online") triggerOnlineStart() else triggerCloudBleStart()
+                    confirmation = null
+                    if (choice.channel == StartChannel.ONLINE) session.confirm(choice)
+                    else ensureBlePermissions { session.confirm(choice) }
                 }) { Text("确认启动") }
             },
             dismissButton = {
-                TextButton(onClick = { confirmStartKind = null }) { Text("取消") }
+                TextButton(onClick = { confirmation = null }) { Text("取消") }
             }
         )
     }
 }
-
-private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
 @Composable
 private fun WashRecordRow(rec: WasherRecord) {

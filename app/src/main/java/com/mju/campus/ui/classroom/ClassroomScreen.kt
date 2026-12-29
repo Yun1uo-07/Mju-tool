@@ -1,18 +1,5 @@
 package com.mju.campus.ui.classroom
 
-import android.annotation.SuppressLint
-import android.app.Activity
-import android.content.Intent
-import android.net.http.SslError
-import android.webkit.CookieManager
-import android.webkit.JavascriptInterface
-import android.webkit.SslErrorHandler
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -31,17 +18,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,32 +37,69 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.mju.campus.data.AppSettings
 import com.mju.campus.data.Classroom
+import com.mju.campus.data.JwglConfig
 import com.mju.campus.data.TermCalculator
+import com.mju.campus.data.TermSpec
 import com.mju.campus.data.Weeks
-import com.mju.campus.data.jwglxt.ClassroomClient
-import com.mju.campus.data.net.MjuLinks
-import com.mju.campus.ui.MainViewModel
+import com.mju.campus.feature.classroom.ClassroomFeature
+import com.mju.campus.feature.classroom.ClassroomQuery
+import com.mju.campus.feature.classroom.ClassroomSearch
+import com.mju.campus.feature.classroom.ClassroomState
+import com.mju.campus.feature.classroom.ClassroomState.Browser
+import com.mju.campus.feature.classroom.ClassroomState.Failure
+import com.mju.campus.feature.schedule.ScheduleFeature
+import com.mju.campus.platform.web.ClassroomBrowser
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassChip
 import com.mju.campus.ui.theme.GlassTextField
 import com.mju.campus.ui.theme.LiquidColors
 import com.mju.campus.ui.theme.LiquidTopBar
-import kotlinx.coroutines.delay
+import java.time.Instant
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.launch
 
 @Composable
-fun ClassroomScreen(vm: MainViewModel, onBack: () -> Unit) {
-    val config by vm.jwglConfig.collectAsState()
-    val settings by vm.settings.collectAsState()
-    val context = LocalContext.current
+fun ClassroomScreen(classrooms: ClassroomFeature, schedule: ScheduleFeature, onBack: () -> Unit) {
+    val model = viewModel { ClassroomEntry(classrooms.newSearch()) }
+    val config by schedule.jwglConfig.collectAsState()
+    val settings by schedule.settings.collectAsState()
+    val state by model.search.state.collectAsState()
+    ClassroomContent(config, settings, state, model::submit, model::more, model.search::reset, onBack)
+    ClassroomBrowser(model.search, state as? Browser, model::onBrowserResult)
+}
 
+private class ClassroomEntry(val search: ClassroomSearch) : ViewModel() {
+    fun submit(query: ClassroomQuery, manual: Boolean) {
+        viewModelScope.launch { search.submit(query, manual) }
+    }
+
+    fun more() { viewModelScope.launch { search.loadNext() } }
+
+    fun onBrowserResult(request: Browser, json: String, cookie: String) {
+        viewModelScope.launch { search.browserResult(request, json, cookie) }
+    }
+}
+
+@Composable
+internal fun ClassroomContent(
+    config: JwglConfig,
+    settings: AppSettings,
+    state: ClassroomState,
+    onQuery: (ClassroomQuery, Boolean) -> Unit,
+    onMore: () -> Unit,
+    onReset: () -> Unit,
+    onBack: () -> Unit
+) {
     val todayWeek = remember(settings.weekStartMillis, settings.totalWeeks) {
         Weeks.currentWeek(settings.weekStartMillis, settings.totalWeeks)
     }
@@ -84,51 +107,48 @@ fun ClassroomScreen(vm: MainViewModel, onBack: () -> Unit) {
         mutableStateOf(setOf(if (todayWeek > 0) todayWeek else 1))
     }
     var selectedPeriods by remember { mutableStateOf(setOf(1, 2)) }
-    var dayOfWeek by remember { mutableStateOf(if (Weeks.todayIndex() in 1..7) Weeks.todayIndex() else 1) }
+    var dayOfWeek by remember { mutableIntStateOf(if (Weeks.todayIndex() in 1..7) Weeks.todayIndex() else 1) }
     var keyword by remember { mutableStateOf("") }
     var minSeats by remember { mutableStateOf("") }
 
-    var loading by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("") }
-    var ok by remember { mutableStateOf(false) }
-    var results by remember { mutableStateOf<List<Classroom>>(emptyList()) }
-    var silentReq by remember { mutableStateOf<SilentClassroomReq?>(null) }
-
-    LaunchedEffect(silentReq?.id) {
-        val req = silentReq ?: return@LaunchedEffect
-        delay(18_000)
-        if (silentReq?.id == req.id) {
-            silentReq = null
-            loading = false
-            ok = false
-            status = "后台自动查询超时，请尝试点「网页模式」或先在「教务同步」重新登录"
+    val loading = state is ClassroomState.Searching || state is Browser
+    val available = state as? ClassroomState.Available
+    var teachingOnly by remember { mutableStateOf(false) }
+    val results = if (teachingOnly) available?.teaching.orEmpty() else available?.active.orEmpty()
+    val term = TermSpec.fromJwgl(config.xnm, config.xqm)
+    val receivedLabel = available?.let { hit ->
+        val time = DateTimeFormatter.ofPattern("HH:mm:ss")
+            .format(Instant.ofEpochMilli(hit.checkedAt).atZone(TermCalculator.campusZone))
+        val total = hit.total?.let { " / $it" }.orEmpty()
+        "$time · 已读取 ${hit.received}$total 条场地记录"
+    }
+    val ok = state !is ClassroomState.Error
+    val status = when (state) {
+        ClassroomState.Ready, ClassroomState.Searching -> ""
+        is ClassroomState.Available -> receivedLabel.orEmpty()
+        is ClassroomState.Empty -> "该时段没有空闲教室，换个周次 / 节次试试"
+        is Browser -> if (state.visible) "正在打开教务页面…" else "正在后台同步教务菜单状态并查询…"
+        is ClassroomState.Error -> when (state.reason) {
+            Failure.DENIED -> "教务系统拒绝了本次查询，请在教务网页确认权限"
+            Failure.INVALID_FILTERS -> "请至少选择一个周次和一个节次"
+            Failure.LOGIN_REQUIRED -> "请先到「我的 → 教务同步」登录一次"
+            Failure.BAD_RESPONSE -> "教务返回的数据无法识别，请尝试网页模式"
+            Failure.TIMEOUT -> "查询超时，请尝试网页模式或重新登录"
+            Failure.CANCELLED -> "已取消网页查询"
+            Failure.WEB_UNAVAILABLE -> "无法打开教务页面，请稍后重试"
         }
     }
-
-    // 网页模式查询（最可靠，等价于用户在网页里点进该菜单）
-    val webLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { res ->
-        if (res.resultCode == Activity.RESULT_OK) {
-            val json = res.data?.getStringExtra(ClassroomWebActivity.EXTRA_RESULT_JSON).orEmpty()
-            val liveCookie = res.data?.getStringExtra(ClassroomWebActivity.EXTRA_COOKIE).orEmpty()
-            if (liveCookie.isNotBlank()) vm.saveRefreshedJwglCookie(liveCookie, config.xnm, config.xqm)
-            val list = ClassroomClient().parse(json)
-            loading = false
-            if (list.isEmpty()) {
-                ok = false
-                status = "该时段没有空闲教室，换个周次 / 节次试试"
-                results = emptyList()
-            } else {
-                ok = true
-                status = "共 ${list.size} 间空闲教室"
-                results = list
-            }
-        } else {
-            loading = false
-            ok = false
-            status = "已取消网页查询"
-        }
+    fun request(manual: Boolean) {
+        val auto = TermCalculator.autoTerm()
+        onQuery(
+            ClassroomQuery(
+                year = config.xnm.ifBlank { auto.xnm.toString() },
+                term = config.xqm.ifBlank { auto.jwglXqm },
+                weeks = selectedWeeks, periods = selectedPeriods, dayOfWeek = dayOfWeek,
+                keyword = keyword, minSeats = minSeats.toIntOrNull() ?: 0
+            ),
+            manual
+        )
     }
 
     val periodNames = listOf(
@@ -141,7 +161,7 @@ fun ClassroomScreen(vm: MainViewModel, onBack: () -> Unit) {
         topBar = {
             LiquidTopBar(
                 title = "空闲教室",
-                subtitle = if (results.isEmpty()) "按周次 / 星期 / 节次查询" else "共 ${results.size} 间",
+                subtitle = term.label,
                 onBack = onBack
             )
         }
@@ -245,86 +265,14 @@ fun ClassroomScreen(vm: MainViewModel, onBack: () -> Unit) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         GlassButton(
                             text = if (loading) "查询中…" else "直接查询",
-                            onClick = {
-                                if (loading) return@GlassButton
-                                if (selectedWeeks.isEmpty() || selectedPeriods.isEmpty()) {
-                                    ok = false
-                                    status = "请至少选择一个周次和一个节次"
-                                    return@GlassButton
-                                }
-                                loading = true
-                                ok = false
-                                status = "正在查询…"
-                                vm.queryClassrooms(
-                                    year = config.xnm,
-                                    term = config.xqm,
-                                    weeks = selectedWeeks,
-                                    periods = selectedPeriods,
-                                    dayOfWeek = dayOfWeek,
-                                    keyword = keyword.trim(),
-                                    minSeats = minSeats.toIntOrNull() ?: 0
-                                ) { success, msg, list ->
-                                    if (success || msg.contains("没有空闲教室")) {
-                                        loading = false
-                                        ok = success
-                                        status = msg
-                                        results = list
-                                    } else {
-                                        // 纯 HTTP 受教务菜单会话或 Cookie 限制时，自动在后台静默用隐藏 WebView 完成菜单初始化并查询，不用用户跳转或手动点网页模式
-                                        status = "正在后台同步教务菜单状态并查询…"
-                                        val w = selectedWeeks
-                                        val p = selectedPeriods
-                                        val d = dayOfWeek
-                                        val kw = keyword.trim()
-                                        val ms = minSeats.toIntOrNull() ?: 0
-                                        vm.getSavedJwglCookie { savedCookie ->
-                                            val auto = TermCalculator.autoTerm()
-                                            silentReq = SilentClassroomReq(
-                                                year = config.xnm.ifBlank { auto.xnm.toString() },
-                                                term = config.xqm.ifBlank { auto.jwglXqm },
-                                                zcd = ClassroomClient.weekMask(w),
-                                                jcd = ClassroomClient.periodMask(p),
-                                                xqj = d,
-                                                keyword = kw,
-                                                minSeats = ms,
-                                                seedCookie = savedCookie
-                                            )
-                                        }
-                                    }
-                                }
-                            },
+                            onClick = { request(false) },
                             primary = true,
                             enabled = !loading,
                             modifier = Modifier.weight(1f)
                         )
                         GlassButton(
                             text = "网页模式",
-                            onClick = {
-                                if (loading) return@GlassButton
-                                if (selectedWeeks.isEmpty() || selectedPeriods.isEmpty()) {
-                                    ok = false
-                                    status = "请至少选择一个周次和一个节次"
-                                    return@GlassButton
-                                }
-                                loading = true
-                                ok = false
-                                status = "正在打开教务页面…"
-                                val zcd = ClassroomClient.weekMask(selectedWeeks)
-                                val jcd = ClassroomClient.periodMask(selectedPeriods)
-                                webLauncher.launch(
-                                    Intent(context, ClassroomWebActivity::class.java)
-                                        .putExtra(ClassroomWebActivity.EXTRA_YEAR, config.xnm)
-                                        .putExtra(ClassroomWebActivity.EXTRA_TERM, config.xqm)
-                                        .putExtra(ClassroomWebActivity.EXTRA_ZCD, zcd)
-                                        .putExtra(ClassroomWebActivity.EXTRA_JCD, jcd)
-                                        .putExtra(ClassroomWebActivity.EXTRA_XQJ, dayOfWeek)
-                                        .putExtra(ClassroomWebActivity.EXTRA_KEYWORD, keyword.trim())
-                                        .putExtra(
-                                            ClassroomWebActivity.EXTRA_MIN_SEATS,
-                                            minSeats.toIntOrNull() ?: 0
-                                        )
-                                )
-                            },
+                            onClick = { request(true) },
                             enabled = !loading,
                             modifier = Modifier.weight(1f)
                         )
@@ -339,8 +287,7 @@ fun ClassroomScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 dayOfWeek = if (Weeks.todayIndex() in 1..7) Weeks.todayIndex() else 1
                                 keyword = ""
                                 minSeats = ""
-                                results = emptyList()
-                                status = ""
+                                onReset()
                             },
                             enabled = !loading,
                             modifier = Modifier.fillMaxWidth()
@@ -348,7 +295,7 @@ fun ClassroomScreen(vm: MainViewModel, onBack: () -> Unit) {
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "「直接查询」走接口，「网页模式」在教务页面内查询——后者更稳，教务要求先进菜单才能查。",
+                        "课表空闲不代表场地开放，使用前请确认现场安排。",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -376,22 +323,37 @@ fun ClassroomScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
             }
 
-            if (results.isNotEmpty()) {
+            if (available != null) {
                 item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("查询结果", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.width(8.dp))
-                        GlassChip(
-                            label = "第 ${selectedWeeks.sorted().joinToString(",")} 周 · 周${dayNames[dayOfWeek - 1]} · 第 ${selectedPeriods.sorted().joinToString(",")} 节",
-                            selected = false,
-                            onClick = {}
+                    val query = available.query
+                    Text(
+                        "第 ${query.weeks.sorted().joinToString(",")} 周 · 周${dayNames[query.dayOfWeek - 1]} · 第 ${query.periods.sorted().joinToString(",")} 节",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GlassChip("全部场地 ${available.active.size}", !teachingOnly, { teachingOnly = false })
+                        GlassChip("教室类 ${available.teaching.size}", teachingOnly, { teachingOnly = true })
+                    }
+                    if (available.retiredCount > 0) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "已隐藏 ${available.retiredCount} 条标记为「废除」的记录",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    if (results.isEmpty()) {
+                        Text("已加载的场地中暂无匹配结果", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (available.more) {
+                        Spacer(Modifier.height(10.dp))
+                        MoreRooms(available, onMore)
+                    }
                 }
-                items(results, key = { it.id }) { room ->
-                    ClassroomCard(room)
-                }
-            } else if (!loading) {
+                items(results, key = { it.id }) { room -> ClassroomCard(room) }
+                if (available.more && results.isNotEmpty()) item { MoreRooms(available, onMore) }
+            } else if (state == ClassroomState.Ready) {
                 item {
                     GlassCard(contentPadding = PaddingValues(18.dp)) {
                         Text("还没有结果", style = MaterialTheme.typography.titleMedium)
@@ -406,166 +368,6 @@ fun ClassroomScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
         }
     }
-
-    // 隐藏后台 WebView 兜底：同源打开空闲教室页后立即用同步 XHR 查询，并回写 Cookie
-    silentReq?.let { req ->
-        key(req.id) {
-            SilentClassroomWebRunner(
-                req = req,
-                onResult = { json, liveCookie ->
-                    if (liveCookie.isNotBlank()) {
-                        vm.saveRefreshedJwglCookie(liveCookie, req.year, req.term)
-                    }
-                    silentReq = null
-                    loading = false
-                    if (json.trimStart().startsWith("{")) {
-                        val list = ClassroomClient().parse(json)
-                        if (list.isEmpty()) {
-                            ok = false
-                            status = "该时段没有空闲教室，换个周次 / 节次试试"
-                            results = emptyList()
-                        } else {
-                            ok = true
-                            status = "共 ${list.size} 间空闲教室"
-                            results = list
-                        }
-                    } else {
-                        ok = false
-                        status = "教务接口未返回数据：请点「网页模式」或到「教务同步」重新登录一次"
-                    }
-                },
-                onNeedLogin = {
-                    silentReq = null
-                    loading = false
-                    ok = false
-                    status = "教务登录态已失效，请先到「我的 → 教务同步」重新登录一次"
-                }
-            )
-        }
-    }
-}
-
-private data class SilentClassroomReq(
-    val id: Long = System.nanoTime(),
-    val year: String,
-    val term: String,
-    val zcd: Int,
-    val jcd: Int,
-    val xqj: Int,
-    val keyword: String,
-    val minSeats: Int,
-    val seedCookie: String
-)
-
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-private fun SilentClassroomWebRunner(
-    req: SilentClassroomReq,
-    onResult: (String, String) -> Unit,
-    onNeedLogin: () -> Unit
-) {
-    AndroidView(
-        modifier = Modifier
-            .size(1.dp)
-            .alpha(0f),
-        factory = { ctx ->
-            var fired = false
-            var loginTimerPosted = false
-            WebView(ctx).apply {
-                MjuLinks.applyHardenedSettings(
-                    settings,
-                    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
-                        "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
-                )
-                val cm = CookieManager.getInstance()
-                cm.setAcceptCookie(true)
-                cm.setAcceptThirdPartyCookies(this, true)
-                if (req.seedCookie.isNotBlank()) {
-                    req.seedCookie.split(";").forEach { part ->
-                        val kv = part.trim()
-                        if (kv.contains("=")) cm.setCookie("http://jwgl.mju.edu.cn", kv)
-                    }
-                    cm.flush()
-                }
-
-                addJavascriptInterface(
-                    object {
-                        @JavascriptInterface
-                        fun onJson(json: String) {
-                            val live = CookieManager.getInstance()
-                                .getCookie("http://jwgl.mju.edu.cn")
-                                .orEmpty()
-                            post { onResult(json, live) }
-                        }
-                    },
-                    "MjuBridge"
-                )
-
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(
-                        view: WebView,
-                        request: WebResourceRequest
-                    ): Boolean = !MjuLinks.allowedJwglOnly(request.url.toString())
-
-                    override fun shouldInterceptRequest(
-                        view: WebView?,
-                        request: WebResourceRequest?
-                    ): WebResourceResponse? {
-                        val target = request?.url?.toString().orEmpty()
-                        if (target.isNotBlank() && !MjuLinks.allowedJwglOnly(target)) {
-                            return MjuLinks.forbiddenResponse()
-                        }
-                        return super.shouldInterceptRequest(view, request)
-                    }
-
-                    override fun onReceivedSslError(
-                        view: WebView?,
-                        handler: SslErrorHandler?,
-                        error: SslError?
-                    ) {
-                        handler?.cancel()
-                    }
-
-                    override fun onPageFinished(view: WebView, url: String?) {
-                        super.onPageFinished(view, url)
-                        val u = url.orEmpty()
-                        CookieManager.getInstance().flush()
-                        if (u.contains("cdjy_cxKxcdlb") && !u.contains("authserver") && !u.contains("login_slogin")) {
-                            if (fired) return
-                            fired = true
-                            view.postDelayed({
-                                val js = ClassroomWebActivity.buildQueryJs(
-                                    year = req.year,
-                                    term = req.term,
-                                    zcd = req.zcd,
-                                    jcd = req.jcd,
-                                    xqj = req.xqj,
-                                    keyword = req.keyword,
-                                    minSeats = req.minSeats,
-                                    buildingId = ""
-                                )
-                                view.evaluateJavascript(js) { }
-                            }, 800)
-                        } else if ((u.contains("authserver") || u.contains("login_slogin")) && !loginTimerPosted) {
-                            loginTimerPosted = true
-                            // 给 CASTGC 自动免密回跳留 2.5 秒窗口；若仍停在认证页说明需要重新手动登录
-                            view.postDelayed({
-                                val curUrl = view.url.orEmpty()
-                                if (!fired && (curUrl.contains("authserver") || curUrl.contains("login_slogin"))) {
-                                    onNeedLogin()
-                                }
-                            }, 2500)
-                        }
-                    }
-                }
-
-                loadUrl(
-                    "http://jwgl.mju.edu.cn/jwglxt/cdjy/cdjy_cxKxcdlb.html" +
-                        "?gnmkdm=N2155&layout=default"
-                )
-            }
-        }
-    )
 }
 
 @Composable
@@ -610,6 +412,27 @@ private fun SmallToggle(
 }
 
 @Composable
+private fun MoreRooms(result: ClassroomState.Available, onMore: () -> Unit) {
+    if (result.nextFailed) {
+        Text(
+            "后续结果未能加载，已保留前面的场地。如有变动请重新查询。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error
+        )
+    }
+    GlassButton(
+        text = when {
+            result.loadingNext -> "正在加载…"
+            result.nextFailed -> "重试下一页"
+            else -> "加载下一页"
+        },
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onMore,
+        enabled = !result.loadingNext
+    )
+}
+
+@Composable
 private fun ClassroomCard(room: Classroom) {
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
@@ -648,10 +471,10 @@ private fun ClassroomCard(room: Classroom) {
                 )
                 Text(
                     listOf(
-                        if (room.code.isNotBlank()) "编号 ${room.code}" else "",
                         room.building,
+                        room.category,
                         room.campus,
-                        room.category
+                        if (room.code.isNotBlank()) "编号 ${room.code}" else ""
                     ).filter { it.isNotBlank() }.joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

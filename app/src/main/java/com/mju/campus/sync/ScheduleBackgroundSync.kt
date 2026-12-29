@@ -12,11 +12,10 @@ import androidx.core.app.NotificationManagerCompat
 import com.mju.campus.MainActivity
 import com.mju.campus.R
 import com.mju.campus.data.AppRepository
-import com.mju.campus.data.CourseSource
 import com.mju.campus.data.ScheduleDiff
-import com.mju.campus.data.SecureStore
-import com.mju.campus.data.jwglxt.JwglSessionManager
-import com.mju.campus.data.jwglxt.JwglxtClient
+import com.mju.campus.feature.academic.TimetableRefresh
+import com.mju.campus.notify.ClassReminders
+import com.mju.campus.notify.ReminderAlarms
 import com.mju.campus.widget.WidgetRefresher
 import kotlinx.coroutines.flow.first
 
@@ -83,46 +82,10 @@ object ScheduleBackgroundSync {
      */
     suspend fun runOnce(context: Context): Boolean {
         val repo = AppRepository.get(context)
-        val settings = repo.settings.first()
-        if (!settings.autoCheckSchedule) return false
-        val config = repo.jwglConfig.first()
-
-        val oldAll = repo.courses.first()
-        val old = oldAll.filter { it.source == CourseSource.JWGL }
-        if (old.isEmpty()) return false // 还没同步过课表，没有比对基准
-
-        // ---- 拉新数据：先用会话，会话废了再用单飞管理器续期 ----
-        var list = emptyList<com.mju.campus.data.Course>()
-        val cookie = JwglSessionManager.ensureCookie(repo, forceRefresh = false).orEmpty()
-        if (cookie.isNotBlank()) {
-            list = runCatching {
-                JwglxtClient().fetchCoursesWithCookie(cookie, config.xnm, config.xqm)
-            }.getOrDefault(emptyList())
-        }
-
-        if (list.isEmpty()) {
-            val fresh = JwglSessionManager.ensureCookie(repo, forceRefresh = true)
-            if (!fresh.isNullOrBlank()) {
-                list = runCatching {
-                    JwglxtClient().fetchCoursesWithCookie(fresh, config.xnm, config.xqm)
-                }.getOrDefault(emptyList())
-            }
-        }
-
-        if (list.isEmpty()) return false
-
-        // ---- 比对 ----
-        val changes = ScheduleDiff.diff(old, list)
-        if (changes.isEmpty()) {
-            // 内容没变也更新一下时间戳，避免每次前台都判定"该同步了"
-            repo.markJwglSynced()
-            return false
-        }
-
-        repo.replaceSyncedCourses(list)
-        repo.markJwglSynced()
-        runCatching { WidgetRefresher.refresh(context) }
-
+        val changes = TimetableRefresh.run(repo, scheduled = true) ?: return false
+        if (changes.isEmpty()) return false
+        WidgetRefresher.refresh(context)
+        ClassReminders.reschedule(context)
         notify(context, changes)
         return true
     }
@@ -156,7 +119,7 @@ object ScheduleBackgroundSync {
             .setContentIntent(pi)
             .build()
 
-        runCatching { NotificationManagerCompat.from(context).notify(1001, n) }
+        ReminderAlarms.postIfAllowed(context, 1001, n)
     }
 
     private fun ensureChannel(context: Context) {

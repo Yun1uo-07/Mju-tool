@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,7 +50,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import com.mju.campus.ui.MainViewModel
+import com.mju.campus.feature.study.StudyFeature
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassDivider
 import com.mju.campus.ui.theme.GlassTextButton
@@ -67,9 +66,9 @@ import com.mju.campus.ui.theme.LiquidColors
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChaoxingLoginSheet(
-    vm: MainViewModel,
+    learning: StudyFeature,
     onDismiss: () -> Unit,
-    onLoggedIn: (cookie: String) -> Unit
+    onLoggedIn: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
@@ -85,7 +84,7 @@ fun ChaoxingLoginSheet(
 
     // 自动回填上次本机加密记住的手机号和密码
     LaunchedEffect(Unit) {
-        val saved = vm.loadSavedChaoxingLogin()
+        val saved = learning.loadSavedChaoxingLogin()
         if (saved != null) {
             if (phone.isBlank()) phone = saved.phone
             if (password.isBlank()) password = saved.password
@@ -97,13 +96,8 @@ fun ChaoxingLoginSheet(
         ActivityResultContracts.StartActivityForResult()
     ) { res ->
         if (res.resultCode == Activity.RESULT_OK) {
-            val ck = res.data?.getStringExtra(ChaoxingLoginActivity.EXTRA_COOKIE).orEmpty()
-            if (ck.isNotBlank()) {
-                onLoggedIn(ck)
-                onDismiss()
-            } else {
-                errorMsg = "网页登录未返回有效会话，请重试"
-            }
+            onLoggedIn()
+            onDismiss()
         }
     }
 
@@ -251,14 +245,14 @@ fun ChaoxingLoginSheet(
                     busy = true
                     errorMsg = null
                     suggestWeb = false
-                    vm.loginChaoxingNative(
+                    learning.loginChaoxingNative(
                         phone = phone,
                         password = password,
                         rememberPassword = rememberPwd
-                    ) { ok, msg, cookie, webHint ->
+                    ) { ok, msg, webHint ->
                         busy = false
-                        if (ok && !cookie.isNullOrBlank()) {
-                            onLoggedIn(cookie)
+                        if (ok) {
+                            onLoggedIn()
                             onDismiss()
                         } else {
                             errorMsg = msg

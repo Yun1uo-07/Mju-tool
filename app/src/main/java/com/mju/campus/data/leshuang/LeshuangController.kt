@@ -17,19 +17,13 @@ import kotlinx.serialization.json.Json
  *   且严格禁用个人余额查询、余额下单与停机操作，付款统一跳转微信官方。
  * - 个人绑定模式（可选）：用户自行绑定个人 `userId`，额外解锁个人余额与余额直付。
  */
-class LeshuangController(private val repo: AppRepository) {
+internal class LeshuangController(private val repo: AppRepository) : LeshuangOrderPort {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val tokenLock = Mutex()
-    private val floorCache = java.util.concurrent.ConcurrentHashMap<String, List<LeshuangMachine>>()
-    private val districtCache = java.util.concurrent.ConcurrentHashMap<String, List<LeshuangMachine>>()
 
     @Volatile
     private var cachedCred: LeshuangCredential? = null
-
-    fun cachedFloor(floorName: String): List<LeshuangMachine> = floorCache[floorName].orEmpty()
-
-    fun cachedDistrict(district: String): List<LeshuangMachine> = districtCache[district].orEmpty()
 
     private suspend fun loadCred(): LeshuangCredential = tokenLock.withLock {
         cachedCred?.let { return it }
@@ -198,18 +192,14 @@ class LeshuangController(private val repo: AppRepository) {
     suspend fun queryFloor(floorName: String): List<LeshuangMachine> = withContext(Dispatchers.IO) {
         val sns = LeshuangCatalog.BY_FLOOR[floorName].orEmpty()
         if (sns.isEmpty()) return@withContext emptyList()
-        val result = withReadOnlyToken { LeshuangClient.getMachines(it, sns, concurrency = 4) }
-        floorCache[floorName] = result
-        result
+        withReadOnlyToken { LeshuangClient.getMachines(it, sns, concurrency = 4) }
     }
 
     suspend fun queryDistrict(district: String): List<LeshuangMachine> = withContext(Dispatchers.IO) {
         val sns = LeshuangCatalog.floorsForDistrict(district)
             .flatMap { LeshuangCatalog.BY_FLOOR[it].orEmpty() }
             .distinct()
-        val result = withReadOnlyToken { LeshuangClient.getMachines(it, sns, concurrency = 8) }
-        districtCache[district] = result
-        result
+        withReadOnlyToken { LeshuangClient.getMachines(it, sns, concurrency = 8) }
     }
 
     suspend fun querySingleMachine(rawQrOrSn: String): LeshuangMachine = withContext(Dispatchers.IO) {
@@ -218,46 +208,25 @@ class LeshuangController(private val repo: AppRepository) {
         withReadOnlyToken { LeshuangClient.getMachine(it, sn) }
     }
 
-    suspend fun buyAndStart(machine: LeshuangMachine, tier: LeshuangPriceTier): LeshuangActiveOrder =
-        withContext(Dispatchers.IO) {
-            val latest = withPersonalToken { LeshuangClient.getMachine(it, machine.sn) }
-            if (!latest.online) throw LeshuangException("设备 ${machine.sn} 当前离线")
-            if (!latest.isIdle) throw LeshuangException("设备 ${machine.sn} 当前${latest.stateLabel}")
+    override suspend fun account(): LeshuangConfig = repo.leshuangConfig.first()
 
-            val profile = refreshProfile()
-            if (profile.total + 1e-6 < tier.effectivePrice) {
-                throw LeshuangException(
-                    "余额不足：需要 ¥%.2f，当前余额 ¥%.2f".format(tier.effectivePrice, profile.total)
-                )
-            }
+    override suspend fun latest(sn: Int) = withPersonalToken { LeshuangClient.getMachine(it, sn) }
 
-            val created = withPersonalToken {
-                LeshuangClient.createOrder(it, tier.priceId, machine.sn, tier.effectivePrice)
-            }
-            withPersonalToken { LeshuangClient.startMachine(it, created.orderId) }
+    override suspend fun currentBalance(): Double = refreshProfile().total
 
-            val active = LeshuangActiveOrder(
-                orderId = created.orderId,
-                sn = machine.sn,
-                address = latest.address,
-                priceName = tier.name,
-                money = tier.effectivePrice,
-                durationMinutes = tier.times.coerceAtLeast(1),
-                startedAtMillis = System.currentTimeMillis()
-            )
-            repo.updateLeshuangConfig { it.copy(activeOrder = active) }
-            runCatching { refreshProfile() }
-            active
+    // 只有前置只读检查可以在会话过期后再查一次。写命令直接发送一次。
+    override suspend fun create(machine: LeshuangMachine, tier: LeshuangPriceTier) =
+        LeshuangClient.createOrder(ensurePersonalToken(), tier.priceId, machine.sn, tier.effectivePrice).orderId
+
+    override suspend fun start(orderId: String) = LeshuangClient.startMachine(ensurePersonalToken(), orderId)
+
+    override suspend fun stop(orderId: String) = LeshuangClient.stopMachine(ensurePersonalToken(), orderId)
+
+    override suspend fun replaceOrder(expected: LeshuangActiveOrder?, new: LeshuangActiveOrder?) {
+        repo.updateLeshuangConfig { config ->
+            check(config.isBound && config.activeOrder == expected) { "账号或订单有变化，请重新确认" }
+            config.copy(activeOrder = new)
         }
-
-    suspend fun stopActiveOrder(orderId: String) = withContext(Dispatchers.IO) {
-        withPersonalToken { LeshuangClient.stopMachine(it, orderId) }
-        repo.updateLeshuangConfig { it.copy(activeOrder = null) }
-        runCatching { refreshProfile() }
-    }
-
-    suspend fun clearActiveOrderLocal() {
-        repo.updateLeshuangConfig { it.copy(activeOrder = null) }
     }
 
     suspend fun setPinnedFloor(floorName: String) {
@@ -269,6 +238,7 @@ class LeshuangController(private val repo: AppRepository) {
     }
 
     companion object {
+        const val DEFAULT_CONFIG_URL = LeshuangClient.DEFAULT_GITHUB_CONFIG_URL
         private const val SHARED_REFRESH_TTL_MS = 24L * 60L * 60L * 1000L
     }
 }

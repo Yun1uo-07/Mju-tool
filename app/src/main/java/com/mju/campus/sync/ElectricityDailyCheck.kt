@@ -8,16 +8,17 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import com.mju.campus.MainActivity
 import com.mju.campus.R
 import com.mju.campus.data.AppRepository
 import com.mju.campus.data.whq.WhqElecClient
-import com.mju.campus.data.whq.WhqRoom
-import com.mju.campus.data.whq.WhqRoomCatalog
-import kotlinx.coroutines.flow.first
+import com.mju.campus.data.whq.resolvedWhqRoom
+import com.mju.campus.notify.ReminderAlarms
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 固定宿舍电费的每日检查。
@@ -60,45 +61,28 @@ object ElectricityDailyCheck {
         if (enabled) schedule(context) else cancel(context)
     }
 
+    private val dailyCheckLock = Mutex()
+
     /** 由 [ElectricityCheckReceiver] 在后台调用。返回是否发了低电量通知。 */
-    suspend fun runOnce(context: Context): Boolean {
+    suspend fun runOnce(context: Context): Boolean = dailyCheckLock.withLock {
         val repo = AppRepository.get(context)
         val config = repo.whqConfig.first()
         if (!config.dailyCheck || !config.hasRoom) return false
 
-        val configuredRoom = WhqRoom(
-            areaId = config.areaId,
-            areaName = config.areaName,
-            buildingId = config.buildingId,
-            buildingName = config.buildingName,
-            roomId = config.roomId,
-            roomName = config.roomName
-        )
-        val room = WhqRoomCatalog.resolve(
-            context = context,
-            areaId = configuredRoom.areaId,
-            buildingId = configuredRoom.buildingId,
-            roomId = configuredRoom.roomId,
-            buildingName = configuredRoom.buildingName,
-            roomName = configuredRoom.roomName
-        ) ?: configuredRoom
-        if (room != configuredRoom) {
-            repo.saveWhqRoom(room)
-        }
+        val room = repo.resolvedWhqRoom(context, config) ?: return false
         val reading = runCatching { WhqElecClient.query(room) }.getOrNull() ?: return false
+        if (!repo.saveWhqReading(room, reading.balance, reading.checkedAt, daily = true)) return false
+
+        // 请求期间可能切换了房间、阈值或提醒开关。只有成功交给系统后才记为已提醒。
+        val current = repo.whqConfig.first()
         val now = System.currentTimeMillis()
-        val low = reading.balance < config.threshold
-        val alreadyNotifiedToday = sameDay(config.lastNotifiedAt, now)
-        repo.saveWhqReading(
-            balance = reading.balance,
-            checkedAt = now,
-            notifiedAt = if (low && !alreadyNotifiedToday) now else null
-        )
-        if (low && !alreadyNotifiedToday) {
-            notifyLow(context, config.roomLabel, reading.balance, config.threshold)
-            return true
-        }
-        return false
+        if (!current.dailyCheck || current.areaId != room.areaId || current.buildingId != room.buildingId ||
+            current.roomId != room.roomId || current.lastCheck != reading.checkedAt ||
+            reading.balance >= current.threshold || sameDay(current.lastNotifiedAt, now)
+        ) return false
+        if (!notifyLow(context, current.roomLabel, reading.balance, current.threshold)) return false
+        repo.markWhqNotified(room, now)
+        true
     }
 
     private fun nextCheckAt(now: Long = System.currentTimeMillis()): Long {
@@ -121,9 +105,8 @@ object ElectricityDailyCheck {
             ca.get(Calendar.DAY_OF_YEAR) == cb.get(Calendar.DAY_OF_YEAR)
     }
 
-    private fun notifyLow(context: Context, roomLabel: String, balance: Double, threshold: Double) {
+    private fun notifyLow(context: Context, roomLabel: String, balance: Double, threshold: Double): Boolean {
         ensureChannel(context)
-        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
         val intent = Intent(context, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             putExtra(MainActivity.EXTRA_OPEN, "electricity")
@@ -157,7 +140,7 @@ object ElectricityDailyCheck {
             .setAutoCancel(true)
             .setContentIntent(pi)
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify(2001, notification) }
+        return ReminderAlarms.postIfAllowed(context, 2001, notification)
     }
 
     private fun ensureChannel(context: Context) {

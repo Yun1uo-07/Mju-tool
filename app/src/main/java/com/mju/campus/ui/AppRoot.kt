@@ -107,11 +107,11 @@ fun AppRoot(
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            vm.autoSyncIfStale()
+            vm.academic.autoSyncIfStale()
         }
     }
 
-    val onboardingCompleted by vm.onboardingCompleted.collectAsState()
+    val onboardingCompleted by vm.preferences.onboardingCompleted.collectAsState()
     var autoOnboardingTriggered by rememberSaveable { mutableStateOf(false) }
 
     // 仅针对全新安装（onboardingCompleted == false 且无桌面快捷方式直达）自动进入 5 步初次设置向导；
@@ -135,9 +135,9 @@ fun AppRoot(
             LiquidTab("profile", "我的", Icons.Filled.Person)
         )
     }
-    val courses by vm.courses.collectAsState()
-    val settings by vm.settings.collectAsState()
-    val selectedTerm by vm.selectedTerm.collectAsState()
+    val courses by vm.schedule.courses.collectAsState()
+    val settings by vm.schedule.settings.collectAsState()
+    val selectedTerm by vm.schedule.selectedTerm.collectAsState()
     var pendingMapRoom by remember { mutableStateOf<String?>(null) }
     var navState by remember { mutableStateOf<NavLiveState?>(null) }
     var stopNavTrigger by remember { mutableIntStateOf(0) }
@@ -224,7 +224,7 @@ fun AppRoot(
                 ) {
                     composable("schedule") {
                         ScheduleScreen(
-                            vm = vm,
+                            schedule = vm.schedule,
                             openTodayTrigger = openTodayTrigger,
                             onNavigateToRoom = { room ->
                                 pendingMapRoom = room
@@ -234,7 +234,7 @@ fun AppRoot(
                     }
                     composable("campus") {
                         CampusHubScreen(
-                            vm = vm,
+                            overview = vm.overview,
                             onOpenPickup = { navController.navigate("pickup") },
                             onOpenElectricity = { navController.navigate("electricity") },
                             onOpenShower = { navController.navigate("shower") },
@@ -264,11 +264,11 @@ fun AppRoot(
                             onBack = { navController.popBackStack() }
                         )
                     }
-                    composable("chaoxing") { ChaoxingScreen(vm) }
-                    composable("notes") { NotesScreen(vm, onBack = { navController.popBackStack() }) }
+                    composable("chaoxing") { ChaoxingScreen(vm.solver, vm.learning, vm.questions) }
+                    composable("notes") { NotesScreen(vm.schedule, onBack = { navController.popBackStack() }) }
                     composable("pickup") {
                         PickupScreen(
-                            vm = vm,
+                            pickupController = vm.pickupController,
                             onBack = { navController.popBackStack() },
                             onOpenExpressGuide = { navController.navigate("pickup_guide") },
                             onNavigateToMap = { target ->
@@ -279,7 +279,7 @@ fun AppRoot(
                     }
                     composable("pickup_guide") {
                         CampusExpressGuideScreen(
-                            vm = vm,
+                            pickupController = vm.pickupController,
                             onNavigateToMap = { target ->
                                 pendingMapRoom = target
                                 navController.navigate("map") { launchSingleTop = true }
@@ -289,20 +289,23 @@ fun AppRoot(
                     }
                     composable("reserve") {
                         ReserveScreen(
-                            vm = vm,
+                            reserveController = vm.reserveController,
                             onBack = { navController.popBackStack() },
                             onOpenRecords = { navController.navigate("reserve_records") }
                         )
                     }
                     composable("reserve_records") {
                         ReserveRecordsScreen(
-                            vm = vm,
+                            reserveController = vm.reserveController,
                             onBack = { navController.popBackStack() }
                         )
                     }
                     composable("onboarding") {
                         OnboardingScreen(
-                            vm = vm,
+                            overview = vm.overview,
+                            preferences = vm.preferences,
+                            schedule = vm.schedule,
+                            learning = vm.learning,
                             onOpenJiaowu = { navController.navigate("jiaowu") },
                             onOpenPickup = { navController.navigate("pickup") },
                             onOpenElectricity = { navController.navigate("electricity") },
@@ -317,18 +320,29 @@ fun AppRoot(
                     }
                     composable("profile") {
                         ProfileScreen(
-                            vm = vm,
+                            preferences = vm.preferences,
+                            schedule = vm.schedule,
+                            results = vm.results,
                             onOpenJiaowu = { navController.navigate("jiaowu") },
                             onOpenWidgetStudio = { navController.navigate("widget_studio") },
                             onOpenOnboarding = { navController.navigate("onboarding") }
                         )
                     }
-                    composable("jiaowu") { JiaowuScreen(vm, onBack = { navController.popBackStack() }) }
-                    composable("grades") { GradesScreen(vm, onBack = { navController.popBackStack() }) }
-                    composable("grades_progress") {
-                        GradesScreen(vm, onBack = { navController.popBackStack() }, initialTab = 1)
+                    composable("jiaowu_portal") {
+                        JiaowuScreen(vm.schedule, vm.academic, onBack = { navController.popBackStack() }, openPortal = true)
                     }
-                    composable("exams") { ExamsScreen(vm, onBack = { navController.popBackStack() }) }
+                    composable("jiaowu") { JiaowuScreen(vm.schedule, vm.academic, onBack = { navController.popBackStack() }) }
+                    composable("grades") { GradesScreen(vm.results, vm.schedule, onBack = { navController.popBackStack() }) }
+                    composable("grades_progress") {
+                        GradesScreen(vm.results, vm.schedule, onBack = { navController.popBackStack() }, initialTab = 1)
+                    }
+                    composable("exams") {
+                        ExamsScreen(
+                            results = vm.results,
+                            onLogin = { navController.navigate("jiaowu") },
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
                     composable("services") {
                         JwglServicesScreen(
                             onBack = { navController.popBackStack() },
@@ -339,19 +353,19 @@ fun AppRoot(
                         )
                     }
                     composable("course_selection") {
-                        CourseSelectionScreen(vm, onBack = { navController.popBackStack() })
+                        CourseSelectionScreen(vm.enrolment, onBack = { navController.popBackStack() })
                     }
                     composable("textbook") {
-                        TextbookScreen(vm, onBack = { navController.popBackStack() })
+                        TextbookScreen(vm.enrolment, onBack = { navController.popBackStack() })
                     }
-                    composable("comprehensive") { ComprehensiveScreen(vm, onBack = { navController.popBackStack() }) }
-                    composable("classroom") { ClassroomScreen(vm, onBack = { navController.popBackStack() }) }
-                    composable("electricity") { ElectricityScreen(vm, onBack = { navController.popBackStack() }) }
-                    composable("water") { WaterScreen(vm = vm, onBack = { navController.popBackStack() }) }
-                    composable("washer") { WasherScreen(vm = vm, onBack = { navController.popBackStack() }) }
-                    composable("shower") { ShowerScreen(vm = vm, onBack = { navController.popBackStack() }) }
-                    composable("charger") { ChargerScreen(vm = vm, onBack = { navController.popBackStack() }) }
-                    composable("widget_studio") { WidgetStudioScreen(vm, onBack = { navController.popBackStack() }) }
+                    composable("comprehensive") { ComprehensiveScreen(vm.results, onBack = { navController.popBackStack() }) }
+                    composable("classroom") { ClassroomScreen(vm.classrooms, vm.schedule, onBack = { navController.popBackStack() }) }
+                    composable("electricity") { ElectricityScreen(vm.electricity, onBack = { navController.popBackStack() }) }
+                    composable("water") { WaterScreen(vm.water, onBack = { navController.popBackStack() }) }
+                    composable("washer") { WasherScreen(vm.laundry, onBack = { navController.popBackStack() }) }
+                    composable("shower") { ShowerScreen(vm.bathing, onBack = { navController.popBackStack() }) }
+                    composable("charger") { ChargerScreen(vm.chargerController, onBack = { navController.popBackStack() }) }
+                    composable("widget_studio") { WidgetStudioScreen(vm.preferences, onBack = { navController.popBackStack() }) }
                 }
             }
         }

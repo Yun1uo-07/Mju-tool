@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -69,7 +68,6 @@ import com.mju.campus.data.reserve.ReserveRecord
 import com.mju.campus.data.reserve.ReserveRoomType
 import com.mju.campus.data.reserve.ReserveUiState
 import com.mju.campus.data.reserve.ReserveVenue
-import com.mju.campus.ui.MainViewModel
 import com.mju.campus.ui.common.QrScanActivity
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
@@ -89,11 +87,11 @@ import com.mju.campus.ui.theme.LiquidTopBar
  */
 @Composable
 fun ReserveScreen(
-    vm: MainViewModel,
+    reserveController: ReserveController,
     onBack: () -> Unit,
     onOpenRecords: () -> Unit = {}
 ) {
-    val controller = vm.reserveController
+    val controller = reserveController
     val state by controller.state.collectAsState()
     val context = LocalContext.current
 

@@ -3,7 +3,6 @@ package com.mju.campus.ui.water
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -43,10 +42,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,12 +57,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mju.campus.data.water.WaterClient
-import com.mju.campus.data.water.WaterConfig
-import com.mju.campus.data.water.WaterSource
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mju.campus.data.water.WaterUser
 import com.mju.campus.data.water.WaterWalletLog
-import com.mju.campus.ui.MainViewModel
+import com.mju.campus.feature.water.WaterEdit
+import com.mju.campus.feature.water.WaterFeature
+import com.mju.campus.feature.water.WaterState
+import com.mju.campus.feature.water.matches
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassChip
@@ -74,9 +74,6 @@ import com.mju.campus.ui.theme.GlassTextButton
 import com.mju.campus.ui.theme.GlassTextField
 import com.mju.campus.ui.theme.LiquidColors
 import com.mju.campus.ui.theme.LiquidTopBar
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -99,153 +96,30 @@ private val LOG_FILTERS = listOf(
  *  4. 个人资料缺失时提供一键点选补齐；充值跳转到官方微信页完成，不经手资金。
  */
 @Composable
-fun WaterScreen(vm: MainViewModel, onBack: () -> Unit) {
+fun WaterScreen(water: WaterFeature, onBack: () -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val waterConfig by vm.waterConfig.collectAsState()
-
-    var query by rememberSaveable { mutableStateOf("") }
+    val model = viewModel { WaterEntry(water) }
+    val account = model.account
+    val waterConfig by water.waterConfig.collectAsState()
+    val state by account.state.collectAsState()
+    var query by remember { mutableStateOf("") }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
-    var candidates by remember { mutableStateOf<List<WaterUser>>(emptyList()) }
-    var result by remember { mutableStateOf<WaterUser?>(null) }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var progress by remember { mutableStateOf<String?>(null) }
-    var diagnostics by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showProfileEdit by remember(state.result?.id) { mutableStateOf(false) }
+    val candidates = state.candidates
+    val result = state.result
+    val loading = state.loading
+    val error = state.error
+    val progress = state.progress
+    val diagnostics = state.diagnostics
+    val logFilter = state.filter
+    val logs = state.page.logs
+    val logPage = state.page.page
+    val logTotalPage = state.page.totalPage
+    val logTotal = state.page.total
+    val logsLoading = state.logsLoading
 
-    // 流水状态
-    var logFilter by remember { mutableStateOf<Int?>(null) }
-    var logs by remember { mutableStateOf<List<WaterWalletLog>>(emptyList()) }
-    var logPage by remember { mutableIntStateOf(1) }
-    var logTotalPage by remember { mutableIntStateOf(0) }
-    var logTotal by remember { mutableIntStateOf(0) }
-    var logsLoading by remember { mutableStateOf(false) }
-
-    var showProfileEdit by remember { mutableStateOf(false) }
-
-    fun loadLogs(uid: Int, filter: Int?, page: Int, append: Boolean) {
-        if (uid <= 0) {
-            logs = emptyList()
-            logTotal = 0
-            logTotalPage = 0
-            return
-        }
-        scope.launch {
-            logsLoading = true
-            try {
-                val res = withContext(Dispatchers.IO) {
-                    WaterClient.queryWalletLogs(uid = uid, page = page, pageSize = 15, typeFilter = filter)
-                }
-                logs = if (append) (logs + res.logs).distinctBy { it.id } else res.logs
-                logPage = res.page
-                logTotal = res.total
-                logTotalPage = res.totalPage
-            } catch (_: Exception) {
-                if (!append) logs = emptyList()
-            } finally {
-                logsLoading = false
-            }
-        }
-    }
-
-    fun selectUser(user: WaterUser, autoSaveIfBound: Boolean) {
-        result = user
-        candidates = emptyList()
-        error = null
-        if (autoSaveIfBound && (waterConfig.userId == user.id || (waterConfig.uid > 0 && waterConfig.uid == user.lookupUid))) {
-            vm.saveBoundWaterAccount(user)
-        }
-        val uid = user.lookupUid
-        if (uid > 0) {
-            loadLogs(uid = uid, filter = logFilter, page = 1, append = false)
-        } else {
-            logs = emptyList()
-            logTotal = 0
-            logTotalPage = 0
-        }
-    }
-
-    fun refreshBoundAccount(config: WaterConfig) {
-        if (!config.isBound) return
-        scope.launch {
-            loading = true
-            error = null
-            try {
-                val user = withContext(Dispatchers.IO) { WaterClient.refreshBound(config) }
-                if (user == null) {
-                    error = "暂未获取到 UID #${config.displayUid} 的最新余额，请稍后重试"
-                } else {
-                    selectUser(user, autoSaveIfBound = true)
-                }
-            } catch (e: Exception) {
-                error = e.message ?: "查询失败"
-            } finally {
-                loading = false
-            }
-        }
-    }
-
-    fun refreshCurrent() {
-        val cur = result
-        if (cur != null) {
-            val tempConfig = WaterConfig(
-                userId = cur.id,
-                uid = cur.lookupUid,
-                name = cur.name.orEmpty(),
-                mobile = cur.mobile.orEmpty(),
-                school = cur.school.orEmpty(),
-                membersOnly = cur.source == WaterSource.MEMBERS
-            )
-            refreshBoundAccount(tempConfig)
-        } else if (waterConfig.isBound) {
-            refreshBoundAccount(waterConfig)
-        }
-    }
-
-    fun doSearch() {
-        val text = query.trim()
-        if (text.isBlank()) return
-        scope.launch {
-            loading = true
-            error = null
-            progress = null
-            diagnostics = emptyList()
-            candidates = emptyList()
-            try {
-                val outcome = withContext(Dispatchers.IO) {
-                    WaterClient.search(text) { msg -> scope.launch { progress = msg } }
-                }
-                diagnostics = outcome.diagnostics
-                val matched = outcome.users
-                when {
-                    matched.isEmpty() -> error = "没有找到匹配「$text」的直饮水账号"
-                    matched.size == 1 -> {
-                        val picked = matched.first()
-                        if (!waterConfig.isBound) vm.saveBoundWaterAccount(picked)
-                        selectUser(picked, autoSaveIfBound = true)
-                        searchExpanded = false
-                    }
-                    else -> {
-                        candidates = matched
-                    }
-                }
-            } catch (e: Exception) {
-                error = e.message ?: "查询失败"
-            } finally {
-                loading = false
-                progress = null
-            }
-        }
-    }
-
-    // 已绑定账号时进入页面自动刷新最新余额与流水
-    LaunchedEffect(waterConfig.userId, waterConfig.membersOnly) {
-        if (waterConfig.isBound) {
-            refreshBoundAccount(waterConfig)
-        } else {
-            searchExpanded = true
-        }
-    }
+    LaunchedEffect(waterConfig) { account.attach(waterConfig) }
+    LaunchedEffect(result) { if (result != null) searchExpanded = false }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -317,7 +191,7 @@ fun WaterScreen(vm: MainViewModel, onBack: () -> Unit) {
 
                     Spacer(Modifier.height(16.dp))
 
-                    val displayBalance = current?.balance ?: waterConfig.lastBalance
+                    val displayBalance = if (current != null) current.balance else waterConfig.lastBalance
                     if (loading && current == null) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
                             CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.4.dp, color = LiquidColors.Teal)
@@ -345,7 +219,7 @@ fun WaterScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 color = if (isLow) LiquidColors.Red else LiquidColors.Mint
                             )
                         }
-                        if (waterConfig.lastCheck > 0L) {
+                        if (waterConfig.lastCheck > 0L && (current == null || waterConfig.matches(current))) {
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 "更新于 ${formatTime(waterConfig.lastCheck)}",
@@ -452,18 +326,17 @@ fun WaterScreen(vm: MainViewModel, onBack: () -> Unit) {
                             icon = Icons.Outlined.Refresh,
                             enabled = !loading && canRefresh,
                             primary = true,
-                            onClick = { refreshCurrent() },
+                            onClick = { account.refresh() },
                             modifier = Modifier.weight(1.2f)
                         )
                         if (current != null &&
-                            waterConfig.userId != current.id &&
-                            (waterConfig.uid <= 0 || waterConfig.uid != current.lookupUid)
+                            !waterConfig.matches(current)
                         ) {
                             GlassButton(
                                 text = "绑定为我的",
                                 icon = Icons.Outlined.BookmarkAdded,
                                 onClick = {
-                                    vm.saveBoundWaterAccount(current)
+                                    account.choose(current)
                                     Toast.makeText(context, "已绑定「${current.displayName}」", Toast.LENGTH_SHORT).show()
                                 },
                                 modifier = Modifier.weight(1f)
@@ -472,9 +345,7 @@ fun WaterScreen(vm: MainViewModel, onBack: () -> Unit) {
                             GlassButton(
                                 text = "解除绑定",
                                 onClick = {
-                                    vm.clearBoundWaterAccount()
-                                    result = null
-                                    logs = emptyList()
+                                    account.unbind()
                                     searchExpanded = true
                                     Toast.makeText(context, "已解除绑定", Toast.LENGTH_SHORT).show()
                                 },
@@ -510,7 +381,7 @@ fun WaterScreen(vm: MainViewModel, onBack: () -> Unit) {
                     GlassButton(
                         text = if (loading) "查找中…" else "查找账号",
                         icon = Icons.Outlined.Search,
-                        onClick = { doSearch() },
+                        onClick = { account.search(query) },
                         enabled = !loading && query.isNotBlank(),
                         primary = true,
                         modifier = Modifier.fillMaxWidth()
@@ -559,8 +430,7 @@ fun WaterScreen(vm: MainViewModel, onBack: () -> Unit) {
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable {
-                                        vm.saveBoundWaterAccount(item)
-                                        selectUser(item, autoSaveIfBound = true)
+                                        account.choose(item)
                                         searchExpanded = false
                                         Toast.makeText(context, "已绑定「${item.displayName}」", Toast.LENGTH_SHORT).show()
                                     }
@@ -643,8 +513,7 @@ fun WaterScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 selected = logFilter == filterVal,
                                 accent = LiquidColors.Indigo,
                                 onClick = {
-                                    logFilter = filterVal
-                                    loadLogs(uid = activeUid, filter = filterVal, page = 1, append = false)
+                                    account.filter(filterVal)
                                 }
                             )
                         }
@@ -661,6 +530,7 @@ fun WaterScreen(vm: MainViewModel, onBack: () -> Unit) {
                             Text("正在加载明细流水…", style = MaterialTheme.typography.bodySmall)
                         }
 
+                        state.logsFailed && logs.isEmpty() -> Text("未能加载流水，请重试", color = MaterialTheme.colorScheme.error)
                         logs.isEmpty() -> Text(
                             "暂无该分类的账单记录",
                             style = MaterialTheme.typography.bodySmall,
@@ -678,7 +548,7 @@ fun WaterScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 GlassButton(
                                     text = if (logsLoading) "加载中…" else "加载更多（$logPage/$logTotalPage 页）",
                                     enabled = !logsLoading,
-                                    onClick = { loadLogs(uid = activeUid, filter = logFilter, page = logPage + 1, append = true) },
+                                    onClick = { account.more() },
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
@@ -707,9 +577,8 @@ fun WaterScreen(vm: MainViewModel, onBack: () -> Unit) {
                         )
                     }
                     AnimatedVisibility(visible = showProfileEdit || missing.isNotEmpty()) {
-                        ProfileCompleteForm(user = current) { updated ->
-                            selectUser(updated, autoSaveIfBound = true)
-                            showProfileEdit = false
+                        ProfileCompleteForm(user = current, state = state) { edit ->
+                            account.save(edit) { showProfileEdit = false }
                         }
                     }
                 }
@@ -738,12 +607,12 @@ fun WaterScreen(vm: MainViewModel, onBack: () -> Unit) {
                     GlassButton(
                         text = "分享到微信",
                         icon = Icons.Outlined.Share,
-                        onClick = { shareRechargeUrl(context, WaterClient.officialRechargeUrl) },
+                        onClick = { shareRechargeUrl(context, water.rechargeUrl) },
                         modifier = Modifier.weight(1f)
                     )
                     GlassButton(
                         text = "复制链接",
-                        onClick = { copyRechargeUrl(context, WaterClient.officialRechargeUrl) },
+                        onClick = { copyRechargeUrl(context, water.rechargeUrl) },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -799,16 +668,16 @@ private fun WalletLogRow(log: WaterWalletLog) {
 @Composable
 private fun ProfileCompleteForm(
     user: WaterUser,
-    onSaved: (WaterUser) -> Unit
+    state: WaterState,
+    onSubmit: (WaterEdit) -> Unit
 ) {
-    val scope = rememberCoroutineScope()
     var mobile by remember(user.id) { mutableStateOf(user.mobile.orEmpty()) }
     var schoolId by remember(user.id) { mutableStateOf(user.schoolId?.toString().orEmpty()) }
     var clazz by remember(user.id) { mutableStateOf(user.clazz.orEmpty()) }
     var sex by remember(user.id) { mutableStateOf(user.sex) }
     var identify by remember(user.id) { mutableStateOf(user.identify) }
-    var saving by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
+    val saving = state.saving
+    val message = state.saveMessage
 
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -853,46 +722,15 @@ private fun ProfileCompleteForm(
         GlassButton(
             text = if (saving) "保存中…" else "保存个人资料",
             onClick = {
-                scope.launch {
-                    saving = true
-                    message = null
-                    try {
-                        val ok = withContext(Dispatchers.IO) {
-                            WaterClient.updateProfile(
-                                id = user.id,
-                                mobile = mobile.takeIf { it.isNotBlank() },
-                                schoolId = schoolId.toIntOrNull(),
-                                clazz = clazz.takeIf { it.isNotBlank() },
-                                sex = sex,
-                                identify = identify
-                            )
-                        }
-                        if (ok) {
-                            val updated = withContext(Dispatchers.IO) {
-                                WaterClient.refreshBound(
-                                    WaterConfig(
-                                        userId = user.id,
-                                        uid = user.lookupUid,
-                                        name = user.name.orEmpty(),
-                                        mobile = mobile.ifBlank { user.mobile.orEmpty() },
-                                        school = user.school.orEmpty(),
-                                        membersOnly = false
-                                    )
-                                )
-                            }
-                            if (updated != null) onSaved(updated)
-                            message = "个人资料已保存"
-                        } else {
-                            message = "保存失败，请检查填写字段"
-                        }
-                    } catch (e: Exception) {
-                        message = e.message ?: "保存失败"
-                    } finally {
-                        saving = false
-                    }
-                }
+                onSubmit(WaterEdit(
+                    mobile = mobile.takeIf { it.isNotBlank() },
+                    schoolId = schoolId.toIntOrNull(),
+                    clazz = clazz.takeIf { it.isNotBlank() },
+                    sex = sex,
+                    identify = identify
+                ))
             },
-            enabled = !saving,
+            enabled = !saving && !state.loading,
             primary = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -963,4 +801,8 @@ private fun copyRechargeUrl(context: android.content.Context, url: String) {
     val manager = context.getSystemService(ClipboardManager::class.java)
     manager?.setPrimaryClip(ClipData.newPlainText("直饮水充值链接", url))
     Toast.makeText(context, "链接已复制，请粘贴到微信打开", Toast.LENGTH_SHORT).show()
+}
+
+private class WaterEntry(water: WaterFeature) : ViewModel() {
+    val account = water.newAccount(viewModelScope)
 }

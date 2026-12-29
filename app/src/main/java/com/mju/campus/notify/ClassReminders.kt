@@ -1,18 +1,11 @@
 package com.mju.campus.notify
 
-import android.Manifest
 import android.app.AlarmManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import com.mju.campus.MainActivity
 import com.mju.campus.R
 import com.mju.campus.data.AppRepository
@@ -22,6 +15,12 @@ import com.mju.campus.data.ScheduleAdjustments
 import com.mju.campus.data.ScheduleOccurrences
 import com.mju.campus.data.Semester
 import com.mju.campus.data.Weeks
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,12 +28,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
-import java.time.ZoneId
-import kotlin.math.abs
 
 enum class ClassReminderKind {
     BEFORE,
@@ -385,7 +378,7 @@ object ClassReminders {
             .setContentIntent(pi)
             .setAutoCancel(true)
         ReminderAlarms.applyStyle(builder, style)
-        runCatching { NotificationManagerCompat.from(context).notify(8200 + index, builder.build()) }
+        ReminderAlarms.postIfAllowed(context, 8200 + index, builder.build())
     }
 
     fun canNotify(context: Context): Boolean = ReminderAlarms.canPostNotifications(context)

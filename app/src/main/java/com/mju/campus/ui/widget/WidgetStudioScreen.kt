@@ -53,7 +53,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -82,7 +81,7 @@ import com.mju.campus.data.WidgetStylePresets
 import com.mju.campus.data.WidgetStyleStore
 import com.mju.campus.data.WidgetTextTone
 import com.mju.campus.data.WidgetThemeMode
-import com.mju.campus.ui.MainViewModel
+import com.mju.campus.feature.settings.SettingsFeature
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassChip
@@ -115,11 +114,11 @@ private enum class MockWallpaper(val label: String, val colors: List<Color>) {
  */
 @Composable
 fun WidgetStudioScreen(
-    vm: MainViewModel,
+    preferences: SettingsFeature,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val store by vm.widgetStyleStore.collectAsState()
+    val store by preferences.widgetStyleStore.collectAsState()
     var placedWidgets by remember { mutableStateOf(NextClassWidget.getPlacedWidgets(context)) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -205,11 +204,11 @@ fun WidgetStudioScreen(
         onSavePrimary = { draft ->
             val targetId = selectedWidgetId
             if (targetId == null) {
-                vm.saveGlobalWidgetStyle(draft) {
+                preferences.saveGlobalWidgetStyle(draft) {
                     Toast.makeText(context, "全局默认样式已应用到桌面", Toast.LENGTH_SHORT).show()
                 }
             } else {
-                vm.saveWidgetOverride(targetId, draft) {
+                preferences.saveWidgetOverride(targetId, draft) {
                     Toast.makeText(context, "该小组件独立样式已更新", Toast.LENGTH_SHORT).show()
                 }
             }
@@ -217,11 +216,11 @@ fun WidgetStudioScreen(
         onSecondaryAction = { draft ->
             val targetId = selectedWidgetId
             if (targetId == null) {
-                vm.applyStyleToAllWidgets(draft) {
+                preferences.applyStyleToAllWidgets(draft) {
                     Toast.makeText(context, "已同步覆盖全部桌面小组件", Toast.LENGTH_SHORT).show()
                 }
             } else {
-                vm.clearWidgetOverride(targetId) {
+                preferences.clearWidgetOverride(targetId) {
                     Toast.makeText(context, "已恢复跟随全局默认样式", Toast.LENGTH_SHORT).show()
                 }
             }
@@ -333,16 +332,15 @@ fun WidgetStudioEditor(
     }
 
     // 异步离屏渲染真实 RemoteViews 同款玻璃底图（所见即所得）
-    val renderedPreview by produceState<WidgetGlassRenderer.RenderedGlassBackdrop?>(
-        initialValue = null,
-        key1 = draft,
-        key2 = previewKind,
-        key3 = systemDark
-    ) {
-        value = withContext(Dispatchers.Default) {
+    var renderedPreview by remember(previewKind) {
+        mutableStateOf<WidgetGlassRenderer.RenderedGlassBackdrop?>(null)
+    }
+    LaunchedEffect(draft, previewKind, systemDark) {
+        val style = draft
+        renderedPreview = withContext(Dispatchers.Default) {
             WidgetGlassRenderer.renderBackdrop(
                 context = context,
-                rawStyle = draft,
+                rawStyle = style,
                 widthDp = previewKind.defaultWidthDp,
                 heightDp = previewKind.defaultHeightDp,
                 isSystemNight = systemDark

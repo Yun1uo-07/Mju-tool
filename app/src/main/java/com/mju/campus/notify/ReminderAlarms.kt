@@ -89,6 +89,22 @@ object ReminderAlarms {
         return NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
+    /** 在实际投递时复查权限。权限也可能在检查与系统调用之间被撤销。 */
+    internal fun postIfAllowed(context: Context, id: Int, notification: Notification): Boolean {
+        if (!canPostNotifications(context)) return false
+        return try {
+            val manager = NotificationManagerCompat.from(context)
+            val channel = notification.channelId?.let { manager.getNotificationChannel(it) }
+            if (channel?.importance == NotificationManager.IMPORTANCE_NONE) return false
+            manager.notify(id, notification)
+            true
+        } catch (_: SecurityException) {
+            false
+        } catch (_: IllegalArgumentException) {
+            false
+        }
+    }
+
     fun canScheduleExact(context: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             (context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true)
@@ -302,10 +318,7 @@ object ReminderAlarms {
             .setContentIntent(pi)
             .setAutoCancel(true)
         applyStyle(builder, style)
-        return runCatching {
-            NotificationManagerCompat.from(app).notify(NOTIFY_TEST_ID, builder.build())
-            true
-        }.getOrDefault(false)
+        return postIfAllowed(app, NOTIFY_TEST_ID, builder.build())
     }
 
     fun openNotificationSettings(context: Context) {

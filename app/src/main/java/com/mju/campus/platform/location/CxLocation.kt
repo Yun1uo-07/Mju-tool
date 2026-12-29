@@ -1,4 +1,4 @@
-package com.mju.campus.ui.chaoxing
+package com.mju.campus.platform.location
 
 import android.Manifest
 import android.content.Context
@@ -42,17 +42,25 @@ object CxLocation {
                 it == LocationManager.GPS_PROVIDER || it == LocationManager.NETWORK_PROVIDER
             }
         }.getOrDefault(emptyList())
-        val last = providers.mapNotNull { p ->
-            runCatching { manager.getLastKnownLocation(p) }.getOrNull()
+        if (providers.isEmpty()) return null
+        val last = providers.mapNotNull { provider ->
+            try {
+                manager.getLastKnownLocation(provider)
+            } catch (_: SecurityException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            }
         }.maxByOrNull { it.time }
 
         val fresh = withTimeoutOrNull(timeoutMs) {
-            suspendCancellableCoroutine { cont ->
+            suspendCancellableCoroutine<Location?> { cont ->
                 var done = false
                 val listener = object : LocationListener {
                     override fun onLocationChanged(location: Location) {
                         if (!done) {
                             done = true
+                            runCatching { manager.removeUpdates(this) }
                             cont.resume(location)
                         }
                     }
@@ -64,16 +72,29 @@ object CxLocation {
 
                     override fun onProviderDisabled(provider: String) = Unit
                 }
-                for (p in providers) {
-                    runCatching {
-                        manager.requestSingleUpdate(p, listener, Looper.getMainLooper())
+                var registered = false
+                for (provider in providers) {
+                    if (done || !cont.isActive) break
+                    try {
+                        @Suppress("DEPRECATION")
+                        manager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
+                        registered = true
+                    } catch (_: SecurityException) {
+                        // 粗略定位可能只允许网络提供程序。
+                    } catch (_: IllegalArgumentException) {
+                        // 提供程序可能已关闭。
                     }
+                }
+                if (!registered && !done && cont.isActive) {
+                    done = true
+                    cont.resume(null)
                 }
                 cont.invokeOnCancellation {
                     runCatching { manager.removeUpdates(listener) }
                 }
             }
         }
+        if (!granted(context)) return null
         return fresh ?: last
     }
 }

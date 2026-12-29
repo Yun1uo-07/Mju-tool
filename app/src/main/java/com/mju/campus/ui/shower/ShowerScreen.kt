@@ -76,7 +76,7 @@ import com.mju.campus.data.shower.ShowerDevice
 import com.mju.campus.data.shower.ShowerResult
 import com.mju.campus.data.shower.ShowerUsageState
 import com.mju.campus.data.shower.describe
-import com.mju.campus.ui.MainViewModel
+import com.mju.campus.feature.shower.ShowerFeature
 import com.mju.campus.ui.common.QrScanActivity
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
@@ -93,15 +93,15 @@ import java.util.Locale
 
 @Composable
 fun ShowerScreen(
-    vm: MainViewModel,
+    bathing: ShowerFeature,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
-    val controller = vm.showerController
+    val controller = bathing.showerController
 
-    val config by vm.showerConfig.collectAsState()
+    val config by bathing.showerConfig.collectAsState()
     val usageState by controller.usageState.collectAsState()
     val nearbyDevices by controller.nearbyDevices.collectAsState()
     val isScanning by controller.isScanningNearby.collectAsState()

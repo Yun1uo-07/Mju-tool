@@ -12,7 +12,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -30,7 +29,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,9 +74,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.mju.campus.R
-import com.mju.campus.ui.MainViewModel
+import com.mju.campus.feature.campus.CampusOverview
+import com.mju.campus.feature.schedule.ScheduleFeature
+import com.mju.campus.feature.settings.SettingsFeature
+import com.mju.campus.feature.study.StudyFeature
 import com.mju.campus.ui.chaoxing.ChaoxingLoginSheet
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
@@ -103,7 +103,10 @@ private val STEP_LABELS = listOf("欢迎", "教务", "服务", "偏好", "完成
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OnboardingScreen(
-    vm: MainViewModel,
+    overview: CampusOverview,
+    preferences: SettingsFeature,
+    schedule: ScheduleFeature,
+    learning: StudyFeature,
     onOpenJiaowu: () -> Unit,
     onOpenPickup: () -> Unit,
     onOpenElectricity: () -> Unit,
@@ -113,16 +116,16 @@ fun OnboardingScreen(
     onOpenWidgetStudio: () -> Unit,
     onFinish: () -> Unit
 ) {
-    val courses by vm.courses.collectAsState()
-    val jwglConfig by vm.jwglConfig.collectAsState()
-    val cxCookie by vm.cxCookie.collectAsState()
-    val settings by vm.settings.collectAsState()
-    val whqConfig by vm.whqConfig.collectAsState()
-    val showerConfig by vm.showerConfig.collectAsState()
-    val washerConfig by vm.washerConfig.collectAsState()
-    val leshuangConfig by vm.leshuangConfig.collectAsState()
-    val waterConfig by vm.waterConfig.collectAsState()
-    val pickupSummary by vm.pickupController.summary.collectAsState()
+    val courses by schedule.courses.collectAsState()
+    val jwglConfig by schedule.jwglConfig.collectAsState()
+    val cxConnected by learning.connected.collectAsState()
+    val settings by schedule.settings.collectAsState()
+    val whqConfig by overview.whqConfig.collectAsState()
+    val showerConfig by overview.showerConfig.collectAsState()
+    val washerConfig by overview.washerConfig.collectAsState()
+    val leshuangConfig by overview.leshuangConfig.collectAsState()
+    val waterConfig by overview.waterConfig.collectAsState()
+    val pickupSummary by overview.pickupSummary.collectAsState()
 
     var step by rememberSaveable { mutableIntStateOf(0) }
     var showDatePicker by remember { mutableStateOf(false) }
@@ -394,7 +397,6 @@ fun OnboardingScreen(
                             )
                         }
 
-                        val cxConnected = cxCookie.isNotBlank()
                         GlassCard(
                             modifier = Modifier.fillMaxWidth(),
                             tint = if (cxConnected) LiquidColors.Mint else LiquidColors.Indigo,
@@ -555,7 +557,7 @@ fun OnboardingScreen(
                                 subtitle = "周末有选修或实验课时建议开启",
                                 checked = settings.showWeekend,
                                 divider = true,
-                                onCheckedChange = { vm.saveSettings(settings.copy(showWeekend = it)) }
+                                onCheckedChange = { schedule.saveSettings(settings.copy(showWeekend = it)) }
                             )
                             PreferenceSwitchRow(
                                 title = "课前 15 分钟提醒",
@@ -564,7 +566,7 @@ fun OnboardingScreen(
                                 divider = true,
                                 onCheckedChange = {
                                     if (it) requestNotifPermissionIfNeeded()
-                                    vm.saveSettings(settings.copy(remindBeforeClass = it))
+                                    schedule.saveSettings(settings.copy(remindBeforeClass = it))
                                 }
                             )
                             PreferenceSwitchRow(
@@ -574,7 +576,7 @@ fun OnboardingScreen(
                                 divider = true,
                                 onCheckedChange = {
                                     if (it) requestNotifPermissionIfNeeded()
-                                    vm.saveSettings(settings.copy(remindEarlyMorning = it))
+                                    schedule.saveSettings(settings.copy(remindEarlyMorning = it))
                                 }
                             )
                             ServiceSetupRow(
@@ -635,9 +637,9 @@ fun OnboardingScreen(
                                     label = "教务与学习通",
                                     value = buildList {
                                         if (courses.isNotEmpty()) add("${courses.size} 门课")
-                                        if (cxCookie.isNotBlank()) add("学习通已连")
+                                        if (cxConnected) add("学习通已连")
                                     }.joinToString(" · ").ifBlank { "稍后绑定" },
-                                    accent = if (courses.isNotEmpty() || cxCookie.isNotBlank()) LiquidColors.Mint else MaterialTheme.colorScheme.onSurfaceVariant
+                                    accent = if (courses.isNotEmpty() || cxConnected) LiquidColors.Mint else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 GlassDivider()
                                 SummaryItemRow(
@@ -679,7 +681,7 @@ fun OnboardingScreen(
                         text = "暂时跳过",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         onClick = {
-                            vm.completeOnboarding()
+                            preferences.completeOnboarding()
                             onFinish()
                         }
                     )
@@ -700,7 +702,7 @@ fun OnboardingScreen(
                         text = "进入闽江校园通",
                         primary = true,
                         onClick = {
-                            vm.completeOnboarding()
+                            preferences.completeOnboarding()
                             onFinish()
                         },
                         modifier = Modifier.weight(0.62f)
@@ -732,13 +734,10 @@ fun OnboardingScreen(
 
     if (showChaoxingLogin) {
         ChaoxingLoginSheet(
-            vm = vm,
+            learning = learning,
             onDismiss = { showChaoxingLogin = false },
-            onLoggedIn = { cookie ->
-                val year = Calendar.getInstance().get(Calendar.YEAR).toString()
-                vm.syncChaoxing(cookie, year) { ok, _ ->
-                    if (ok) vm.syncChaoxingStudy { _, _ -> }
-                }
+            onLoggedIn = {
+                learning.syncChaoxing { _, _ -> learning.syncChaoxingStudy { _, _ -> } }
             }
         )
     }
@@ -753,7 +752,7 @@ fun OnboardingScreen(
                 TextButton(
                     onClick = {
                         pickerState.selectedDateMillis?.let { picked ->
-                            vm.saveSettings(settings.copy(weekStartMillis = alignToMondayMillis(picked)))
+                            schedule.saveSettings(settings.copy(weekStartMillis = alignToMondayMillis(picked)))
                         }
                         showDatePicker = false
                     }
