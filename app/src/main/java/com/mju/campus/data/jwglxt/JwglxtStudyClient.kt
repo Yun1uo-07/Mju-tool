@@ -5,12 +5,14 @@ import com.mju.campus.data.AcademicProgress
 import com.mju.campus.data.Exam
 import com.mju.campus.data.GradeDetail
 import com.mju.campus.data.StudentProfile
+import com.mju.campus.data.TermSpec
+import java.util.Locale
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
-import java.util.Locale
 
 /**
  * 新正方只读扩展查询（考试安排、学籍信息、成绩分项、学业完成情况）。
@@ -21,45 +23,31 @@ class JwglxtStudyClient(private val baseUrl: String = "http://jwgl.mju.edu.cn") 
 
     // ==================== 1. 考试安排 (N358105) ====================
 
-    fun fetchExams(
-        cookie: String,
-        xnm: String,
-        xqm: String,
-        studentId: String = ""
-    ): List<Exam> {
-        val (c, _) = JwglSession.client(cookie)
-        val initMenuUrl = "$baseUrl/jwglxt/xtgl/index_initMenu.html"
-        val indexUrl = "$baseUrl/jwglxt/kwgl/kscx_cxXsksxxIndex.html?gnmkdm=N358105&layout=default" +
-            if (studentId.isNotBlank()) "&su=${JwglSession.enc(studentId)}" else ""
-        val queryUrl = "$baseUrl/jwglxt/kwgl/kscx_cxXsksxxIndex.html?doType=query&gnmkdm=N358105" +
-            if (studentId.isNotBlank()) "&su=${JwglSession.enc(studentId)}" else ""
-
-        val menuHtml = runCatching { JwglSession.getPage(c, initMenuUrl) }.getOrDefault("")
-        if (JwglSession.isLoginHtml(menuHtml)) error("教务会话已失效，请重新登录")
-        val indexHtml = runCatching { JwglSession.getPage(c, indexUrl, initMenuUrl) }.getOrDefault("")
-        if (JwglSession.isLoginHtml(indexHtml)) error("教务会话已失效，请重新登录")
-
-        val form = "xnm=$xnm&xqm=$xqm&ksmcdmb_id=&kch=&kc=&ksrq=&kkbm_id=&_search=false" +
-            "&nd=${System.currentTimeMillis()}&queryModel.showCount=100" +
-            "&queryModel.currentPage=1&queryModel.sortName=&queryModel.sortOrder=asc&time=0"
-        val body = JwglSession.postForm(c, queryUrl, indexUrl, form, baseUrl)
-        if (!body.trimStart().startsWith("{")) {
-            if (JwglSession.isLoginHtml(body)) error("教务会话已失效，请重新登录")
-            error("考试安排接口未返回 JSON（学校可能暂未开放或参数有误）")
-        }
-        return parseExamsJson(body, xnm, xqm)
+    fun fetchExams(cookie: String, term: TermSpec): List<Exam> {
+        val query = StudentQuery.EXAMS.open(baseUrl, cookie)
+        return collectAcademicPages(term, { page -> query(term, page) }) { rows ->
+            decodeExams(rows, term.xnm.toString(), term.jwglXqm)
+        }.orderedExams()
     }
 
     fun parseExamsJson(text: String, defaultXnm: String = "", defaultXqm: String = ""): List<Exam> {
-        val trimmed = text.trim()
-        if (!trimmed.startsWith("{")) return emptyList()
-        val root = runCatching { json.parseToJsonElement(trimmed).jsonObject }.getOrNull() ?: return emptyList()
-        val arr = findItems(root) ?: return emptyList()
+        val page = parseAcademicPage(text)
+        if (defaultXnm.isNotBlank() && defaultXqm.isNotBlank()) {
+            page.checkTerm(TermSpec.fromJwgl(defaultXnm, defaultXqm))
+        }
+        return decodeExams(page.rows, defaultXnm, defaultXqm).orderedExams()
+    }
+
+    private fun List<Exam>.orderedExams() = distinctBy { it.id }.sortedWith(
+        compareBy<Exam>({ it.date.ifBlank { "9999-99-99" } }, { it.startTime }, { it.courseName })
+    )
+
+    private fun decodeExams(arr: JsonArray, defaultXnm: String, defaultXqm: String): List<Exam> {
         val out = ArrayList<Exam>()
         for (el in arr) {
             val o = el as? JsonObject ?: continue
             val courseName = o.str("kcmc", "kcbmc")
-            if (courseName.isBlank()) continue
+            if (courseName.isBlank()) throw AcademicQueryException.Incomplete()
             val rawTime = o.str("kssj", "ksrq")
             val (date, start, end) = parseExamTime(rawTime)
             val xnmVal = o.str("xnm").ifBlank { defaultXnm }
@@ -79,13 +67,13 @@ class JwglxtStudyClient(private val baseUrl: String = "http://jwgl.mju.edu.cn") 
                     campus = o.str("cdxqmc", "xqmc"),
                     college = o.str("xymc", "kkxy"),
                     examName = o.str("ksmc", "ksxz", "kslx"),
-                    teacher = o.str("jsxm", "xm"),
+                    teacher = o.str("jsxm"),
                     xnm = xnmVal,
                     xqm = xqmVal
                 )
             )
         }
-        return out.distinctBy { it.id }.sortedWith(compareBy<Exam>({ it.date.ifBlank { "9999-99-99" } }, { it.startTime }, { it.courseName }))
+        return out
     }
 
     // ==================== 2. 个人信息 / 学籍 (N100801) ====================
@@ -484,7 +472,7 @@ class JwglxtStudyClient(private val baseUrl: String = "http://jwgl.mju.edu.cn") 
     private fun JsonObject.str(vararg keys: String): String {
         for (k in keys) {
             val v = this[k] ?: continue
-            if (v is JsonPrimitive) return v.content.trim()
+            if (v is JsonPrimitive && v !is JsonNull && v.content.isNotBlank()) return v.content.trim()
         }
         return ""
     }

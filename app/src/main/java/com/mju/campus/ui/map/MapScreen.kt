@@ -30,10 +30,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import com.mju.campus.ui.theme.GlassIconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,13 +51,15 @@ import com.mju.campus.BuildConfig
 import com.mju.campus.data.AppSettings
 import com.mju.campus.data.Course
 import com.mju.campus.data.Weeks
+import com.mju.campus.platform.web.prepareMapAssets
+import com.mju.campus.ui.theme.GlassIconButton
+import kotlin.coroutines.resume
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlin.coroutines.resume
 
 /**
  * 校园地图：assets/web 下是离线可用的 MapLibre 应用。
@@ -99,7 +101,7 @@ fun MapScreen(
     var pendingGeo by remember { mutableStateOf<Pair<String, GeolocationPermissions.Callback>?>(null) }
     // 页面每加载完一次就 +1：地图 WebView 重建 / 重新加载后靠它重新注入课表，
     // 不再只依赖「进页面时那一次」注入
-    var pageGen by remember { mutableStateOf(0) }
+    var pageGen by remember { mutableIntStateOf(0) }
     val currentWeek = remember(settings.weekStartMillis, settings.totalWeeks) {
         Weeks.currentWeek(settings.weekStartMillis, settings.totalWeeks)
     }
@@ -152,19 +154,11 @@ fun MapScreen(
                     .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(ctx))
                     .build()
 
-                // 升级或更新 Web 资产后清一次缓存：否则 WebView 会继续用旧 URL 下的旧 JS/CSS
-                val prefs = ctx.getSharedPreferences("mju_map", android.content.Context.MODE_PRIVATE)
-                val assetStamp = "${BuildConfig.VERSION_CODE}-9"
-                val cachedStamp = prefs.getString("asset_stamp", "")
-
                 WebView(ctx).apply {
                     setBackgroundColor(AndroidColor.parseColor("#0a1020"))
                     // 明确要求硬件层：WebGL 需要它
                     setLayerType(View.LAYER_TYPE_HARDWARE, null)
-                    if (cachedStamp != assetStamp) {
-                        clearCache(true)
-                        prefs.edit().putString("asset_stamp", assetStamp).apply()
-                    }
+                    prepareMapAssets(this)
                     if (BuildConfig.DEBUG) {
                         WebView.setWebContentsDebuggingEnabled(true)
                     }

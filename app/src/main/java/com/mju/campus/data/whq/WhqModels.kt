@@ -35,6 +35,9 @@ data class WhqConfig(
     val lastCheck: Long = 0L,
     val lastNotifiedAt: Long = 0L
 ) {
+    fun matches(room: WhqRoom): Boolean = hasRoom &&
+        areaId == room.areaId && buildingId == room.buildingId && roomId == room.roomId
+
     val hasRoom: Boolean get() = roomId.isNotBlank()
     val roomLabel: String
         get() = if (hasRoom) "$buildingName $roomName" else "未设置宿舍"

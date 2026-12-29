@@ -70,8 +70,7 @@ import androidx.compose.ui.unit.sp
 import com.mju.campus.data.whq.WhqDayUsage
 import com.mju.campus.data.whq.WhqQueryState
 import com.mju.campus.data.whq.WhqRoom
-import com.mju.campus.data.whq.WhqRoomCatalog
-import com.mju.campus.ui.MainViewModel
+import com.mju.campus.feature.electricity.ElectricityFeature
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassChip
@@ -80,8 +79,6 @@ import com.mju.campus.ui.theme.GlassStat
 import com.mju.campus.ui.theme.GlassTextField
 import com.mju.campus.ui.theme.LiquidColors
 import com.mju.campus.ui.theme.LiquidTopBar
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -94,11 +91,13 @@ private const val RECHARGE_URL =
 private val PRESET_THRESHOLDS = listOf(10.0, 20.0, 30.0, 50.0)
 
 @Composable
-fun ElectricityScreen(vm: MainViewModel, onBack: () -> Unit) {
+fun ElectricityScreen(electricity: ElectricityFeature, onBack: () -> Unit) {
     val context = LocalContext.current
-    val config by vm.whqConfig.collectAsState()
-    val query by vm.whqQuery.collectAsState()
-    val days by vm.whqDays.collectAsState()
+    val config by electricity.whqConfig.collectAsState()
+    val meter by electricity.meter.collectAsState()
+    val snapshot = meter.forConfig(config)
+    val query = snapshot.query
+    val days = snapshot.days
 
     var showRoomPicker by remember { mutableStateOf(false) }
     var showThresholdDialog by remember { mutableStateOf(false) }
@@ -107,7 +106,7 @@ fun ElectricityScreen(vm: MainViewModel, onBack: () -> Unit) {
         ActivityResultContracts.RequestPermission()
     ) { /* 拒绝也不阻塞保存；系统会静默丢弃通知 */ }
 
-    LaunchedEffect(Unit) { vm.refreshWhqBalance() }
+    LaunchedEffect(Unit) { electricity.refreshWhqBalance() }
 
     val liveReading = (query as? WhqQueryState.Success)?.reading
     val displayBalance = liveReading?.balance ?: config.lastBalance
@@ -282,7 +281,7 @@ fun ElectricityScreen(vm: MainViewModel, onBack: () -> Unit) {
                 } else {
                     GlassButton(
                         text = if (query is WhqQueryState.Loading) "查询中…" else "立即刷新电量",
-                        onClick = { vm.refreshWhqBalance() },
+                        onClick = { electricity.refreshWhqBalance() },
                         primary = true,
                         enabled = query !is WhqQueryState.Loading,
                         icon = Icons.Outlined.Refresh,
@@ -327,7 +326,7 @@ fun ElectricityScreen(vm: MainViewModel, onBack: () -> Unit) {
                             if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                 notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                             }
-                            vm.saveWhqSettings(config.threshold, on)
+                            electricity.saveWhqSettings(config.threshold, on)
                             Toast.makeText(
                                 context,
                                 if (on) "已开启每天 08:00 自动检查" else "已关闭自动检查",
@@ -366,7 +365,7 @@ fun ElectricityScreen(vm: MainViewModel, onBack: () -> Unit) {
                             label = "${formatNumber(preset)} 度",
                             selected = config.threshold == preset,
                             onClick = {
-                                vm.saveWhqSettings(preset, config.dailyCheck)
+                                electricity.saveWhqSettings(preset, config.dailyCheck)
                                 Toast.makeText(context, "阈值已设为 ${formatNumber(preset)} 度", Toast.LENGTH_SHORT).show()
                             }
                         )
@@ -426,9 +425,10 @@ fun ElectricityScreen(vm: MainViewModel, onBack: () -> Unit) {
 
     if (showRoomPicker) {
         RoomPickerDialog(
+            electricity = electricity,
             initialArea = config.areaName,
             onSelect = { room ->
-                vm.saveWhqRoom(room)
+                electricity.saveWhqRoom(room)
                 showRoomPicker = false
             },
             onDismiss = { showRoomPicker = false }
@@ -439,7 +439,7 @@ fun ElectricityScreen(vm: MainViewModel, onBack: () -> Unit) {
         ThresholdDialog(
             current = config.threshold,
             onSave = { value ->
-                vm.saveWhqSettings(value, config.dailyCheck)
+                electricity.saveWhqSettings(value, config.dailyCheck)
                 showThresholdDialog = false
                 Toast.makeText(context, "阈值已设为 ${formatNumber(value)} 度", Toast.LENGTH_SHORT).show()
             },
@@ -557,11 +557,11 @@ private fun StatusPill(text: String, color: Color) {
 
 @Composable
 private fun RoomPickerDialog(
+    electricity: ElectricityFeature,
     initialArea: String,
     onSelect: (WhqRoom) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val context = LocalContext.current
     var keyword by remember { mutableStateOf("") }
     var selectedArea by remember { mutableStateOf(initialArea) }
     var selectedBuilding by remember { mutableStateOf("") }
@@ -571,27 +571,20 @@ private fun RoomPickerDialog(
     var results by remember { mutableStateOf<List<WhqRoom>>(emptyList()) }
 
     LaunchedEffect(Unit) {
-        areas = withContext(Dispatchers.IO) { WhqRoomCatalog.areas(context) }
+        areas = electricity.areas()
     }
 
     LaunchedEffect(selectedArea) {
         buildings = if (selectedArea.isBlank()) {
             emptyList()
         } else {
-            withContext(Dispatchers.IO) { WhqRoomCatalog.buildings(context, selectedArea) }
+            electricity.buildings(selectedArea)
         }
         if (selectedBuilding !in buildings) selectedBuilding = ""
     }
 
     LaunchedEffect(keyword, selectedArea, selectedBuilding) {
-        results = withContext(Dispatchers.IO) {
-            WhqRoomCatalog.search(
-                context = context,
-                query = keyword,
-                areaName = selectedArea,
-                buildingName = selectedBuilding
-            )
-        }
+        results = electricity.search(keyword, selectedArea, selectedBuilding)
         selectedFloor = null
     }
 
@@ -599,7 +592,7 @@ private fun RoomPickerDialog(
         if (selectedBuilding.isBlank()) {
             emptyList()
         } else {
-            results.mapNotNull { WhqRoomCatalog.floorOf(it.roomName) }
+            results.mapNotNull { electricity.floor(it) }
                 .filter { it > 0 }
                 .distinct()
                 .sorted()
@@ -608,7 +601,7 @@ private fun RoomPickerDialog(
     val shown = remember(results, selectedFloor) {
         val floor = selectedFloor
         if (floor == null) results
-        else results.filter { WhqRoomCatalog.floorOf(it.roomName) == floor }
+        else results.filter { electricity.floor(it) == floor }
     }
 
     AlertDialog(

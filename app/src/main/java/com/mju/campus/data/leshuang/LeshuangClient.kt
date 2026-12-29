@@ -2,11 +2,14 @@ package com.mju.campus.data.leshuang
 
 import com.mju.campus.data.net.MjuHttp
 import com.mju.campus.data.update.UpdateManager
+import java.io.IOException
+import java.util.Collections
+import java.util.Locale
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -15,10 +18,6 @@ import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import org.json.JSONObject
-import java.io.IOException
-import java.util.Collections
-import java.util.Locale
-import java.util.concurrent.TimeUnit
 
 open class LeshuangException(
     message: String,
@@ -34,7 +33,6 @@ object LeshuangClient {
 
     private const val BASE_URL = "https://applet.cooleasy.net"
     private const val PAY_BALANCE = "0"
-    private const val MAX_ORDER_RETRY = 3
 
     private const val UA =
         "Mozilla/5.0 (Linux; Android 11; wv) AppleWebKit/537.36 (KHTML, like Gecko) " +
@@ -48,6 +46,12 @@ object LeshuangClient {
             .writeTimeout(20, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
+    }
+
+    // 下单、启动和停止没有幂等保证。即使启动接口采用 GET 也不能跟随重定向或重发。
+    private val commands by lazy {
+        http.newBuilder().retryOnConnectionFailure(false)
+            .followRedirects(false).followSslRedirects(false).build()
     }
 
     /** 用 userId 签发新的 loginStatusId（token）。 */
@@ -231,47 +235,39 @@ object LeshuangClient {
             )
         )
 
-    /** 余额下单，内置 Need_A1_CMD 退避重试（最多 3 次）。 */
+    /** 单次发送余额订单，由业务层显示待核对的结果。 */
     suspend fun createOrder(
         token: String,
         priceId: String,
         sn: Int,
         amount: Double
     ): LeshuangCreateOrderResult {
-        var lastMsg = "下单失败"
-        var lastA1 = 0
-        repeat(MAX_ORDER_RETRY + 1) { attempt ->
-            val o = post(
-                token,
-                "/Home/CreateOrder",
-                mapOf(
-                    "machineSn" to sn.toString(),
-                    "MachineSn" to sn.toString(),
-                    "priceId" to priceId,
-                    "payMent" to PAY_BALANCE,
-                    "TotalPayment" to String.format(Locale.US, "%.2f", amount),
-                    "IsNeedToRecharge" to "false"
-                )
+        val o = post(
+            token,
+            "/Home/CreateOrder",
+            mapOf(
+                "machineSn" to sn.toString(),
+                "MachineSn" to sn.toString(),
+                "priceId" to priceId,
+                "payMent" to PAY_BALANCE,
+                "TotalPayment" to String.format(Locale.US, "%.2f", amount),
+                "IsNeedToRecharge" to "false"
             )
-            checkTimeout(o)
-            if (o.optInt("success", 0) == 1 || o.optString("success") == "1") {
-                val d = o.optJSONObject("data") ?: JSONObject()
-                return LeshuangCreateOrderResult(
-                    orderId = d.optString("orderId"),
-                    payMent = d.optString("payMent"),
-                    needDelay = d.optBoolean("IsNeedDelay", false),
-                    needA1Cmd = d.optInt("Need_A1_CMD", 0)
-                )
-            }
-            lastMsg = o.optString("msg").ifEmpty { "下单失败" }
-            lastA1 = o.optInt("Need_A1_CMD", 0)
-            if (lastA1 != 0 && attempt < MAX_ORDER_RETRY) {
-                delay(1_500L * (attempt + 1))
-                return@repeat
-            }
-            throw LeshuangException(lastMsg, needA1Cmd = lastA1)
+        )
+        checkTimeout(o)
+        if (o.optInt("success", 0) == 1 || o.optString("success") == "1") {
+            val d = o.optJSONObject("data") ?: JSONObject()
+            return LeshuangCreateOrderResult(
+                orderId = d.optString("orderId"),
+                payMent = d.optString("payMent"),
+                needDelay = d.optBoolean("IsNeedDelay", false),
+                needA1Cmd = d.optInt("Need_A1_CMD", 0)
+            )
         }
-        throw LeshuangException(lastMsg, needA1Cmd = lastA1)
+        throw LeshuangException(
+            o.optString("msg").ifBlank { "下单失败" },
+            needA1Cmd = o.optInt("Need_A1_CMD", 0)
+        )
     }
 
     suspend fun startMachine(token: String, orderId: String) {
@@ -302,7 +298,11 @@ object LeshuangClient {
         }
 
     private fun execute(req: Request): JSONObject {
-        http.newCall(req).execute().use { resp ->
+        val transport = when (req.url.encodedPath) {
+            "/Home/CreateOrder", "/Home/StartMachine", "/PaySuccess/ApiOverMachine" -> commands
+            else -> http
+        }
+        transport.newCall(req).execute().use { resp ->
             val text = resp.body?.string().orEmpty()
             if (resp.code == 404) throw LeshuangException("接口不存在：${req.url.encodedPath}")
             if (!resp.isSuccessful) throw LeshuangException("HTTP ${resp.code}")

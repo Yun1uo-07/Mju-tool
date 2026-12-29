@@ -1,23 +1,13 @@
 package com.mju.campus.ui.pickup
 
-import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.provider.MediaStore
-import android.view.View
-import android.webkit.ConsoleMessage
-import android.webkit.CookieManager
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,7 +46,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,29 +63,25 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.mju.campus.data.pickup.PickupController
 import com.mju.campus.data.pickup.PickupLoginUiState
-import com.mju.campus.data.pickup.api.AppLog
 import com.mju.campus.data.pickup.model.CodeType
-import com.mju.campus.data.pickup.model.Credential
 import com.mju.campus.data.pickup.model.ExpressDetail
 import com.mju.campus.data.pickup.model.ExpressItem
 import com.mju.campus.data.pickup.model.ExpressStatus
 import com.mju.campus.data.pickup.model.IdentityCode
 import com.mju.campus.data.pickup.taobao.TbAccountOption
+import com.mju.campus.platform.web.PickupVerification
+import com.mju.campus.platform.web.PickupVerificationBrowser
+import com.mju.campus.platform.web.TaobaoVerificationBrowser
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassDivider
 import com.mju.campus.ui.theme.GlassTextButton
 import com.mju.campus.ui.theme.GlassTextField
 import com.mju.campus.ui.theme.LiquidColors
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -425,27 +410,16 @@ fun PickupPddQrSheet(
 
 /** 拼多多 WebView 二次验证兜底弹窗 */
 @OptIn(ExperimentalMaterial3Api::class)
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun PickupPddVerifyWebSheet(
     verifyUrl: String,
-    checkSuccess: (Map<String, String>) -> Credential?,
-    onCredential: (Credential) -> Unit,
+    controller: PickupController,
     onManualFinish: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
-    var done by remember { mutableStateOf(false) }
-    var wv by remember { mutableStateOf<WebView?>(null) }
-    val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Main) }
-    DisposableEffect(Unit) { onDispose { scope.cancel() } }
-
-    fun deliver(cred: Credential) {
-        if (done) return
-        done = true
-        onCredential(cred)
-    }
+    val browser = remember(verifyUrl, controller) { PickupVerification(verifyUrl, controller) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
@@ -477,69 +451,13 @@ fun PickupPddVerifyWebSheet(
             ) {
                 GlassTextButton(
                     text = "外置确认",
-                    onClick = {
-                        wv?.evaluateJavascript(
-                            "(function(){var b=document.querySelector('.btn-submit')||document.querySelector('[class*=\"submit\" i]');if(b)b.click();})()",
-                            null
-                        )
-                    }
+                    onClick = browser::confirm
                 )
                 GlassTextButton(text = "已通过验证？点此收尾登录", onClick = onManualFinish)
             }
             Spacer(Modifier.height(6.dp))
-            AndroidView(
-                modifier = Modifier.fillMaxWidth().height(480.dp).clip(RoundedCornerShape(14.dp)),
-                factory = { ctx ->
-                    val cm = CookieManager.getInstance()
-                    cm.removeAllCookies(null)
-                    cm.flush()
-                    val webView = WebView(ctx).apply {
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.databaseEnabled = true
-                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                        settings.userAgentString =
-                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
-                        settings.useWideViewPort = true
-                        settings.loadWithOverviewMode = true
-                        setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-
-                        fun readCookies(): Map<String, String> =
-                            cm.getCookie(verifyUrl)?.split("; ")?.mapNotNull { pair ->
-                                val eq = pair.indexOf('=')
-                                if (eq > 0) pair.substring(0, eq) to pair.substring(eq + 1) else null
-                            }?.toMap().orEmpty()
-
-                        webViewClient = object : WebViewClient() {
-                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                                val s = request.url.scheme
-                                return s != "http" && s != "https"
-                            }
-
-                            override fun onPageFinished(view: WebView, url: String) {
-                                checkSuccess(readCookies())?.let(::deliver)
-                            }
-                        }
-                        webChromeClient = object : WebChromeClient() {
-                            override fun onConsoleMessage(msg: ConsoleMessage): Boolean = true
-                        }
-                        loadUrl(verifyUrl)
-                    }
-                    scope.launch {
-                        while (isActive && !done) {
-                            delay(1_000L)
-                            val cookies = withContext(Dispatchers.IO) {
-                                CookieManager.getInstance().getCookie(verifyUrl)
-                            }?.split("; ")?.mapNotNull { pair ->
-                                val eq = pair.indexOf('=')
-                                if (eq > 0) pair.substring(0, eq) to pair.substring(eq + 1) else null
-                            }?.toMap().orEmpty()
-                            checkSuccess(cookies)?.let(::deliver)
-                        }
-                    }
-                    webView
-                },
-                update = { wv = it }
+            PickupVerificationBrowser(
+                browser, Modifier.fillMaxWidth().height(480.dp).clip(RoundedCornerShape(14.dp))
             )
         }
     }
@@ -593,83 +511,18 @@ fun PickupTaobaoAccountDialog(
 }
 
 /** 淘宝风控核验 WebView 弹窗 */
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun PickupTaobaoRiskDialog(
     riskUrl: String,
-    presetCookies: List<Pair<String, String>>,
-    onPassed: (String) -> Unit,
+    controller: PickupController,
     onDismiss: () -> Unit
 ) {
-    val handler = remember { Handler(Looper.getMainLooper()) }
-    DisposableEffect(Unit) {
-        onDispose { handler.removeCallbacksAndMessages(null) }
-    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("淘宝安全验证") },
         text = {
-            AndroidView(
-                modifier = Modifier.fillMaxWidth().height(420.dp).clip(RoundedCornerShape(12.dp)),
-                factory = { ctx ->
-                    WebView(ctx).apply {
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.userAgentString =
-                            "Mozilla/5.0 (Linux; Android 12; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
-                        val cm = CookieManager.getInstance()
-                        cm.setAcceptCookie(true)
-                        presetCookies.forEach { (u, c) -> cm.setCookie(u, c) }
-                        cm.flush()
-
-                        fun unbOf(ck: String): String? =
-                            Regex("(?:^|; )unb=([^;]*)").find(ck)?.groupValues?.get(1)
-
-                        val baselineUnb = unbOf(cm.getCookie("https://www.taobao.com/") ?: "")
-                        var pageLeftRisk = false
-                        var delivered = false
-
-                        fun pass(why: String) {
-                            if (delivered) return
-                            delivered = true
-                            handler.removeCallbacksAndMessages(null)
-                            val ck = cm.getCookie("https://www.taobao.com/") ?: ""
-                            AppLog.d("TB", "riskcheck passed ($why)")
-                            onPassed(ck)
-                        }
-
-                        val poll = object : Runnable {
-                            override fun run() {
-                                if (delivered) return
-                                val ck = cm.getCookie("https://www.taobao.com/") ?: ""
-                                val unb = unbOf(ck)
-                                val hasCookie2 = Regex("(?:^|; )cookie2=").containsMatchIn(ck)
-                                if (hasCookie2 && !unb.isNullOrBlank() && unb != baselineUnb) {
-                                    pass("unb changed")
-                                    return
-                                }
-                                if (pageLeftRisk) {
-                                    pass("left risk page")
-                                    return
-                                }
-                                handler.postDelayed(this, 1500)
-                            }
-                        }
-
-                        webViewClient = object : WebViewClient() {
-                            override fun onPageFinished(view: WebView, url: String) {
-                                if (url.contains("login.m.taobao.com") || url.contains("/iv/")) {
-                                    handler.postDelayed(poll, 1500)
-                                } else {
-                                    pageLeftRisk = true
-                                    handler.postDelayed(poll, 500)
-                                }
-                            }
-                        }
-                        loadUrl(riskUrl)
-                        handler.postDelayed(poll, 3000)
-                    }
-                }
+            TaobaoVerificationBrowser(
+                controller, riskUrl, Modifier.fillMaxWidth().height(420.dp).clip(RoundedCornerShape(12.dp))
             )
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } }

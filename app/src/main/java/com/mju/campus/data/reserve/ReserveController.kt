@@ -731,6 +731,8 @@ class ReserveController(
         }
     }
 
+    fun makerTemplateUrl(): String = _state.value.makerTemplateUrl.ifBlank { ReserveApi.DEFAULT_MAKER_TEMPLATE_URL }
+
     fun uploadMakerApplyFile(fileName: String, mimeType: String, bytes: ByteArray) {
         if (bytes.isEmpty()) {
             _state.value = _state.value.copy(notice = "读取申请表文件失败，请重新选择")

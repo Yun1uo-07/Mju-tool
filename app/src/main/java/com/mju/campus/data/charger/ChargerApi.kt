@@ -153,7 +153,9 @@ class ChargerApi {
                 root.str("error").ifBlank { root.str("message").ifBlank { "中转服务暂时不可用" } }
             )
         }
-        val updatedAt = (root["updatedAt"] as? JsonPrimitive)?.longOrNull ?: System.currentTimeMillis()
+        val updatedAt = (root["updatedAt"] as? JsonPrimitive)?.longOrNull ?: 0L
+        val ttl = (root["cacheTtlSec"] as? JsonPrimitive)?.longOrNull
+            ?.coerceIn(0L, ChargerRelaySnapshot.DEFAULT_SNAPSHOT_TTL_MS / 1000)
         val arr = (root["devices"] as? JsonArray) ?: (root["data"] as? JsonArray) ?: JsonArray(emptyList())
         val map = LinkedHashMap<String, ChargerLiveStatus>()
         val discovered = mutableListOf<ChargerDeviceMeta>()
@@ -192,7 +194,8 @@ class ChargerApi {
             updatedAt = updatedAt,
             liveMap = map,
             discoveredDevices = discovered,
-            notice = root.str("notice").takeIf { it.isNotBlank() }
+            notice = root.str("notice").takeIf { it.isNotBlank() },
+            ttlMillis = ttl?.times(1000) ?: ChargerRelaySnapshot.DEFAULT_SNAPSHOT_TTL_MS
         )
     }
 
@@ -201,7 +204,7 @@ class ChargerApi {
             val o = item as? JsonObject ?: return@mapNotNull null
             val pName = o.str("portName").ifBlank { o.int("portNo")?.toString().orEmpty() }
             val pNo = o.int("portNo") ?: pName.toIntOrNull() ?: return@mapNotNull null
-            val status = o.str("status").ifBlank { "busy" }
+            val status = o.str("status").ifBlank { "unknown" }
             ChargerPort(portNo = pNo, portName = pName.ifBlank { pNo.toString() }, status = status)
         }.sortedBy { it.portNo }
         is JsonObject -> parseChargeIndex(el)
@@ -394,7 +397,7 @@ class ChargerApi {
             val item = v as? JsonObject ?: return@mapNotNull null
             val pName = item.str("portName").ifBlank { k }
             val pNo = pName.toIntOrNull() ?: k.toIntOrNull() ?: 999
-            val status = item.str("status").ifBlank { "busy" }
+            val status = item.str("status").ifBlank { "unknown" }
             ChargerPort(portNo = pNo, portName = pName, status = status)
         }.sortedBy { it.portNo }
     }

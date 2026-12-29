@@ -40,7 +40,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -61,15 +60,17 @@ import com.mju.campus.data.GpaFormula
 import com.mju.campus.data.Grade
 import com.mju.campus.data.GradeCalculator
 import com.mju.campus.data.GradeDetail
+import com.mju.campus.data.TermSpec
 import com.mju.campus.data.name
-import com.mju.campus.ui.MainViewModel
+import com.mju.campus.feature.academic.AcademicRecords
+import com.mju.campus.feature.schedule.ScheduleFeature
+import com.mju.campus.ui.academic.AcademicTermPicker
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassChip
 import com.mju.campus.ui.theme.GlassDivider
 import com.mju.campus.ui.theme.GlassIconButton
 import com.mju.campus.ui.theme.GlassStat
-import com.mju.campus.ui.theme.GlassTextField
 import com.mju.campus.ui.theme.LiquidColors
 import com.mju.campus.ui.theme.LiquidTopBar
 import java.util.Calendar
@@ -88,22 +89,22 @@ private fun fmtTime(ms: Long): String {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GradesScreen(
-    vm: MainViewModel,
+    results: AcademicRecords,
+    schedule: ScheduleFeature,
     onBack: () -> Unit,
     initialTab: Int = 0
 ) {
-    val grades by vm.grades.collectAsState()
-    val gradeDetails by vm.gradeDetails.collectAsState()
-    val academicProgress by vm.academicProgress.collectAsState()
-    val config by vm.jwglConfig.collectAsState()
-    val settings by vm.settings.collectAsState()
-    val savedStudentId by vm.gradeStudentId.collectAsState()
-    val lastSync by vm.gradesLastSync.collectAsState()
+    val grades by results.grades.collectAsState()
+    val gradeDetails by results.gradeDetails.collectAsState()
+    val academicProgress by results.academicProgress.collectAsState()
+    val config by schedule.jwglConfig.collectAsState()
+    val settings by schedule.settings.collectAsState()
+    val lastSync by results.gradesLastSync.collectAsState()
 
     var activeTab by remember { mutableIntStateOf(initialTab) }
-    var xnm by remember { mutableStateOf(config.xnm) }
-    var xqm by remember { mutableStateOf(config.xqm) }
-    var studentId by remember { mutableStateOf(savedStudentId) }
+    var term by remember(config.xnm, config.xqm) {
+        mutableStateOf(TermSpec.fromJwgl(config.xnm, config.xqm))
+    }
     var showSyncParams by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
@@ -111,12 +112,6 @@ fun GradesScreen(
     var showFormula by remember { mutableStateOf(false) }
     var showManual by remember { mutableStateOf(false) }
     var selectedGrade by remember { mutableStateOf<Grade?>(null) }
-
-    LaunchedEffect(config, savedStudentId) {
-        xnm = config.xnm
-        xqm = config.xqm
-        studentId = savedStudentId.ifBlank { config.username }
-    }
 
     val formula = settings.gpaFormula
     val summary = remember(grades, formula) { GradeCalculator.summarize(grades, formula) }
@@ -137,8 +132,8 @@ fun GradesScreen(
         if (!loading) {
             loading = true
             success = false
-            status = if (allTerms) "正在同步全部学期成绩…" else "正在同步当前学期成绩…"
-            vm.syncGrades(xnm.trim(), xqm.trim(), studentId.trim(), allTerms) { ok, msg ->
+            status = if (allTerms) "正在同步所选学年及前三学年成绩…" else "正在同步${term.label}成绩…"
+            results.syncGrades(term, allTerms) { ok, msg ->
                 loading = false
                 success = ok
                 status = msg
@@ -151,7 +146,7 @@ fun GradesScreen(
             loading = true
             success = false
             status = "正在同步学业完成情况…"
-            vm.syncAcademicProgress { ok, msg ->
+            results.syncAcademicProgress { ok, msg ->
                 loading = false
                 success = ok
                 status = msg
@@ -231,31 +226,18 @@ fun GradesScreen(
                 // 紧凑参数面板：默认折叠，避免占半屏空间
                 AnimatedVisibility(visible = showSyncParams) {
                     GlassCard(contentPadding = PaddingValues(14.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            GlassTextField(
-                                value = xnm, onValueChange = { xnm = it },
-                                label = "学年", modifier = Modifier.weight(1f)
-                            )
-                            GlassTextField(
-                                value = xqm, onValueChange = { xqm = it },
-                                label = "学期", modifier = Modifier.weight(1f)
-                            )
-                            GlassTextField(
-                                value = studentId, onValueChange = { studentId = it },
-                                label = "学号", modifier = Modifier.weight(1.3f)
-                            )
-                        }
+                        AcademicTermPicker(term, enabled = !loading) { term = it }
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             GlassButton(
-                                text = "查当前学期",
+                                text = "查所选学期",
                                 onClick = { syncCurrent(false) },
                                 primary = true,
                                 enabled = !loading,
                                 modifier = Modifier.weight(1f)
                             )
                             GlassButton(
-                                text = "查全部学期",
+                                text = "查四学年",
                                 onClick = { syncCurrent(true) },
                                 enabled = !loading,
                                 modifier = Modifier.weight(1f)
@@ -311,7 +293,7 @@ fun GradesScreen(
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         GlassButton(
-                            text = if (loading) "同步中…" else "同步全部",
+                            text = if (loading) "同步中…" else "同步四学年",
                             onClick = { syncCurrent(true) },
                             primary = grades.isEmpty(),
                             enabled = !loading,
@@ -336,7 +318,7 @@ fun GradesScreen(
                         Text("还没有成绩数据", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "先完成教务登录，再点「同步全部」拉取历年成绩；点击任意成绩行可查看分项明细。",
+                            "先完成教务登录，再点「同步四学年」拉取历年成绩；点击任意成绩行可查看分项明细。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -396,7 +378,7 @@ fun GradesScreen(
             current = formula,
             onDismiss = { showFormula = false },
             onPick = { f ->
-                vm.saveSettings(
+                schedule.saveSettings(
                     settings.copy(
                         gpaFormulaId = f.id,
                         gpaOffset = f.offset,
@@ -413,7 +395,7 @@ fun GradesScreen(
         ManualGradeDialog(
             onDismiss = { showManual = false },
             onSave = { g ->
-                vm.addManualGrade(g)
+                results.addManualGrade(g)
                 showManual = false
             }
         )

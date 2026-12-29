@@ -18,7 +18,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -44,8 +43,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Email
@@ -73,6 +72,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -93,12 +93,12 @@ import androidx.compose.ui.unit.dp
 import com.mju.campus.BuildConfig
 import com.mju.campus.R
 import com.mju.campus.data.GpaFormula
-import com.mju.campus.data.PeriodTime
 import com.mju.campus.data.ScheduleTiming
 import com.mju.campus.data.Weeks
 import com.mju.campus.data.name
-import com.mju.campus.ui.MainViewModel
-import com.mju.campus.ui.update.UpdateActivity
+import com.mju.campus.feature.academic.AcademicRecords
+import com.mju.campus.feature.schedule.ScheduleFeature
+import com.mju.campus.feature.settings.SettingsFeature
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassChip
@@ -107,13 +107,14 @@ import com.mju.campus.ui.theme.GlassSectionLabel
 import com.mju.campus.ui.theme.GlassTextField
 import com.mju.campus.ui.theme.LiquidColors
 import com.mju.campus.ui.theme.LiquidTopBar
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import com.mju.campus.ui.update.UpdateActivity
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private enum class ProfilePage(val title: String, val subtitle: String? = null) {
     HOME("我的"),
@@ -172,7 +173,9 @@ private fun fmtBalance(v: Double): String =
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
-    vm: MainViewModel,
+    preferences: SettingsFeature,
+    schedule: ScheduleFeature,
+    results: AcademicRecords,
     onOpenJiaowu: () -> Unit,
     onOpenWidgetStudio: () -> Unit,
     onOpenOnboarding: () -> Unit
@@ -180,16 +183,16 @@ fun ProfileScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val settings by vm.settings.collectAsState()
-    val jwglConfig by vm.jwglConfig.collectAsState()
-    val studentProfile by vm.studentProfile.collectAsState()
-    val scheduleTiming by vm.scheduleTiming.collectAsState()
-    val schedulePresets by vm.schedulePresets.collectAsState()
-    val canUndoTiming by vm.canUndoTiming.collectAsState()
-    val courses by vm.courses.collectAsState()
-    val notes by vm.notes.collectAsState()
-    val selectedTerm by vm.selectedTerm.collectAsState()
-    val appearance by vm.appearance.collectAsState()
+    val settings by schedule.settings.collectAsState()
+    val jwglConfig by schedule.jwglConfig.collectAsState()
+    val studentProfile by results.studentProfile.collectAsState()
+    val scheduleTiming by schedule.scheduleTiming.collectAsState()
+    val schedulePresets by schedule.schedulePresets.collectAsState()
+    val canUndoTiming by schedule.canUndoTiming.collectAsState()
+    val courses by schedule.courses.collectAsState()
+    val notes by schedule.notes.collectAsState()
+    val selectedTerm by schedule.selectedTerm.collectAsState()
+    val appearance by preferences.appearance.collectAsState()
 
     var currentPage by rememberSaveable { mutableStateOf(ProfilePage.HOME) }
     val homeScrollState = rememberScrollState()
@@ -217,7 +220,7 @@ fun ProfileScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val res = runCatching {
-                val json = vm.exportBackupJson()
+                val json = schedule.exportBackupJson()
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri)?.use { out ->
                         out.write(json.toByteArray(Charsets.UTF_8))
@@ -246,7 +249,7 @@ fun ProfileScreen(
                 backupStatus = "读取备份文件失败"
                 return@launch
             }
-            vm.importBackupJson(raw) { _, msg ->
+            schedule.importBackupJson(raw) { _, msg ->
                 backupStatus = msg
                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             }
@@ -598,7 +601,7 @@ fun ProfileScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     IconButton(onClick = {
                                         if (settings.totalWeeks > 1) {
-                                            vm.saveSettings(settings.copy(totalWeeks = settings.totalWeeks - 1))
+                                            schedule.saveSettings(settings.copy(totalWeeks = settings.totalWeeks - 1))
                                         }
                                     }) { Icon(Icons.Filled.Remove, contentDescription = "减少") }
                                     Text(
@@ -610,7 +613,7 @@ fun ProfileScreen(
                                     )
                                     IconButton(onClick = {
                                         if (settings.totalWeeks < 30) {
-                                            vm.saveSettings(settings.copy(totalWeeks = settings.totalWeeks + 1))
+                                            schedule.saveSettings(settings.copy(totalWeeks = settings.totalWeeks + 1))
                                         }
                                     }) { Icon(Icons.Filled.Add, contentDescription = "增加") }
                                 }
@@ -623,14 +626,14 @@ fun ProfileScreen(
                                 subtitle = "在课表网格中展示周六与周日",
                                 checked = settings.showWeekend,
                                 divider = true,
-                                onCheckedChange = { vm.saveSettings(settings.copy(showWeekend = it)) }
+                                onCheckedChange = { schedule.saveSettings(settings.copy(showWeekend = it)) }
                             )
                             SettingsSwitchRow(
                                 title = "只看当前周",
                                 subtitle = "关闭后同时显示非本周的课程",
                                 checked = settings.filterByWeek,
                                 divider = true,
-                                onCheckedChange = { vm.saveSettings(settings.copy(filterByWeek = it)) }
+                                onCheckedChange = { schedule.saveSettings(settings.copy(filterByWeek = it)) }
                             )
                             SettingsSwitchRow(
                                 title = "后台检查课表变动",
@@ -645,7 +648,7 @@ fun ProfileScreen(
                                     if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                         notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                                     }
-                                    vm.saveSettings(settings.copy(autoCheckSchedule = on))
+                                    schedule.saveSettings(settings.copy(autoCheckSchedule = on))
                                 }
                             )
                         }
@@ -670,27 +673,27 @@ fun ProfileScreen(
                             presets = schedulePresets,
                             canUndo = canUndoTiming,
                             onApply = { timing ->
-                                vm.applyScheduleTiming(timing) { _, msg ->
+                                schedule.applyScheduleTiming(timing) { _, msg ->
                                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                 }
                             },
                             onUndo = {
-                                vm.undoScheduleTiming { _, msg ->
+                                schedule.undoScheduleTiming { _, msg ->
                                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                 }
                             },
                             onSavePreset = { name, timing ->
-                                vm.saveSchedulePreset(name, timing) { _, msg ->
+                                schedule.saveSchedulePreset(name, timing) { _, msg ->
                                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                 }
                             },
-                            onDeletePreset = { id -> vm.deleteSchedulePreset(id) }
+                            onDeletePreset = { id -> schedule.deleteSchedulePreset(id) }
                         )
                     }
 
                     // ==================== 二级页：上课提醒 ====================
                     ProfilePage.REMINDERS -> {
-                        var healthTick by remember { mutableStateOf(0) }
+                        var healthTick by remember { mutableIntStateOf(0) }
                         var calBusy by remember { mutableStateOf(false) }
                         var calStatusMsg by remember { mutableStateOf<String?>(null) }
                         var pendingCalAction by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -734,11 +737,7 @@ fun ProfileScreen(
                         }
                         val currentStyle = settings.resolvedReminderStyle
                         val nextAlarm = remember(courses, settings, scheduleTiming, healthTick) {
-                            com.mju.campus.notify.ClassReminders.nextReminderPreview(
-                                courses = courses,
-                                settings = settings,
-                                periodTimes = scheduleTiming.toPairs()
-                            )
+                            schedule.nextReminder(courses, settings, scheduleTiming)
                         }
 
                         // 1. 推荐方案：一键写入手机系统日历（0 后台、0 耗电、MIUI 永不杀）
@@ -770,15 +769,7 @@ fun ProfileScreen(
                                             runWithCalendarPerm {
                                                 calBusy = true
                                                 scope.launch {
-                                                    val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                                        com.mju.campus.notify.CalendarSyncHelper.syncCoursesToSystemCalendar(
-                                                            context = context,
-                                                            courses = courses,
-                                                            settings = settings,
-                                                            periodTimes = scheduleTiming.toPairs(),
-                                                            remindBeforeMinutes = 15
-                                                        )
-                                                    }
+                                                    val res = schedule.syncCalendar(courses, settings, scheduleTiming)
                                                     calBusy = false
                                                     calStatusMsg = res.message
                                                     Toast.makeText(context, res.message, Toast.LENGTH_LONG).show()
@@ -794,9 +785,7 @@ fun ProfileScreen(
                                             runWithCalendarPerm {
                                                 calBusy = true
                                                 scope.launch {
-                                                    val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                                        com.mju.campus.notify.CalendarSyncHelper.clearSyncedEvents(context)
-                                                    }
+                                                    val res = schedule.clearCalendar()
                                                     calBusy = false
                                                     calStatusMsg = res.message
                                                     Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
@@ -839,7 +828,7 @@ fun ProfileScreen(
                                             selected = currentStyle == st,
                                             accent = if (st == com.mju.campus.data.ReminderStyle.SOUND) LiquidColors.Orange else LiquidColors.Blue,
                                             onClick = {
-                                                vm.saveSettings(settings.copy(reminderStyle = st.code))
+                                                schedule.saveSettings(settings.copy(reminderStyle = st.code))
                                             }
                                         )
                                     }
@@ -903,7 +892,7 @@ fun ProfileScreen(
                                     if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                         notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                                     }
-                                    vm.saveSettings(settings.copy(remindBeforeClass = on))
+                                    schedule.saveSettings(settings.copy(remindBeforeClass = on))
                                 }
                             )
                             SettingsSwitchRow(
@@ -915,7 +904,7 @@ fun ProfileScreen(
                                     if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                         notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                                     }
-                                    vm.saveSettings(settings.copy(remindAtClassStart = on))
+                                    schedule.saveSettings(settings.copy(remindAtClassStart = on))
                                 }
                             )
                             SettingsSwitchRow(
@@ -927,7 +916,7 @@ fun ProfileScreen(
                                     if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                         notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                                     }
-                                    vm.saveSettings(settings.copy(remindEarlyMorning = on))
+                                    schedule.saveSettings(settings.copy(remindEarlyMorning = on))
                                 }
                             )
                         }
@@ -1021,12 +1010,12 @@ fun ProfileScreen(
                     ProfilePage.APPEARANCE -> {
                         AppearanceSection(
                             config = appearance,
-                            onUpdate = { vm.saveAppearance(it) },
+                            onUpdate = { preferences.saveAppearance(it) },
                             onSyncToWidgets = { isDark ->
-                                vm.syncAppearanceToWidgets(appearance, isDark)
+                                preferences.syncAppearanceToWidgets(appearance, isDark)
                             },
                             onReset = {
-                                vm.saveAppearance(com.mju.campus.data.AppAppearanceConfig())
+                                preferences.saveAppearance(com.mju.campus.data.AppAppearanceConfig())
                             }
                         )
                     }
@@ -1184,7 +1173,7 @@ fun ProfileScreen(
             text = { Text("将删除本机所有课程、成绩、笔记与登录会话，无法恢复。") },
             confirmButton = {
                 TextButton(onClick = {
-                    vm.clearAll()
+                    preferences.clearAll()
                     confirmClear = false
                     Toast.makeText(context, "已清空本机全部数据", Toast.LENGTH_SHORT).show()
                 }) { Text("清空", color = LiquidColors.Red) }
@@ -1206,7 +1195,7 @@ fun ProfileScreen(
                 TextButton(onClick = {
                     val picked = pickerState.selectedDateMillis
                     if (picked != null) {
-                        vm.saveSettings(settings.copy(weekStartMillis = mondayOf(picked)))
+                        schedule.saveSettings(settings.copy(weekStartMillis = mondayOf(picked)))
                     }
                     showDatePicker = false
                 }) { Text("确定") }
@@ -1229,7 +1218,7 @@ fun ProfileScreen(
             onDismiss = { showProfileDialog = false },
             onSave = {
                 val chosen = GpaFormula.byId(editFormulaId)
-                vm.saveSettings(
+                schedule.saveSettings(
                     settings.copy(
                         studentName = editName.trim(),
                         gpaFormulaId = chosen.id,

@@ -35,7 +35,9 @@ import kotlinx.serialization.json.Json
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "mju_prefs")
 
-class AppRepository private constructor(private val context: Context) {
+class AppRepository private constructor(context: Context) {
+    private val store = context.dataStore
+    private val filesDir = context.filesDir
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -47,7 +49,7 @@ class AppRepository private constructor(private val context: Context) {
      * 拆开之后课表/成绩/笔记可以正常云备份，凭据不会。
      */
     private val secure = SecurePrefsStore.get(context)
-    private val scheduleCache = ScheduleCache(context.filesDir)
+    private val scheduleCache = ScheduleCache(filesDir)
     private val cacheRevision = MutableStateFlow(0L)
 
     private object Keys {
@@ -65,7 +67,7 @@ class AppRepository private constructor(private val context: Context) {
         val JW_USER = stringPreferencesKey("jw_user")
         val JW_XNM = stringPreferencesKey("jw_xnm")
         val JW_XQM = stringPreferencesKey("jw_xqm")
-        val JW_LASTSYNC = longPreferencesKey("jw_lastsync")
+        fun timetableSync(term: TermSpec) = longPreferencesKey("jw_success_${term.key}")
         val CX_NOTICES = stringPreferencesKey("cx_notices_json")
         val CX_SIGN_TASKS = stringPreferencesKey("cx_sign_tasks_json")
         val CX_COURSES = stringPreferencesKey("cx_courses_json")
@@ -77,6 +79,7 @@ class AppRepository private constructor(private val context: Context) {
         val GRADES_LAST_SYNC = longPreferencesKey("grades_last_sync")
         val GRADE_STUDENT_ID = stringPreferencesKey("grade_student_id")
         val EXAMS = stringPreferencesKey("exams_json")
+        val EXAM_HISTORY = stringPreferencesKey("exam_history_by_term")
         val EXAMS_LAST_SYNC = longPreferencesKey("exams_last_sync")
         val STUDENT_PROFILE = stringPreferencesKey("student_profile_json")
         val GRADE_DETAILS = stringPreferencesKey("grade_details_json")
@@ -149,17 +152,17 @@ class AppRepository private constructor(private val context: Context) {
         val LEGACY_CX_COOKIE = stringPreferencesKey("cx_cookie_enc")
     }
 
-    val selectedTerm: Flow<TermSpec> = combine(context.dataStore.data, cacheRevision) { p, _ ->
+    val selectedTerm: Flow<TermSpec> = combine(store.data, cacheRevision) { p, _ ->
         resolveSelectedTerm(p)
     }
 
-    val availableTerms: Flow<List<TermSpec>> = combine(context.dataStore.data, cacheRevision) { p, _ ->
+    val availableTerms: Flow<List<TermSpec>> = combine(store.data, cacheRevision) { p, _ ->
         val cur = resolveSelectedTerm(p)
         val cached = scheduleCache.availableTerms()
         (listOf(cur) + cached).distinctBy { it.key }.sortedByDescending { it.rank }
     }
 
-    val courses: Flow<List<Course>> = combine(context.dataStore.data, cacheRevision) { p, _ ->
+    val courses: Flow<List<Course>> = combine(store.data, cacheRevision) { p, _ ->
         val term = resolveSelectedTerm(p)
         val cached = scheduleCache.load(term)
         if (cached != null) {
@@ -170,18 +173,18 @@ class AppRepository private constructor(private val context: Context) {
         }
     }
 
-    val practiceCourses: Flow<List<PracticeCourse>> = combine(context.dataStore.data, cacheRevision) { p, _ ->
+    val practiceCourses: Flow<List<PracticeCourse>> = combine(store.data, cacheRevision) { p, _ ->
         val term = resolveSelectedTerm(p)
         scheduleCache.load(term)?.practiceCourses.orEmpty()
     }
 
-    val notes: Flow<List<Note>> = context.dataStore.data.map { p ->
+    val notes: Flow<List<Note>> = store.data.map { p ->
         p[Keys.NOTES]?.let {
             runCatching { json.decodeFromString<List<Note>>(it) }.getOrDefault(emptyList())
         } ?: emptyList()
     }
 
-    val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
+    val settings: Flow<AppSettings> = store.data.map { p ->
         val term = resolveSelectedTerm(p)
         AppSettings(
             studentName = p[Keys.STUDENT_NAME] ?: "",
@@ -204,23 +207,24 @@ class AppRepository private constructor(private val context: Context) {
     }
 
     val jwglConfig: Flow<JwglConfig> = combine(
-        context.dataStore.data,
+        store.data,
         secure.jwPasswordEnc,
         secure.jwCookieEnc
     ) { p, pwdEnc, cookieEnc ->
-        val auto = TermCalculator.autoTerm()
+        // Older versions accepted both the visible number (1, 2) and the server code (3, 12).
+        val term = resolveSelectedTerm(p)
         JwglConfig(
             username = p[Keys.JW_USER] ?: "",
             passwordEnc = pwdEnc,
             cookieEnc = cookieEnc,
-            xnm = p[Keys.JW_XNM] ?: auto.xnm.toString(),
-            xqm = p[Keys.JW_XQM] ?: auto.jwglXqm,
-            lastSync = p[Keys.JW_LASTSYNC] ?: 0L,
+            xnm = term.xnm.toString(),
+            xqm = term.jwglXqm,
+            lastSync = p[Keys.timetableSync(term)] ?: 0L,
             rememberPassword = p[Keys.REMEMBER_JW_PWD] ?: false
         )
     }
 
-    val cxNotices: Flow<List<ChaoxingNotice>> = context.dataStore.data
+    val cxNotices: Flow<List<ChaoxingNotice>> = store.data
         .map { it[Keys.CX_NOTICES] }
         .distinctUntilChanged()
         .map { raw ->
@@ -230,11 +234,11 @@ class AppRepository private constructor(private val context: Context) {
         .flowOn(Dispatchers.Default)
 
     /** 桌面小组件液态玻璃样式配置（全局默认 + 单组件覆盖）。 */
-    val widgetStyleStore: Flow<WidgetStyleStore> = context.dataStore.data.map { p ->
+    val widgetStyleStore: Flow<WidgetStyleStore> = store.data.map { p ->
         decodeWidgetStyleStore(p)
     }
 
-    val appearance: Flow<AppAppearanceConfig> = context.dataStore.data.map { p ->
+    val appearance: Flow<AppAppearanceConfig> = store.data.map { p ->
         p[Keys.APP_APPEARANCE_JSON]?.let {
             runCatching { json.decodeFromString<AppAppearanceConfig>(it).normalized() }
                 .getOrNull()
@@ -242,7 +246,7 @@ class AppRepository private constructor(private val context: Context) {
     }
 
     val aiConfig: Flow<com.mju.campus.data.ai.AiSolverConfig> = combine(
-        context.dataStore.data.map { it[Keys.AI_CONFIG_JSON] }.distinctUntilChanged(),
+        store.data.map { it[Keys.AI_CONFIG_JSON] }.distinctUntilChanged(),
         secure.aiApiKeyEnc.distinctUntilChanged()
     ) { raw, keyEnc ->
         val cfg = raw?.let {
@@ -255,7 +259,7 @@ class AppRepository private constructor(private val context: Context) {
     val aiApiKeyEnc: Flow<String> = secure.aiApiKeyEnc
 
     /** 微后勤固定宿舍电费配置（查询免登录免 Cookie，只需保存三级房间 ID 与提醒阈值）。 */
-    val whqConfig: Flow<WhqConfig> = context.dataStore.data.map { p ->
+    val whqConfig: Flow<WhqConfig> = store.data.map { p ->
         WhqConfig(
             areaId = p[Keys.WHQ_AREA_ID] ?: "",
             areaName = p[Keys.WHQ_AREA_NAME] ?: "",
@@ -272,7 +276,7 @@ class AppRepository private constructor(private val context: Context) {
     }
 
     /** 亚都直饮水绑定账号与最近缓存余额。 */
-    val waterConfig: Flow<WaterConfig> = context.dataStore.data.map { p ->
+    val waterConfig: Flow<WaterConfig> = store.data.map { p ->
         WaterConfig(
             userId = p[Keys.WATER_USER_ID] ?: 0,
             uid = p[Keys.WATER_UID] ?: 0,
@@ -292,7 +296,7 @@ class AppRepository private constructor(private val context: Context) {
     val cxSavedPwdEnc: Flow<String> = secure.cxSavedPwdEnc
 
     /** 小依洗衣机绑定配置与最近缓存状态。 */
-    val washerConfig: Flow<WasherConfig> = context.dataStore.data.map { p ->
+    val washerConfig: Flow<WasherConfig> = store.data.map { p ->
         WasherConfig(
             phone = p[Keys.XY_PHONE] ?: "",
             nickname = p[Keys.XY_NICKNAME] ?: "",
@@ -312,7 +316,7 @@ class AppRepository private constructor(private val context: Context) {
     val washerTokenEnc: Flow<String> = secure.xyTokenEnc
 
     /** 趣智校园洗浴配置与非敏感快照（常用设备、活跃订单、最近余额等）。 */
-    val showerConfig: Flow<ShowerConfig> = context.dataStore.data.map { p ->
+    val showerConfig: Flow<ShowerConfig> = store.data.map { p ->
         p[Keys.SHOWER_CONFIG_JSON]?.let {
             runCatching { json.decodeFromString<ShowerConfig>(it) }.getOrNull()
         } ?: ShowerConfig()
@@ -322,7 +326,7 @@ class AppRepository private constructor(private val context: Context) {
     val qzxySessionEnc: Flow<String> = secure.qzxySessionEnc
 
     /** 乐爽洗衣配置与非敏感快照。 */
-    val leshuangConfig: Flow<LeshuangConfig> = context.dataStore.data.map { p ->
+    val leshuangConfig: Flow<LeshuangConfig> = store.data.map { p ->
         p[Keys.LESHUANG_CONFIG_JSON]?.let {
             runCatching { json.decodeFromString<LeshuangConfig>(it) }.getOrNull()
         } ?: LeshuangConfig()
@@ -332,12 +336,12 @@ class AppRepository private constructor(private val context: Context) {
     val leshuangCredEnc: Flow<String> = secure.leshuangCredEnc
 
     /** 宿舍洗衣机上次选择的平台（默认小依）。 */
-    val washerPlatform: Flow<String> = context.dataStore.data.map { p ->
+    val washerPlatform: Flow<String> = store.data.map { p ->
         p[Keys.WASHER_PLATFORM] ?: "xiaoyi"
     }
 
     /** 学习通签到任务列表。 */
-    val signTasks: Flow<List<SignTask>> = context.dataStore.data
+    val signTasks: Flow<List<SignTask>> = store.data
         .map { it[Keys.CX_SIGN_TASKS] }
         .distinctUntilChanged()
         .map { raw ->
@@ -348,7 +352,7 @@ class AppRepository private constructor(private val context: Context) {
         .flowOn(Dispatchers.Default)
 
     /** 学习通课程（作业/错题的维度）。 */
-    val cxCourses: Flow<List<CxCourse>> = context.dataStore.data
+    val cxCourses: Flow<List<CxCourse>> = store.data
         .map { it[Keys.CX_COURSES] }
         .distinctUntilChanged()
         .map { raw ->
@@ -359,7 +363,7 @@ class AppRepository private constructor(private val context: Context) {
         .flowOn(Dispatchers.Default)
 
     /** 学习通作业（跨课程聚合）。 */
-    val cxWorks: Flow<List<CxWork>> = context.dataStore.data
+    val cxWorks: Flow<List<CxWork>> = store.data
         .map { it[Keys.CX_WORKS] }
         .distinctUntilChanged()
         .map { raw ->
@@ -370,7 +374,7 @@ class AppRepository private constructor(private val context: Context) {
         .flowOn(Dispatchers.Default)
 
     /** 学习通考试。 */
-    val cxExams: Flow<List<CxExam>> = context.dataStore.data
+    val cxExams: Flow<List<CxExam>> = store.data
         .map { it[Keys.CX_EXAMS] }
         .distinctUntilChanged()
         .map { raw ->
@@ -381,7 +385,7 @@ class AppRepository private constructor(private val context: Context) {
         .flowOn(Dispatchers.Default)
 
     /** 错题 / 答卷复盘（带本地「已掌握」标记，后台线程解码并按 Key 去重，不阻塞主线程）。 */
-    val cxQuestions: Flow<List<CxQuestion>> = context.dataStore.data
+    val cxQuestions: Flow<List<CxQuestion>> = store.data
         .map { it[Keys.CX_QUESTIONS] }
         .distinctUntilChanged()
         .map { raw ->
@@ -402,57 +406,61 @@ class AppRepository private constructor(private val context: Context) {
         }
         .flowOn(Dispatchers.Default)
 
-    val cxStudyLastSync: Flow<Long> = context.dataStore.data.map { p -> p[Keys.CX_STUDY_LAST_SYNC] ?: 0L }
+    val cxStudyLastSync: Flow<Long> = store.data.map { p -> p[Keys.CX_STUDY_LAST_SYNC] ?: 0L }
 
-    val grades: Flow<List<Grade>> = context.dataStore.data.map { p ->
+    val grades: Flow<List<Grade>> = store.data.map { p ->
         p[Keys.GRADES]?.let { runCatching { json.decodeFromString<List<Grade>>(it) }.getOrDefault(emptyList()) }
             ?: emptyList()
     }
 
-    val gradesLastSync: Flow<Long> = context.dataStore.data.map { p -> p[Keys.GRADES_LAST_SYNC] ?: 0L }
+    val gradesLastSync: Flow<Long> = store.data.map { p -> p[Keys.GRADES_LAST_SYNC] ?: 0L }
 
-    val gradeStudentId: Flow<String> = context.dataStore.data.map { p -> p[Keys.GRADE_STUDENT_ID] ?: "" }
+    val gradeStudentId: Flow<String> = store.data.map { p -> p[Keys.GRADE_STUDENT_ID] ?: "" }
 
-    val exams: Flow<List<Exam>> = context.dataStore.data.map { p ->
-        p[Keys.EXAMS]?.let { runCatching { json.decodeFromString<List<Exam>>(it) }.getOrDefault(emptyList()) }
-            ?: emptyList()
-    }
+    private fun decodeExamHistory(p: Preferences): Map<String, ExamRecord> =
+        p[Keys.EXAM_HISTORY]?.let { encoded ->
+            runCatching { json.decodeFromString<Map<String, ExamRecord>>(encoded) }.getOrDefault(emptyMap())
+        } ?: run {
+            val legacy = runCatching { json.decodeFromString<List<Exam>>(p[Keys.EXAMS] ?: "[]") }
+                .getOrDefault(emptyList())
+            legacyExamHistory(legacy, p[Keys.EXAMS_LAST_SYNC] ?: 0L)
+        }
 
-    val examsLastSync: Flow<Long> = context.dataStore.data.map { p -> p[Keys.EXAMS_LAST_SYNC] ?: 0L }
+    val examHistory: Flow<Map<String, ExamRecord>> = store.data.map(::decodeExamHistory)
 
-    val studentProfile: Flow<StudentProfile> = context.dataStore.data.map { p ->
+    val studentProfile: Flow<StudentProfile> = store.data.map { p ->
         p[Keys.STUDENT_PROFILE]?.let { runCatching { json.decodeFromString<StudentProfile>(it) }.getOrDefault(StudentProfile()) }
             ?: StudentProfile()
     }
 
-    val gradeDetails: Flow<List<GradeDetail>> = context.dataStore.data.map { p ->
+    val gradeDetails: Flow<List<GradeDetail>> = store.data.map { p ->
         p[Keys.GRADE_DETAILS]?.let { runCatching { json.decodeFromString<List<GradeDetail>>(it) }.getOrDefault(emptyList()) }
             ?: emptyList()
     }
 
-    val academicProgress: Flow<AcademicProgress?> = context.dataStore.data.map { p ->
+    val academicProgress: Flow<AcademicProgress?> = store.data.map { p ->
         p[Keys.ACADEMIC_PROGRESS]?.let { runCatching { json.decodeFromString<AcademicProgress>(it) }.getOrNull() }
     }
 
-    val scheduleAdjustments: Flow<ScheduleAdjustments> = combine(context.dataStore.data, cacheRevision) { p, _ ->
+    val scheduleAdjustments: Flow<ScheduleAdjustments> = combine(store.data, cacheRevision) { p, _ ->
         val term = resolveSelectedTerm(p)
         scheduleCache.load(term)?.adjustments ?: ScheduleAdjustments()
     }
 
-    val scheduleTiming: Flow<ScheduleTiming> = combine(context.dataStore.data, cacheRevision) { p, _ ->
+    val scheduleTiming: Flow<ScheduleTiming> = combine(store.data, cacheRevision) { p, _ ->
         val term = resolveSelectedTerm(p)
         val termJson = scheduleCache.load(term)?.periodTimesJson.orEmpty()
         val fallback = p[Keys.PERIOD_TIMES_JSON].orEmpty()
         ScheduleTiming.decodeOrDefault(termJson.ifBlank { fallback })
     }
 
-    val schedulePresets: Flow<List<ScheduleTimePreset>> = context.dataStore.data.map { p ->
+    val schedulePresets: Flow<List<ScheduleTimePreset>> = store.data.map { p ->
         val raw = p[Keys.SCHEDULE_PRESETS_JSON].orEmpty()
         if (raw.isBlank()) emptyList()
         else runCatching { json.decodeFromString<List<ScheduleTimePreset>>(raw) }.getOrDefault(emptyList())
     }
 
-    val canUndoTiming: Flow<Boolean> = combine(context.dataStore.data, cacheRevision) { p, _ ->
+    val canUndoTiming: Flow<Boolean> = combine(store.data, cacheRevision) { p, _ ->
         val term = resolveSelectedTerm(p)
         val raw = p[Keys.SCHEDULE_TIMING_UNDO_JSON].orEmpty()
         if (raw.isBlank()) false
@@ -462,14 +470,14 @@ class AppRepository private constructor(private val context: Context) {
         }.getOrDefault(false)
     }
 
-    val comprehensive: Flow<ComprehensiveRecord> = context.dataStore.data.map { p ->
+    val comprehensive: Flow<ComprehensiveRecord> = store.data.map { p ->
         p[Keys.COMPREHENSIVE]?.let {
             runCatching { json.decodeFromString<ComprehensiveRecord>(it) }.getOrDefault(ComprehensiveRecord())
         } ?: ComprehensiveRecord()
     }
 
     suspend fun upsertCourse(course: Course) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val term = resolveSelectedTerm(p)
             migrateLegacyLocked(p, term)
             val existing = scheduleCache.load(term)
@@ -487,7 +495,7 @@ class AppRepository private constructor(private val context: Context) {
     }
 
     suspend fun deleteCourse(id: String) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val term = resolveSelectedTerm(p)
             migrateLegacyLocked(p, term)
             val existing = scheduleCache.load(term)
@@ -504,7 +512,7 @@ class AppRepository private constructor(private val context: Context) {
     }
 
     suspend fun addNote(note: Note) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val list = decodeNotes(p).toMutableList()
             val idx = list.indexOfFirst { it.id == note.id }
             if (idx >= 0) list[idx] = note else list.add(note)
@@ -513,20 +521,20 @@ class AppRepository private constructor(private val context: Context) {
     }
 
     suspend fun deleteNote(id: String) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val list = decodeNotes(p).filterNot { it.id == id }
             p[Keys.NOTES] = json.encodeToString<List<Note>>(list)
         }
     }
 
     suspend fun replaceNotes(notesList: List<Note>) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             p[Keys.NOTES] = json.encodeToString<List<Note>>(notesList)
         }
     }
 
     suspend fun saveSettings(s: AppSettings) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             p[Keys.STUDENT_NAME] = s.studentName
             p[Keys.WEEK_START] = s.weekStartMillis
             p[Keys.TOTAL_WEEKS] = s.totalWeeks
@@ -553,7 +561,7 @@ class AppRepository private constructor(private val context: Context) {
 
     suspend fun clearAll() {
         scheduleCache.clear()
-        context.dataStore.edit { it.clear() }
+        store.edit { it.clear() }
         secure.clearAll()
         bumpCache()
     }
@@ -568,7 +576,7 @@ class AppRepository private constructor(private val context: Context) {
      * 幂等：secure 里已有值时不覆盖。
      */
     suspend fun migrateLegacyCredentials() {
-        val legacy = context.dataStore.data.first()
+        val legacy = store.data.first()
         val oldPwd = legacy[Keys.LEGACY_JW_PWD].orEmpty()
         val oldJwCookie = legacy[Keys.LEGACY_JW_COOKIE].orEmpty()
         val oldCxCookie = legacy[Keys.LEGACY_CX_COOKIE].orEmpty()
@@ -578,7 +586,7 @@ class AppRepository private constructor(private val context: Context) {
         if (oldJwCookie.isNotBlank() && secure.jwCookieEnc.first().isBlank()) secure.saveJwCookie(oldJwCookie)
         if (oldCxCookie.isNotBlank() && secure.cxCookieEnc.first().isBlank()) secure.saveCxCookie(oldCxCookie)
 
-        context.dataStore.edit { p ->
+        store.edit { p ->
             p.remove(Keys.LEGACY_JW_PWD)
             p.remove(Keys.LEGACY_JW_COOKIE)
             p.remove(Keys.LEGACY_CX_COOKIE)
@@ -586,7 +594,7 @@ class AppRepository private constructor(private val context: Context) {
     }
 
     suspend fun replaceCourses(list: List<Course>) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val term = resolveSelectedTerm(p)
             val existing = scheduleCache.load(term)
             scheduleCache.save(
@@ -600,38 +608,18 @@ class AppRepository private constructor(private val context: Context) {
         bumpCache()
     }
 
-    /**
-     * 教务同步专用：只替换 [CourseSource.JWGL] 那批，手动加的课原样保留。
-     *
-     * 以前这里直接调 [replaceCourses]（整表覆盖），用户手点的课会在下次同步时静默消失。
-     * 另外：同一门课如果在教务里被删了，它也会随之消失——这是期望行为；
-     * 但用户对它的**笔记不受影响**（笔记按 courseName 关联，不按 id）。
-     */
-    suspend fun replaceSyncedCourses(list: List<Course>) {
-        val prefs = context.dataStore.data.first()
-        val term = resolveSelectedTerm(prefs)
-        replaceSyncedSchedule(
-            list = list,
-            practiceCourses = scheduleCache.load(term)?.practiceCourses.orEmpty(),
-            xnm = term.xnm.toString(),
-            xqm = term.jwglXqm
-        )
-    }
-
-    /** 多学期教务同步：写入指定学期的 [ScheduleCache]，并切换当前激活学期。 */
+    /** 手动登录可选中新学期。自动同步只更新发起查询时仍在显示的学期。 */
     suspend fun replaceSyncedSchedule(
         list: List<Course>,
-        practiceCourses: List<PracticeCourse> = emptyList(),
-        xnm: String = "",
-        xqm: String = ""
-    ) {
-        context.dataStore.edit { p ->
+        practiceCourses: List<PracticeCourse>,
+        targetTerm: TermSpec,
+        requireSelected: Boolean = false
+    ): Boolean {
+        if (list.isEmpty() && practiceCourses.isEmpty()) return false
+        var savedResult = false
+        store.edit { p ->
             val cur = resolveSelectedTerm(p)
-            val targetTerm = if (xnm.isNotBlank() || xqm.isNotBlank()) {
-                TermSpec.fromJwgl(xnm.ifBlank { cur.xnm.toString() }, xqm.ifBlank { cur.jwglXqm }, cur)
-            } else {
-                cur
-            }
+            if (requireSelected && cur != targetTerm) return@edit
             migrateLegacyLocked(p, cur)
             val weekStart = scheduleCache.load(targetTerm)?.firstWeekMonday
                 ?: if (targetTerm == cur) p[Keys.WEEK_START] else null
@@ -644,18 +632,21 @@ class AppRepository private constructor(private val context: Context) {
             p[Keys.JW_XNM] = targetTerm.xnm.toString()
             p[Keys.JW_XQM] = targetTerm.jwglXqm
             p[Keys.COURSES] = json.encodeToString<List<Course>>(saved.courses)
+            p[Keys.timetableSync(targetTerm)] = saved.fetchedAt
+            savedResult = true
             if (weekStart != null) {
                 p[Keys.WEEK_START] = weekStart
             } else if (targetTerm != cur) {
                 p[Keys.WEEK_START] = Semester.defaultWeekStart(targetTerm)
             }
         }
-        bumpCache()
+        if (savedResult) bumpCache()
+        return savedResult
     }
 
     /** 切换当前展示的学期。 */
     suspend fun switchTerm(term: TermSpec) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val cur = resolveSelectedTerm(p)
             migrateLegacyLocked(p, cur)
             p[Keys.JW_XNM] = term.xnm.toString()
@@ -671,7 +662,7 @@ class AppRepository private constructor(private val context: Context) {
     fun allCachedSchedules(): List<CachedSchedule> = scheduleCache.allSchedules()
 
     suspend fun importSharedSchedule(coursesList: List<Course>, firstWeekMondayMillis: Long, term: TermSpec) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val cur = resolveSelectedTerm(p)
             migrateLegacyLocked(p, cur)
             val existing = scheduleCache.load(term)
@@ -701,7 +692,7 @@ class AppRepository private constructor(private val context: Context) {
         } else {
             scheduleCache.importMissing(semesters)
         }
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val cur = resolveSelectedTerm(p)
             val target = scheduleCache.load(cur) ?: scheduleCache.load()
             if (target != null) {
@@ -740,52 +731,55 @@ class AppRepository private constructor(private val context: Context) {
         return count
     }
 
-    /**
-     * 保存教务账户配置。
-     *
-     * @param passwordEnc 密码密文；传空串表示**不记住密码**（会清掉之前存的）。
-     *   默认策略就是只存会话票据不存密码 —— 见 [AppSettings.rememberJwglPassword]。
-     * @param rememberPassword 用户是否显式同意记住密码
-     */
-    suspend fun saveJwglAccount(
-        user: String,
-        passwordEnc: String,
-        xnm: String,
-        xqm: String,
-        rememberPassword: Boolean = false
-    ) {
-        // 密码密文进 secure 文件，其余进主文件
-        secure.saveJwPassword(if (rememberPassword) passwordEnc else "")
-        context.dataStore.edit { p ->
-            p[Keys.JW_USER] = user
-            p[Keys.JW_XNM] = xnm
-            p[Keys.JW_XQM] = xqm
-            p[Keys.REMEMBER_JW_PWD] = rememberPassword
-            p[Keys.JW_LASTSYNC] = System.currentTimeMillis()
+    /** 登录和读课表的时间戳分开。仅在确定同一账号时保留先前的可选密码。 */
+    internal suspend fun beginAcademicSession(username: String, cookieEnc: String, passwordEnc: String?) {
+        val previous = store.data.first()
+        val previousUser = previous[Keys.JW_USER].orEmpty().ifBlank { previous[Keys.GRADE_STUDENT_ID].orEmpty() }
+        val oldCookie = secure.jwCookieEnc.first()
+        val hasCookie = oldCookie.isNotBlank()
+        val sameSession = hasCookie && (username.isBlank() || previousUser.isBlank()) && runCatching {
+            val old = SecureStore.decrypt(oldCookie)
+            old.isNotBlank() && old == SecureStore.decrypt(cookieEnc)
+        }.getOrDefault(false)
+        val plan = academicSessionPlan(previousUser, username, hasCookie, sameSession)
+        val password = passwordEnc ?: if (plan.keepPassword) null else ""
+        secure.setAcademicSession(cookieEnc, password)
+        store.edit { p ->
+            if (plan.clearSynced) {
+                p[Keys.EXAM_HISTORY] = "{}"
+                p.remove(Keys.EXAMS)
+                p.remove(Keys.GRADE_STUDENT_ID)
+                p.remove(Keys.GRADES_LAST_SYNC)
+                p.remove(Keys.STUDENT_PROFILE)
+                p.remove(Keys.GRADE_DETAILS)
+                p.remove(Keys.ACADEMIC_PROGRESS)
+                val grades = p[Keys.GRADES]?.let {
+                    runCatching { json.decodeFromString<List<Grade>>(it) }.getOrNull()
+                }.orEmpty()
+                p[Keys.GRADES] = json.encodeToString(grades.filter { it.source != "jwgl" })
+                val selected = resolveSelectedTerm(p)
+                migrateLegacyLocked(p, selected)
+                for (snapshot in scheduleCache.allSchedules()) {
+                    p.remove(Keys.timetableSync(snapshot.termSpec))
+                    val local = snapshot.withoutSyncedCourses()
+                    if (snapshot != local) scheduleCache.save(local)
+                }
+                val retained = scheduleCache.load(selected)?.courses.orEmpty()
+                p[Keys.COURSES] = json.encodeToString(retained)
+            }
+            p[Keys.JW_USER] = plan.user
+            if (password != null) p[Keys.REMEMBER_JW_PWD] = password.isNotBlank()
         }
+        if (plan.clearSynced) bumpCache()
     }
 
-    suspend fun saveJwglCookie(cookieEnc: String, xnm: String, xqm: String) {
-        secure.saveJwCookie(cookieEnc)
-        context.dataStore.edit { p ->
-            p[Keys.JW_XNM] = xnm
-            p[Keys.JW_XQM] = xqm
-            p[Keys.JW_LASTSYNC] = System.currentTimeMillis()
-        }
-    }
-
-    /**
-     * 只更新「上次同步时间」，不动凭据。
-     *
-     * 给后台静默同步用：那次同步用的是已保存的 Cookie，成功后只需把时间戳推进，
-     * 不该顺手改写用户的学年/学期设置。
-     */
-    suspend fun markJwglSynced(at: Long = System.currentTimeMillis()) {
-        context.dataStore.edit { p -> p[Keys.JW_LASTSYNC] = at }
+    /** 延续已有教务会话不改变课表学期与最后成功时间。 */
+    suspend fun refreshJwglCookie(cookieEnc: String) {
+        if (cookieEnc.isNotBlank()) secure.saveJwCookie(cookieEnc)
     }
 
     suspend fun replaceCxNotices(list: List<ChaoxingNotice>) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             // 同步时保留已有的已读 / 已完成状态
             val old = decodeNotices(p).associateBy { it.id }
             val merged = list.map { n ->
@@ -798,7 +792,7 @@ class AppRepository private constructor(private val context: Context) {
 
     /** 标记单条通知已读。 */
     suspend fun markNoticeRead(id: String, read: Boolean = true) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val list = decodeNotices(p).map { if (it.id == id) it.copy(read = read) else it }
             p[Keys.CX_NOTICES] = json.encodeToString<List<ChaoxingNotice>>(list)
         }
@@ -806,7 +800,7 @@ class AppRepository private constructor(private val context: Context) {
 
     /** 标记单条通知已完成（作业/考试做完）。 */
     suspend fun markNoticeDone(id: String, done: Boolean = true) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val list = decodeNotices(p).map {
                 if (it.id == id) it.copy(done = done, read = if (done) true else it.read) else it
             }
@@ -816,7 +810,7 @@ class AppRepository private constructor(private val context: Context) {
 
     /** 全部标为已读。 */
     suspend fun markAllNoticesRead() {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val list = decodeNotices(p).map { it.copy(read = true) }
             p[Keys.CX_NOTICES] = json.encodeToString<List<ChaoxingNotice>>(list)
         }
@@ -830,34 +824,63 @@ class AppRepository private constructor(private val context: Context) {
         secure.saveCxSavedPwd(enc)
     }
 
-    suspend fun saveWhqRoom(room: WhqRoom) {
-        context.dataStore.edit { p ->
+    private fun Preferences.isSelectedRoom(room: WhqRoom): Boolean =
+        this[Keys.WHQ_AREA_ID] == room.areaId && this[Keys.WHQ_BUILDING_ID] == room.buildingId &&
+            this[Keys.WHQ_ROOM_ID] == room.roomId
+
+    suspend fun saveWhqRoom(room: WhqRoom, expected: WhqRoom? = null): Boolean {
+        var saved = false
+        store.edit { p ->
+            if (expected != null && !p.isSelectedRoom(expected)) return@edit
+            if (!p.isSelectedRoom(room)) {
+                p.remove(Keys.WHQ_LAST_BALANCE)
+                p.remove(Keys.WHQ_LAST_CHECK)
+                p.remove(Keys.WHQ_LAST_NOTIFIED)
+            }
             p[Keys.WHQ_AREA_ID] = room.areaId
             p[Keys.WHQ_AREA_NAME] = room.areaName
             p[Keys.WHQ_BUILDING_ID] = room.buildingId
             p[Keys.WHQ_BUILDING_NAME] = room.buildingName
             p[Keys.WHQ_ROOM_ID] = room.roomId
             p[Keys.WHQ_ROOM_NAME] = room.roomName
+            saved = true
         }
+        return saved
     }
 
     suspend fun saveWhqSettings(threshold: Double, dailyCheck: Boolean) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             p[Keys.WHQ_THRESHOLD] = threshold.toString()
             p[Keys.WHQ_DAILY_CHECK] = dailyCheck
         }
     }
 
-    suspend fun saveWhqReading(balance: Double, checkedAt: Long, notifiedAt: Long? = null) {
-        context.dataStore.edit { p ->
+    /** A late response must never update a different room or an older background reminder. */
+    suspend fun saveWhqReading(
+        room: WhqRoom,
+        balance: Double,
+        checkedAt: Long,
+        daily: Boolean = false
+    ): Boolean {
+        var saved = false
+        store.edit { p ->
+            if (!p.isSelectedRoom(room) || (p[Keys.WHQ_LAST_CHECK] ?: 0) > checkedAt) return@edit
+            if (daily && p[Keys.WHQ_DAILY_CHECK] != true) return@edit
             p[Keys.WHQ_LAST_BALANCE] = balance.toString()
             p[Keys.WHQ_LAST_CHECK] = checkedAt
-            if (notifiedAt != null) p[Keys.WHQ_LAST_NOTIFIED] = notifiedAt
+            saved = true
+        }
+        return saved
+    }
+
+    suspend fun markWhqNotified(room: WhqRoom, now: Long) {
+        store.edit { p ->
+            if (p.isSelectedRoom(room)) p[Keys.WHQ_LAST_NOTIFIED] = now
         }
     }
 
     suspend fun saveBoundWaterAccount(user: WaterUser, checkedAt: Long = System.currentTimeMillis()) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             p[Keys.WATER_USER_ID] = user.id
             // 流水按直饮水用户 ID 查询；无水卡档案时 uid 即为 id
             p[Keys.WATER_UID] = user.lookupUid
@@ -871,7 +894,7 @@ class AppRepository private constructor(private val context: Context) {
     }
 
     suspend fun clearBoundWaterAccount() {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             p.remove(Keys.WATER_USER_ID)
             p.remove(Keys.WATER_UID)
             p.remove(Keys.WATER_NAME)
@@ -886,7 +909,7 @@ class AppRepository private constructor(private val context: Context) {
     suspend fun saveWasherSession(result: WasherLoginResult) {
         val enc = runCatching { SecureStore.encrypt(result.token) }.getOrDefault("")
         secure.saveXyToken(enc)
-        context.dataStore.edit { p ->
+        store.edit { p ->
             p[Keys.XY_PHONE] = result.phone
             if (result.nickname.isNotBlank()) p[Keys.XY_NICKNAME] = result.nickname
             if (result.areaCode.isNotBlank()) p[Keys.XY_AREA_CODE] = result.areaCode
@@ -899,7 +922,7 @@ class AppRepository private constructor(private val context: Context) {
         balance: WasherBalance?,
         checkedAt: Long = System.currentTimeMillis()
     ) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             if (device != null) {
                 if (device.name.isNotBlank()) p[Keys.XY_DEVICE_NAME] = device.name
                 if (device.areaCode.isNotBlank()) p[Keys.XY_AREA_CODE] = device.areaCode
@@ -922,7 +945,7 @@ class AppRepository private constructor(private val context: Context) {
 
     suspend fun clearWasherSession() {
         secure.saveXyToken("")
-        context.dataStore.edit { p ->
+        store.edit { p ->
             p.remove(Keys.XY_PHONE)
             p.remove(Keys.XY_NICKNAME)
             p.remove(Keys.XY_DEVICE_NAME)
@@ -938,7 +961,7 @@ class AppRepository private constructor(private val context: Context) {
     }
 
     suspend fun replaceSignTasks(list: List<SignTask>) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             p[Keys.CX_SIGN_TASKS] = json.encodeToString<List<SignTask>>(list)
         }
     }
@@ -949,7 +972,7 @@ class AppRepository private constructor(private val context: Context) {
         works: List<CxWork>,
         exams: List<CxExam>
     ) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             p[Keys.CX_COURSES] = json.encodeToString<List<CxCourse>>(courses)
             p[Keys.CX_WORKS] = json.encodeToString<List<CxWork>>(works)
             p[Keys.CX_EXAMS] = json.encodeToString<List<CxExam>>(exams)
@@ -962,7 +985,7 @@ class AppRepository private constructor(private val context: Context) {
      * 服务端每次返回的都是全量错题，直接覆盖会把用户标记清空。
      */
     suspend fun replaceCxQuestions(list: List<CxQuestion>) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val old = p[Keys.CX_QUESTIONS]?.let {
                 runCatching { json.decodeFromString<List<CxQuestion>>(it) }.getOrDefault(emptyList())
             } ?: emptyList()
@@ -993,7 +1016,7 @@ class AppRepository private constructor(private val context: Context) {
 
     /** 一次性后台清理旧磁盘缓存里残留的 JS 脚本垃圾，永久瘦身 mju_prefs，避免每次解码都背着几十 KB 脏脚本。 */
     suspend fun cleanDirtyCxQuestionsOnDisk() {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val raw = p[Keys.CX_QUESTIONS] ?: return@edit
             val decoded = runCatching { json.decodeFromString<List<CxQuestion>>(raw) }.getOrNull() ?: return@edit
             var changed = false
@@ -1025,7 +1048,7 @@ class AppRepository private constructor(private val context: Context) {
     }
 
     private suspend fun updateQuestion(id: String, transform: (CxQuestion) -> CxQuestion) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val list = p[Keys.CX_QUESTIONS]?.let {
                 runCatching { json.decodeFromString<List<CxQuestion>>(it) }.getOrDefault(emptyList())
             } ?: emptyList()
@@ -1037,7 +1060,7 @@ class AppRepository private constructor(private val context: Context) {
 
     suspend fun saveAiConfig(config: com.mju.campus.data.ai.AiSolverConfig, newApiKeyEnc: String? = null) {
         val clean = config.normalized().copy(hasApiKey = false)
-        context.dataStore.edit { p ->
+        store.edit { p ->
             p[Keys.AI_CONFIG_JSON] = json.encodeToString(clean)
         }
         if (newApiKeyEnc != null) {
@@ -1045,44 +1068,53 @@ class AppRepository private constructor(private val context: Context) {
         }
     }
 
-    suspend fun replaceGrades(list: List<Grade>) {
-        context.dataStore.edit { p ->
-            p[Keys.GRADES] = json.encodeToString<List<Grade>>(list)
-            p[Keys.GRADES_LAST_SYNC] = System.currentTimeMillis()
+    /** 手动新增与成绩同步在同一个 DataStore 事务中合并，不提前网站更新时间。 */
+    suspend fun addManualGrade(grade: Grade) {
+        store.edit { p ->
+            val current = json.decodeFromString<List<Grade>>(p[Keys.GRADES] ?: "[]")
+            p[Keys.GRADES] = json.encodeToString(current + grade.copy(source = "manual"))
         }
     }
 
     suspend fun saveGradeStudentId(id: String) {
-        context.dataStore.edit { p -> p[Keys.GRADE_STUDENT_ID] = id }
+        store.edit { p -> p[Keys.GRADE_STUDENT_ID] = id }
     }
 
-    suspend fun replaceExams(list: List<Exam>) {
-        context.dataStore.edit { p ->
-            p[Keys.EXAMS] = json.encodeToString<List<Exam>>(list)
-            p[Keys.EXAMS_LAST_SYNC] = System.currentTimeMillis()
+    suspend fun saveExamRecord(term: TermSpec, record: ExamRecord) {
+        store.edit { p ->
+            val history = decodeExamHistory(p)
+            p[Keys.EXAM_HISTORY] = json.encodeToString(history + (term.key to record))
+        }
+    }
+
+    suspend fun updateTermGrades(terms: Set<TermSpec>, incoming: List<Grade>) {
+        store.edit { p ->
+            val existing = json.decodeFromString<List<Grade>>(p[Keys.GRADES] ?: "[]")
+            p[Keys.GRADES] = json.encodeToString(mergeGrades(existing, incoming, terms))
+            p[Keys.GRADES_LAST_SYNC] = System.currentTimeMillis()
         }
     }
 
     suspend fun saveStudentProfile(profile: StudentProfile) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             p[Keys.STUDENT_PROFILE] = json.encodeToString(profile)
         }
     }
 
     suspend fun replaceGradeDetails(list: List<GradeDetail>) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             p[Keys.GRADE_DETAILS] = json.encodeToString<List<GradeDetail>>(list)
         }
     }
 
     suspend fun saveAcademicProgress(progress: AcademicProgress) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             p[Keys.ACADEMIC_PROGRESS] = json.encodeToString(progress)
         }
     }
 
     suspend fun saveScheduleAdjustments(adjustments: ScheduleAdjustments) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val term = resolveSelectedTerm(p)
             val existing = scheduleCache.load(term) ?: CachedSchedule(xnm = term.xnm, term = term.term)
             scheduleCache.save(existing.copy(adjustments = adjustments))
@@ -1092,7 +1124,7 @@ class AppRepository private constructor(private val context: Context) {
 
     suspend fun saveTermScheduleTiming(timing: ScheduleTiming, recordUndo: Boolean = true) {
         val encoded = ScheduleTiming.encode(timing)
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val term = resolveSelectedTerm(p)
             val existing = scheduleCache.load(term) ?: CachedSchedule(xnm = term.xnm, term = term.term)
             if (recordUndo) {
@@ -1112,7 +1144,7 @@ class AppRepository private constructor(private val context: Context) {
 
     suspend fun undoTermScheduleTiming(): Boolean {
         var restored = false
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val term = resolveSelectedTerm(p)
             val raw = p[Keys.SCHEDULE_TIMING_UNDO_JSON].orEmpty()
             if (raw.isBlank()) return@edit
@@ -1130,7 +1162,7 @@ class AppRepository private constructor(private val context: Context) {
     }
 
     suspend fun saveSchedulePresets(presets: List<ScheduleTimePreset>) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             p[Keys.SCHEDULE_PRESETS_JSON] = json.encodeToString<List<ScheduleTimePreset>>(
                 presets.take(ScheduleTiming.MAX_PRESETS)
             )
@@ -1138,21 +1170,21 @@ class AppRepository private constructor(private val context: Context) {
     }
 
     suspend fun saveComprehensive(record: ComprehensiveRecord) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             p[Keys.COMPREHENSIVE] = json.encodeToString(record.copy(updatedAt = System.currentTimeMillis()))
         }
     }
 
     suspend fun saveAppearance(config: AppAppearanceConfig) {
         val clean = config.normalized()
-        context.dataStore.edit { p ->
+        store.edit { p ->
             p[Keys.APP_APPEARANCE_JSON] = json.encodeToString(clean)
         }
     }
 
     /** 将当前 App 主题主色与柔和度一键同步到桌面小组件全局默认样式（保留小组件独立排版与自定义照片）。 */
     suspend fun syncAppearanceToWidgets(config: AppAppearanceConfig, isDark: Boolean) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val current = decodeWidgetStyleStore(p)
             val patchedGlobal = config.toWidgetStylePatch(current.global, isDark)
             val updated = current.copy(global = patchedGlobal)
@@ -1163,7 +1195,7 @@ class AppRepository private constructor(private val context: Context) {
     suspend fun saveGlobalWidgetStyle(config: WidgetStyleConfig) {
         val clean = config.normalized()
         var stalePaths: List<String> = emptyList()
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val current = decodeWidgetStyleStore(p)
             val updated = current.copy(global = clean)
             stalePaths = findOrphanedWidgetPhotos(current, updated)
@@ -1175,7 +1207,7 @@ class AppRepository private constructor(private val context: Context) {
     suspend fun saveWidgetOverride(widgetId: Int, config: WidgetStyleConfig) {
         val clean = config.normalized()
         var stalePaths: List<String> = emptyList()
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val current = decodeWidgetStyleStore(p)
             val nextOverrides = current.overrides.toMutableMap().apply { put(widgetId, clean) }
             val updated = current.copy(overrides = nextOverrides)
@@ -1187,7 +1219,7 @@ class AppRepository private constructor(private val context: Context) {
 
     suspend fun clearWidgetOverride(widgetId: Int) {
         var stalePaths: List<String> = emptyList()
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val current = decodeWidgetStyleStore(p)
             if (!current.overrides.containsKey(widgetId)) return@edit
             val updated = current.copy(overrides = current.overrides - widgetId)
@@ -1201,7 +1233,7 @@ class AppRepository private constructor(private val context: Context) {
     suspend fun applyStyleToAllWidgets(config: WidgetStyleConfig) {
         val clean = config.normalized()
         var stalePaths: List<String> = emptyList()
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val current = decodeWidgetStyleStore(p)
             val updated = WidgetStyleStore(global = clean, overrides = emptyMap())
             stalePaths = findOrphanedWidgetPhotos(current, updated)
@@ -1214,7 +1246,7 @@ class AppRepository private constructor(private val context: Context) {
     suspend fun pruneDeletedWidgets(deletedIds: IntArray) {
         if (deletedIds.isEmpty()) return
         var stalePaths: List<String> = emptyList()
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val current = decodeWidgetStyleStore(p)
             val nextOverrides = current.overrides.toMutableMap()
             var changed = false
@@ -1251,7 +1283,7 @@ class AppRepository private constructor(private val context: Context) {
 
     private fun deleteWidgetPhotos(paths: List<String>) {
         if (paths.isEmpty()) return
-        val dir = java.io.File(context.filesDir, "widget_bg").canonicalFile
+        val dir = java.io.File(filesDir, "widget_bg").canonicalFile
         paths.forEach { raw ->
             runCatching {
                 val f = java.io.File(raw).canonicalFile
@@ -1304,7 +1336,7 @@ class AppRepository private constructor(private val context: Context) {
     }
 
     suspend fun updateShowerConfig(transform: (ShowerConfig) -> ShowerConfig) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val current = p[Keys.SHOWER_CONFIG_JSON]?.let {
                 runCatching { json.decodeFromString<ShowerConfig>(it) }.getOrNull()
             } ?: ShowerConfig()
@@ -1316,7 +1348,7 @@ class AppRepository private constructor(private val context: Context) {
     suspend fun clearShowerLocalData() {
         secure.saveQzxySession("")
         secure.saveQzxySavedPwd("")
-        context.dataStore.edit { p -> p.remove(Keys.SHOWER_CONFIG_JSON) }
+        store.edit { p -> p.remove(Keys.SHOWER_CONFIG_JSON) }
     }
 
     suspend fun saveLeshuangCredEnc(enc: String) {
@@ -1324,7 +1356,7 @@ class AppRepository private constructor(private val context: Context) {
     }
 
     suspend fun updateLeshuangConfig(transform: (LeshuangConfig) -> LeshuangConfig) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val current = p[Keys.LESHUANG_CONFIG_JSON]?.let {
                 runCatching { json.decodeFromString<LeshuangConfig>(it) }.getOrNull()
             } ?: LeshuangConfig()
@@ -1334,11 +1366,11 @@ class AppRepository private constructor(private val context: Context) {
 
     suspend fun clearLeshuangLocalData() {
         secure.saveLeshuangCred("")
-        context.dataStore.edit { p -> p.remove(Keys.LESHUANG_CONFIG_JSON) }
+        store.edit { p -> p.remove(Keys.LESHUANG_CONFIG_JSON) }
     }
 
     val onboardingCompleted: Flow<Boolean> = combine(
-        context.dataStore.data,
+        store.data,
         courses
     ) { p, courseList ->
         val explicit = p[Keys.ONBOARDING_COMPLETED]
@@ -1354,7 +1386,7 @@ class AppRepository private constructor(private val context: Context) {
     }
 
     suspend fun setOnboardingCompleted(completed: Boolean) {
-        context.dataStore.edit { p -> p[Keys.ONBOARDING_COMPLETED] = completed }
+        store.edit { p -> p[Keys.ONBOARDING_COMPLETED] = completed }
     }
 
     val pickupCredsEnc: Flow<String> = secure.pickupCredsEnc
@@ -1376,7 +1408,7 @@ class AppRepository private constructor(private val context: Context) {
     }
 
     suspend fun saveWasherPlatform(platform: String) {
-        context.dataStore.edit { p -> p[Keys.WASHER_PLATFORM] = platform }
+        store.edit { p -> p[Keys.WASHER_PLATFORM] = platform }
     }
 
     companion object {

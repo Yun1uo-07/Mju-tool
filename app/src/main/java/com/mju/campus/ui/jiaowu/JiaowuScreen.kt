@@ -1,21 +1,10 @@
 package com.mju.campus.ui.jiaowu
 
-import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
-import android.net.http.SslError
-import android.webkit.CookieManager
-import android.webkit.SslErrorHandler
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -45,7 +34,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,94 +45,73 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mju.campus.R
-import com.mju.campus.data.SecureStore
-import com.mju.campus.data.TermCalculator
-import com.mju.campus.data.net.MjuLinks
-import com.mju.campus.ui.MainViewModel
+import com.mju.campus.data.TermSpec
+import com.mju.campus.feature.academic.AcademicSync
+import com.mju.campus.feature.academic.LoginForm
+import com.mju.campus.feature.academic.LoginState
+import com.mju.campus.feature.schedule.ScheduleFeature
+import com.mju.campus.platform.web.AcademicBrowser
+import com.mju.campus.ui.academic.AcademicTermPicker
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassTextField
 import com.mju.campus.ui.theme.LiquidColors
 import com.mju.campus.ui.theme.LiquidTopBar
-import kotlinx.coroutines.delay
+
+private class LoginEntry(academic: AcademicSync) : ViewModel() {
+    val login = academic.newLogin(viewModelScope)
+}
 
 @Composable
-fun JiaowuScreen(vm: MainViewModel, onBack: () -> Unit) {
-    val config by vm.jwglConfig.collectAsState()
-    val courses by vm.courses.collectAsState()
+fun JiaowuScreen(
+    schedule: ScheduleFeature,
+    academic: AcademicSync,
+    onBack: () -> Unit,
+    openPortal: Boolean = false
+) {
+    val model = viewModel { LoginEntry(academic) }
+    val login = model.login
+    val state by login.state.collectAsState()
+    val courses by schedule.courses.collectAsState()
+    var initial by remember { mutableStateOf<LoginForm?>(null) }
+    LaunchedEffect(academic) {
+        val form = academic.initialForm()
+        initial = form
+        if (openPortal && login.state.value == LoginState.Idle) login.openPortal(form.xnm, form.xqm)
+    }
+    AcademicBrowser(login, state as? LoginState.Browser)
+    initial?.let { form ->
+        JiaowuContent(form, courses.size, state, login::signIn, login::openPortal, onBack)
+    }
+}
+
+@Composable
+internal fun JiaowuContent(
+    initial: LoginForm,
+    courseCount: Int,
+    state: LoginState,
+    onSubmit: (LoginForm) -> Unit,
+    onPortal: (String, String) -> Unit,
+    onBack: () -> Unit
+) {
     val context = LocalContext.current
-
-    val autoTerm = remember { TermCalculator.autoTerm() }
-    var user by remember { mutableStateOf("") }
-    var pwd by remember { mutableStateOf("") }
-    var xnm by remember { mutableStateOf(autoTerm.xnm.toString()) }
-    var xqm by remember { mutableStateOf(autoTerm.jwglXqm) }
-    var loading by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("") }
-    var success by remember { mutableStateOf(false) }
-    var inited by remember { mutableStateOf(false) }
-    var silentLoginReq by remember { mutableStateOf<SilentLoginReq?>(null) }
-    /**
-     * 是否记住密码。**默认关**。
-     *
-     * 闽江的教务没有独立密码，用的就是统一身份认证的学校主密码——
-     * 学生改不了、也不该为了我们的 App 去改。所以默认只存会话票据，
-     * 过期就重新登录一次；愿意用便利换风险的用户再自己打开。
-     */
-    var rememberPwd by remember { mutableStateOf(false) }
-
-    LaunchedEffect(config) {
-        if (!inited) {
-            if (config.username.isNotBlank()) user = config.username
-            xnm = config.xnm
-            xqm = config.xqm
-            rememberPwd = config.rememberPassword
-            if (config.passwordEnc.isNotBlank()) {
-                pwd = runCatching { SecureStore.decrypt(config.passwordEnc) }.getOrDefault("")
-            }
-            inited = true
-        }
-    }
-
-    val ssoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        if (res.resultCode == Activity.RESULT_OK) {
-            val cookie = res.data?.getStringExtra(JiaowuLoginActivity.EXTRA_COOKIE).orEmpty()
-            val courseJson = res.data?.getStringExtra(JiaowuLoginActivity.EXTRA_COURSE_JSON).orEmpty()
-            if (cookie.isNotBlank() || courseJson.isNotBlank()) {
-                loading = true
-                success = false
-                status = "已获取教务会话，正在导入课表…"
-                vm.syncWithCookie(cookie, courseJson, xnm.trim(), xqm.trim()) { ok, msg ->
-                    loading = false
-                    success = ok
-                    status = msg
-                }
-            } else {
-                success = false
-                status = "没有拿到教务会话，请重新登录"
-            }
-        } else {
-            success = false
-            status = "已取消登录"
-        }
-    }
-
-    LaunchedEffect(silentLoginReq?.id) {
-        val req = silentLoginReq ?: return@LaunchedEffect
-        delay(22_000)
-        if (silentLoginReq?.id == req.id) {
-            silentLoginReq = null
-            loading = false
-            success = false
-            status = "后台自动登录超时，正在打开认证页…"
-            runCatching {
-                ssoLauncher.launch(Intent(context, JiaowuLoginActivity::class.java))
-            }
-        }
+    var term by remember { mutableStateOf(TermSpec.fromJwgl(initial.xnm, initial.xqm)) }
+    var user by remember { mutableStateOf(initial.user) }
+    var pwd by remember { mutableStateOf(initial.pwd) }
+    var rememberPwd by remember { mutableStateOf(initial.rememberPassword) }
+    val loading = state !is LoginState.Idle && state !is LoginState.Finished
+    val success = state !is LoginState.Finished || state.ok
+    val status = when (state) {
+        LoginState.Idle -> ""
+        LoginState.Authenticating -> "正在登录统一身份认证…"
+        LoginState.Importing -> "正在导入课表…"
+        is LoginState.Browser -> "正在进行校园统一身份认证…"
+        is LoginState.Finished -> state.message
     }
 
     Scaffold(
@@ -152,7 +119,7 @@ fun JiaowuScreen(vm: MainViewModel, onBack: () -> Unit) {
         topBar = {
             LiquidTopBar(
                 title = "教务同步",
-                subtitle = if (courses.isEmpty()) "正方教务 · 课表 / 成绩" else "已导入 ${courses.size} 个课块",
+                subtitle = if (courseCount == 0) "正方教务 · 课表 / 成绩" else "已导入 $courseCount 个课块",
                 onBack = onBack
             )
         }
@@ -166,6 +133,12 @@ fun JiaowuScreen(vm: MainViewModel, onBack: () -> Unit) {
                 .padding(bottom = 30.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            GlassCard(contentPadding = PaddingValues(16.dp)) {
+                Text("导入课表的学期", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(10.dp))
+                AcademicTermPicker(term, enabled = !loading) { term = it }
+            }
+
             // 推荐方式
             GlassCard(tint = LiquidColors.Blue, contentPadding = PaddingValues(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -202,7 +175,7 @@ fun JiaowuScreen(vm: MainViewModel, onBack: () -> Unit) {
                 Spacer(Modifier.height(14.dp))
                 GlassButton(
                     text = "打开门户登录",
-                    onClick = { ssoLauncher.launch(Intent(context, JiaowuLoginActivity::class.java)) },
+                    onClick = { onPortal(term.xnm.toString(), term.jwglXqm) },
                     primary = true,
                     enabled = !loading,
                     modifier = Modifier.fillMaxWidth()
@@ -214,28 +187,6 @@ fun JiaowuScreen(vm: MainViewModel, onBack: () -> Unit) {
                     text = "添加「教务课表」到桌面",
                     onClick = { pinJwglShortcut(context) },
                     modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            // 学期
-            GlassCard(contentPadding = PaddingValues(18.dp)) {
-                Text("学期参数", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GlassTextField(
-                        value = xnm, onValueChange = { xnm = it },
-                        label = "学年", modifier = Modifier.weight(1f)
-                    )
-                    GlassTextField(
-                        value = xqm, onValueChange = { xqm = it },
-                        label = "学期", modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "学年=${autoTerm.xnm}；学期 3=第一学期（秋）、12=第二学期（春）、16=暑期。",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -305,42 +256,14 @@ fun JiaowuScreen(vm: MainViewModel, onBack: () -> Unit) {
                 GlassButton(
                     text = "登录并同步",
                     onClick = {
-                        if (loading) return@GlassButton
-                        if (user.isBlank() || pwd.isBlank()) {
-                            success = false
-                            status = "请填写学号和密码"
-                            return@GlassButton
-                        }
-                        loading = true
-                        success = false
-                        status = "正在登录统一身份认证…"
-                        vm.loginAndSync(
-                            user = user.trim(),
-                            pwd = pwd,
-                            xnm = xnm.trim(),
-                            xqm = xqm.trim(),
-                            rememberPassword = rememberPwd
-                        ) { ok, msg, needWebView ->
-                            if (ok) {
-                                loading = false
-                                success = true
-                                status = msg
-                            } else if (needWebView) {
-                                // 直连受限或未完全过 SSO → 自动切后台隐藏 WebView 原地完成 CAS 登录并同步课表/空教室，无需跳转网页
-                                status = "正在后台自动完成统一身份认证并同步…"
-                                silentLoginReq = SilentLoginReq(
-                                    user = user.trim(),
-                                    pwd = pwd,
-                                    xnm = xnm.trim().ifBlank { autoTerm.xnm.toString() },
-                                    xqm = xqm.trim().ifBlank { autoTerm.jwglXqm },
-                                    rememberPassword = rememberPwd
-                                )
-                            } else {
-                                loading = false
-                                success = false
-                                status = msg
-                            }
-                        }
+                        onSubmit(
+                            LoginForm(
+                                user.trim(), pwd,
+                                term.xnm.toString(),
+                                term.jwglXqm,
+                                rememberPwd
+                            )
+                        )
                     },
                     enabled = !loading,
                     modifier = Modifier.fillMaxWidth()
@@ -383,219 +306,13 @@ fun JiaowuScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
 
             Text(
-                "同步成功会覆盖「课表」页课程，并同时预热空闲教室与成绩会话。",
+                "同步只更新所选学期的教务课程，保留手动添加的课程。",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
         }
     }
-
-    // 隐藏后台 WebView 一键认证：运行真实 CAS 页面 JS 填表登录 -> 进教务拉课表 & 回写 Cookie
-    silentLoginReq?.let { req ->
-        key(req.id) {
-            SilentJwglLoginRunner(
-                req = req,
-                onSuccess = { cookie, courseJson ->
-                    silentLoginReq = null
-                    vm.saveJwglCredentials(
-                        user = req.user,
-                        pwd = req.pwd,
-                        xnm = req.xnm,
-                        xqm = req.xqm,
-                        rememberPassword = req.rememberPassword
-                    )
-                    status = "认证成功，正在导入课表并初始化空闲教室…"
-                    vm.syncWithCookie(cookie, courseJson, req.xnm, req.xqm) { ok2, msg2 ->
-                        loading = false
-                        success = ok2
-                        status = msg2
-                    }
-                },
-                onError = { err ->
-                    silentLoginReq = null
-                    loading = false
-                    success = false
-                    status = err
-                },
-                onNeedManual = { reason ->
-                    silentLoginReq = null
-                    loading = false
-                    success = false
-                    status = "$reason，正在打开认证页面…"
-                    runCatching { ssoLauncher.launch(Intent(context, JiaowuLoginActivity::class.java)) }
-                }
-            )
-        }
-    }
-}
-
-private data class SilentLoginReq(
-    val id: Long = System.nanoTime(),
-    val user: String,
-    val pwd: String,
-    val xnm: String,
-    val xqm: String,
-    val rememberPassword: Boolean
-)
-
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-private fun SilentJwglLoginRunner(
-    req: SilentLoginReq,
-    onSuccess: (String, String) -> Unit,
-    onError: (String) -> Unit,
-    onNeedManual: (String) -> Unit
-) {
-    AndroidView(
-        modifier = Modifier
-            .size(1.dp)
-            .alpha(0f),
-        factory = { ctx ->
-            var submitted = false
-            var jumpedToKb = false
-            var fetchedCourses = false
-            var formTries = 0
-            WebView(ctx).apply {
-                MjuLinks.applyHardenedSettings(
-                    settings,
-                    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
-                        "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
-                )
-                val cm = CookieManager.getInstance()
-                cm.setAcceptCookie(true)
-                cm.setAcceptThirdPartyCookies(this, true)
-
-                fun tryCasAutoSubmit(view: WebView) {
-                    val uEsc = org.json.JSONObject.quote(req.user)
-                    val pEsc = org.json.JSONObject.quote(req.pwd)
-                    val js = """
-                        (function() {
-                          var errSel = ['#msg','#errormsg','.errors','#showErrorTip','.auth_error','.error-tip'];
-                          for (var i = 0; i < errSel.length; i++) {
-                            var e = document.querySelector(errSel[i]);
-                            if (e && e.offsetParent !== null && (e.innerText || '').trim()) {
-                              return 'ERR:' + e.innerText.trim();
-                            }
-                          }
-                          var capSel = ['#kaptcha','img[src*="captcha"]','.yidun','.nc-container','input[name="captcha"]','input[name="authcode"]'];
-                          for (var j = 0; j < capSel.length; j++) {
-                            var c = document.querySelector(capSel[j]);
-                            if (c && c.offsetParent !== null) {
-                              var r = c.getBoundingClientRect();
-                              if (r.width > 12 && r.height > 12) return 'CAPTCHA';
-                            }
-                          }
-                          if (${if (submitted) "true" else "false"}) return 'WAIT';
-                          var tabs = document.querySelectorAll('a,li,div,span');
-                          for (var t = 0; t < tabs.length; t++) {
-                            var txt = (tabs[t].innerText || '').trim();
-                            if (txt === '账号登录' && tabs[t].click) { tabs[t].click(); break; }
-                          }
-                          var u = document.querySelector('#username, input[name="username"]');
-                          // 线上 CAS 可见密码框是 #ppassword（#password 是放 RSA 密文的隐藏域），必须填可见框再点 #dl 触发 checkForm()
-                          var p = document.querySelector('#ppassword') || document.querySelector('#password, input[name="password"]');
-                          if (!u || !p) return 'NO_FORM';
-                          if (p.id === 'ppassword' && (typeof Modulus === 'undefined' || !Modulus)) {
-                            return 'WAIT_KEY';
-                          }
-                          var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-                          setter.call(u, $uEsc);
-                          u.dispatchEvent(new Event('input', { bubbles: true }));
-                          u.dispatchEvent(new Event('change', { bubbles: true }));
-                          setter.call(p, $pEsc);
-                          p.dispatchEvent(new Event('input', { bubbles: true }));
-                          p.dispatchEvent(new Event('change', { bubbles: true }));
-                          setTimeout(function() {
-                            var btn = document.querySelector('#dl, #login_submit, button[type="submit"], input[type="submit"], .auth_login_btn, a.login_btn');
-                            if (btn) btn.click();
-                            else if (typeof checkForm === 'function') checkForm();
-                            else if (p.form) p.form.submit();
-                          }, 220);
-                          return 'SUBMITTED';
-                        })()
-                    """.trimIndent()
-                    view.evaluateJavascript(js) { raw ->
-                        val res = JiaowuLoginActivity.unquote(raw)
-                        when {
-                            res.startsWith("ERR:") -> onError(res.removePrefix("ERR:").trim())
-                            res == "CAPTCHA" -> onNeedManual("需要验证码或滑块验证")
-                            res == "SUBMITTED" -> submitted = true
-                            (res == "NO_FORM" || res == "WAIT_KEY") && formTries < 8 -> {
-                                formTries++
-                                view.postDelayed({ tryCasAutoSubmit(view) }, 450)
-                            }
-                            res == "NO_FORM" || res == "WAIT_KEY" -> onNeedManual("认证页公钥或表单未就绪")
-                        }
-                    }
-                }
-
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(
-                        view: WebView,
-                        request: WebResourceRequest
-                    ): Boolean = !MjuLinks.allowedJwglOnly(request.url.toString())
-
-                    override fun shouldInterceptRequest(
-                        view: WebView?,
-                        request: WebResourceRequest?
-                    ): WebResourceResponse? {
-                        val target = request?.url?.toString().orEmpty()
-                        if (target.isNotBlank() && !MjuLinks.allowedJwglOnly(target)) {
-                            return MjuLinks.forbiddenResponse()
-                        }
-                        return super.shouldInterceptRequest(view, request)
-                    }
-
-                    override fun onReceivedSslError(
-                        view: WebView?,
-                        handler: SslErrorHandler?,
-                        error: SslError?
-                    ) {
-                        handler?.cancel()
-                    }
-
-                    override fun onPageFinished(view: WebView, url: String?) {
-                        super.onPageFinished(view, url)
-                        val u = url.orEmpty()
-                        CookieManager.getInstance().flush()
-                        val onJwgl = u.contains("jwgl.mju.edu.cn") &&
-                            !u.contains("sso/zfiotlogin") &&
-                            !u.contains("authserver") &&
-                            !u.contains("login_slogin")
-
-                        if (onJwgl && !jumpedToKb && !u.contains("xskbcx_cxXskbcxIndex")) {
-                            jumpedToKb = true
-                            view.loadUrl(
-                                "http://jwgl.mju.edu.cn/jwglxt/kbcx/xskbcx_cxXskbcxIndex.html?gnmkdm=N2151&layout=default"
-                            )
-                        } else if (u.contains("xskbcx_cxXskbcxIndex") && !fetchedCourses) {
-                            fetchedCourses = true
-                            view.postDelayed({
-                                view.evaluateJavascript(
-                                    JiaowuLoginActivity.buildSyncXhrJs(req.xnm, req.xqm)
-                                ) { raw ->
-                                    val json = JiaowuLoginActivity.unquote(raw)
-                                    val liveCookie = CookieManager.getInstance()
-                                        .getCookie("http://jwgl.mju.edu.cn")
-                                        .orEmpty()
-                                    if (liveCookie.isNotBlank() || json.startsWith("{")) {
-                                        onSuccess(liveCookie, json)
-                                    } else {
-                                        onNeedManual("未取到教务课表数据")
-                                    }
-                                }
-                            }, 400)
-                        } else if (u.contains("authserver") || u.contains("login_slogin")) {
-                            view.postDelayed({ tryCasAutoSubmit(view) }, 300)
-                        }
-                    }
-                }
-
-                loadUrl("http://jwgl.mju.edu.cn/sso/zfiotlogin")
-            }
-        }
-    )
 }
 
 /**

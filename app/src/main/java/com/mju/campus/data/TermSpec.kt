@@ -36,12 +36,18 @@ data class TermSpec(val xnm: Int, val term: Int) {
             else -> "$xnm-${xnm + 1}学年 第${term}学期"
         }
 
+    val semesterLabel: String
+        get() = if (term == 3) "短学期" else "第 $term 学期"
+
     /** 唯一存储键，如 `2026_1`。 */
     val key: String get() = "${xnm}_${term}"
 
     companion object {
         fun fromJwgl(xnm: String, xqm: String, fallback: TermSpec = TermCalculator.autoTerm()): TermSpec {
-            val year = xnm.trim().toIntOrNull() ?: fallback.xnm
+            val value = xnm.trim()
+            val year = value.substringBefore("-").toIntOrNull()
+                ?.takeIf { it in 1900..2199 && (value == it.toString() || value == "$it-${it + 1}") }
+                ?: fallback.xnm
             val term = when (xqm.trim()) {
                 "12", "2" -> 2
                 "16", "3_short", "short" -> 3
@@ -120,7 +126,8 @@ object TermCalculator {
         val pxnm = preferredXnm.trim()
         val pxqm = preferredXqm.trim()
         if (pxnm.isNotBlank() && pxqm.isNotBlank()) {
-            out.add(pxnm to pxqm)
+            val selected = TermSpec.fromJwgl(pxnm, pxqm, autoTerm(today))
+            out.add(selected.xnm.toString() to selected.jwglXqm)
         }
         val current = autoTerm(today)
         out.add(current.xnm.toString() to current.jwglXqm)

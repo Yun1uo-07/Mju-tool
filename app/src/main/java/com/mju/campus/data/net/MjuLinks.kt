@@ -92,6 +92,16 @@ object MjuLinks {
         }
     }
 
+    fun isReservePage(url: String?): Boolean = url != null && allowedReserve(url) &&
+        parse(url)?.host.equals(RESERVE_HOST, ignoreCase = true)
+
+    fun isClassroomPage(url: String?): Boolean {
+        if (url == null || !allowedJwglOnly(url)) return false
+        val uri = parse(url) ?: return false
+        return uri.host.equals(JWGL_HOST, ignoreCase = true) &&
+            uri.path == "/jwglxt/cdjy/cdjy_cxKxcdlb.html"
+    }
+
     fun inlineImage(url: String): Boolean =
         url.startsWith("data:image/jpeg;base64,", ignoreCase = true) ||
             url.startsWith("data:image/png;base64,", ignoreCase = true) ||
@@ -109,7 +119,7 @@ object MjuLinks {
 
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
-    fun applyHardenedSettings(settings: WebSettings, userAgent: String) {
+    fun applyHardenedSettings(settings: WebSettings, userAgent: String = MjuHttp.UA) {
         settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true

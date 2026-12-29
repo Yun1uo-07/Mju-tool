@@ -58,7 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mju.campus.data.reserve.ReserveRecord
-import com.mju.campus.ui.MainViewModel
+import com.mju.campus.data.reserve.ReserveController
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassChip
@@ -84,10 +84,10 @@ import java.time.format.DateTimeFormatter
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReserveRecordsScreen(
-    vm: MainViewModel,
+    reserveController: ReserveController,
     onBack: () -> Unit
 ) {
-    val controller = vm.reserveController
+    val controller = reserveController
     val state by controller.state.collectAsState()
     val context = LocalContext.current
     val fmt = remember { DateTimeFormatter.ISO_LOCAL_DATE }

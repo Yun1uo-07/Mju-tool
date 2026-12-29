@@ -76,14 +76,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mju.campus.data.charger.ChargerBillVia
 import com.mju.campus.data.charger.ChargerCatalog
-import com.mju.campus.data.charger.ChargerController
-import com.mju.campus.data.charger.ChargerCredentialParser
 import com.mju.campus.data.charger.ChargerDataSourceMode
 import com.mju.campus.data.charger.ChargerDeviceMeta
 import com.mju.campus.data.charger.ChargerLiveStatus
 import com.mju.campus.data.charger.ChargerPort
-import com.mju.campus.data.charger.ChargerUiState
-import com.mju.campus.ui.MainViewModel
+import com.mju.campus.feature.charger.ChargerController
+import com.mju.campus.feature.charger.ChargerUiState
+import com.mju.campus.feature.charger.group
+import com.mju.campus.feature.charger.previewChargerAccount
 import com.mju.campus.ui.common.QrScanActivity
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
@@ -101,19 +101,22 @@ private const val ZONE_FAVORITES = "__favorites__"
 /**
  * 校园充电桩（壹米快联）液态玻璃查询页：
  * - 默认 0 登录即可按片区浏览校内 23 台桩（4 大片区），点击任意桩一键跳转支付宝官方小程序实时页；
- * - 支持在「数据源设置」中一键接入项目组只读缓存 API（0 Cookie 秒出全校 23 台 5×2 插座实时空闲图）；
+ * - 支持在「数据源设置」中一键接入项目组只读快照；
  * - 高级模式保留个人 Cookie / JWT / cURL 智能导入（仅加密存本机），可顺带查看只读个人余额与账单。
  */
 @Composable
 fun ChargerScreen(
-    vm: MainViewModel,
+    chargerController: ChargerController,
     onBack: () -> Unit
 ) {
-    val controller = vm.chargerController
+    val controller = chargerController
     val state by controller.state.collectAsState()
     val context = LocalContext.current
 
     var mainTab by rememberSaveable { mutableIntStateOf(0) } // 0=校内充电桩 1=个人余额账单
+    LaunchedEffect(state.account.isConfigured, state.account.expired) {
+        if (!state.account.isConfigured || state.account.expired) mainTab = 0
+    }
     var showDataSourceSheet by remember { mutableStateOf(false) }
     var dataSourceInitialTab by remember { mutableIntStateOf(0) } // 0=项目组缓存API 1=个人Cookie
     var viewFavoritesOnly by rememberSaveable { mutableStateOf(false) }
@@ -122,8 +125,8 @@ fun ChargerScreen(
         controller.ensureLoadedAndRefresh(autoRefreshZone = true)
     }
 
-    LaunchedEffect(mainTab, state.credential.isConfigured) {
-        if (mainTab == 1 && state.credential.isConfigured && state.bills.isEmpty() && state.orders.isEmpty() && !state.recordsLoading) {
+    LaunchedEffect(mainTab, state.account.isConfigured, state.account.expired) {
+        if (mainTab == 1 && state.account.isConfigured && !state.account.expired && state.bills.isEmpty() && state.orders.isEmpty() && !state.recordsLoading) {
             controller.loadBalanceAndRecords()
         }
     }
@@ -145,15 +148,15 @@ fun ChargerScreen(
         }
     }
 
-    val remDays = remember(state.credential) { state.credential.remainingDays() }
+    val remDays = state.account.remainingDays
     val subtitle = when (state.sourceMode) {
-        ChargerDataSourceMode.RELAY_API -> if (state.relayUrl == ChargerCatalog.BUILTIN_SNAPSHOT_KEY) {
-            "校园免登快照 · 国内多镜像加速"
-        } else {
-            "项目组只读缓存 API · 免登实时空闲"
+        ChargerDataSourceMode.RELAY_API -> when {
+            state.outdatedCodes.isNotEmpty() && state.liveMap.isEmpty() -> "快照已过期或时间未知 · 请到官方页面确认"
+            state.relayUrl == ChargerCatalog.BUILTIN_SNAPSHOT_KEY -> "校园免登快照 · 以官方状态为准"
+            else -> "自定义只读快照 · 以官方状态为准"
         }
         ChargerDataSourceMode.PERSONAL_COOKIE -> when {
-            state.credential.isExpired() -> "个人 Cookie 已过期 · 点右上角更新"
+            state.account.expired -> "个人 Cookie 已过期 · 点右上角更新"
             remDays != null -> "个人直连模式 · 剩余约 $remDays 天"
             else -> "个人直连模式 · 本机加密保存"
         }
@@ -204,7 +207,7 @@ fun ChargerScreen(
         )
 
         // 若绑定了个人凭证，显示「校内充电桩 / 个人账单」双切换；否则单页干净直出 23 台校内桩目录
-        if (state.credential.isConfigured) {
+        if (state.account.isConfigured && !state.account.expired) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -229,7 +232,7 @@ fun ChargerScreen(
             Spacer(Modifier.height(4.dp))
         }
 
-        if (mainTab == 1 && state.credential.isConfigured) {
+        if (mainTab == 1 && state.account.isConfigured && !state.account.expired) {
             ChargerBillsTab(
                 controller = controller,
                 state = state
@@ -347,13 +350,13 @@ private fun ChargerDevicesTab(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            "想在 App 内直接看 5×2 实时空闲口？点右侧接入项目组缓存接口（0 Cookie）或高级 Cookie。",
+                            "可接入校园快照或个人账号，在此查看有效期内的端口状态。",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     GlassTextButton(
-                        text = "实时模式 ›",
+                        text = "数据源 ›",
                         color = LiquidColors.Blue,
                         onClick = { onOpenDataSource(0) }
                     )
@@ -470,7 +473,7 @@ private fun ChargerDevicesTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            if (state.hasRelay) "正在同步项目组实时缓存…" else "正在刷新 ${state.refreshZoneLabel}（${state.refreshDone}/${state.refreshTotal}）…",
+                            if (state.hasRelay) "正在同步校园快照…" else "正在刷新 ${state.refreshZoneLabel}（${state.refreshDone}/${state.refreshTotal}）…",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = LiquidColors.Blue
@@ -489,16 +492,8 @@ private fun ChargerDevicesTab(
         }
 
         // 片区概览卡
-        val baseDevices = remember(state.devices, state.selectedZone, viewFavoritesOnly, state.favoriteCodes) {
-            if (viewFavoritesOnly) {
-                state.devices.filter { it.logicalCode in state.favoriteCodes }
-            } else {
-                state.devices.filter { it.groupName == state.selectedZone }
-            }
-        }
-        val knownLives = baseDevices.mapNotNull { state.liveMap[it.logicalCode] }.filter { it.error == null && it.totalCount > 0 }
-        val totalIdle = knownLives.sumOf { it.idleCount }
-        val totalPorts = knownLives.sumOf { it.totalCount }
+        val group = remember(state, viewFavoritesOnly) { state.group(viewFavoritesOnly) }
+        val baseDevices = group.devices
 
         GlassCard(
             modifier = Modifier.fillMaxWidth(),
@@ -519,7 +514,8 @@ private fun ChargerDevicesTab(
                         )
                         Text(
                             text = when {
-                                knownLives.isNotEmpty() -> "已同步 ${knownLives.size}/${baseDevices.size} 台 · 共空闲 $totalIdle / $totalPorts 口"
+                                group.reporting > 0 -> "有效数据 ${group.reporting}/${baseDevices.size} 台 · 空闲 ${group.idle}/${group.total} 口"
+                                group.outdated -> "数据待更新 · 可到官方页面确认空闲情况"
                                 state.canQueryLiveStatus -> "共 ${baseDevices.size} 台桩（每台 10 口）· 点击下方刷新"
                                 else -> "共 ${baseDevices.size} 台桩（每台 10 口）· 点桩卡直接跳支付宝"
                             },
@@ -527,7 +523,7 @@ private fun ChargerDevicesTab(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (knownLives.isNotEmpty()) {
+                    if (group.reporting > 0) {
                         GlassChip(
                             label = "仅看有空闲",
                             selected = state.onlyIdle,
@@ -543,7 +539,7 @@ private fun ChargerDevicesTab(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         GlassButton(
-                            text = if (state.hasRelay) "一键刷新全校 23 台" else if (viewFavoritesOnly) "刷新收藏桩" else "刷新本片区",
+                            text = if (state.hasRelay) "刷新校园快照" else if (viewFavoritesOnly) "刷新收藏桩" else "刷新本片区",
                             icon = Icons.Outlined.Refresh,
                             primary = true,
                             enabled = !state.refreshing,
@@ -572,13 +568,7 @@ private fun ChargerDevicesTab(
             }
         }
 
-        val visibleDevices = remember(baseDevices, state.liveMap, state.onlyIdle) {
-            val filtered = if (!state.onlyIdle) baseDevices else baseDevices.filter { d ->
-                val live = state.liveMap[d.logicalCode]
-                live != null && live.online && live.idleCount > 0
-            }
-            filtered.sortedByDescending { d -> state.liveMap[d.logicalCode]?.idleCount ?: -1 }
-        }
+        val visibleDevices = group.visible
 
         if (visibleDevices.isEmpty()) {
             GlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(20.dp)) {
@@ -602,6 +592,7 @@ private fun ChargerDevicesTab(
                 ChargerDeviceCard(
                     meta = device,
                     live = state.liveMap[device.logicalCode],
+                    outdated = device.logicalCode in state.outdatedCodes,
                     canRefreshLive = state.canQueryLiveStatus,
                     isFavorite = device.logicalCode in state.favoriteCodes,
                     onToggleFavorite = { controller.toggleFavorite(device.logicalCode) },
@@ -619,6 +610,7 @@ private fun ChargerDevicesTab(
 private fun ChargerDeviceCard(
     meta: ChargerDeviceMeta,
     live: ChargerLiveStatus?,
+    outdated: Boolean,
     canRefreshLive: Boolean,
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
@@ -633,6 +625,7 @@ private fun ChargerDeviceCard(
         else -> LiquidColors.Orange
     }
     val statusBadge = when {
+        outdated -> "待更新"
         live?.error != null -> "查询失败"
         live != null && !live.online -> "设备离线"
         hasPorts && live!!.idleCount > 0 -> "空 ${live.idleCount}/${live.totalCount} 口"
@@ -723,7 +716,8 @@ private fun ChargerDeviceCard(
                 val leftHint = when {
                     hasPorts && live!!.idlePortNames.isNotEmpty() ->
                         "空闲口：${live.idlePortNames.joinToString("、")} 号"
-                    hasPorts -> "当前 10 个口均占用中"
+                    hasPorts -> "已知端口均占用中"
+                    outdated -> "数据已过期或缺少时间，请到官方页面确认"
                     else -> "${meta.groupName} · 免登直达官方桩页"
                 }
                 Text(
@@ -1005,7 +999,7 @@ private fun EmptyRecordsCard(title: String, desc: String) {
 
 /**
  * 统一「实时数据源设置」弹窗：
- * - Tab 0（推荐）：接入项目组只读缓存 API（如 Cloudflare Worker，全校 0 Cookie 秒查 23 台实时空闲）
+ * - Tab 0（推荐）：接入项目组只读缓存 API（如 Cloudflare Worker，全校 免登录查询校园快照）
  * - Tab 1（高级）：导入个人 Cookie / JWT / cURL（仅加密存本机，可看个人余额与账单）
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1034,7 +1028,7 @@ private fun ChargerDataSourceSheet(
     var adminTokenInput by remember { mutableStateOf("") }
     var cookieInput by remember { mutableStateOf("") }
     val previewResult = remember(cookieInput) {
-        if (cookieInput.isBlank()) null else ChargerCredentialParser.parse(cookieInput)
+        if (cookieInput.isBlank()) null else previewChargerAccount(cookieInput)
     }
 
     ModalBottomSheet(
@@ -1056,7 +1050,7 @@ private fun ChargerDataSourceSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("实时空闲数据源", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("空闲状态数据源", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
                         "普通同学无需配置，直接免登点桩跳支付宝即可",
                         style = MaterialTheme.typography.labelSmall,
@@ -1204,11 +1198,11 @@ private fun ChargerDataSourceSheet(
                     }
                 }
             } else {
-                if (state.credential.isConfigured) {
-                    val rem = state.credential.remainingDays()
+                if (state.account.isConfigured) {
+                    val rem = state.account.remainingDays
                     GlassCard(
                         modifier = Modifier.fillMaxWidth(),
-                        tint = if (state.credential.isExpired()) LiquidColors.Red else LiquidColors.Mint,
+                        tint = if (state.account.expired) LiquidColors.Red else LiquidColors.Mint,
                         contentPadding = PaddingValues(12.dp)
                     ) {
                         Row(
@@ -1217,12 +1211,12 @@ private fun ChargerDataSourceSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("已绑定：${state.credential.modeLabel}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                                Text("已绑定：${state.account.modeLabel}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
                                 Text(
                                     text = when {
-                                        state.credential.isExpired() -> "状态：已过期，请粘贴最新凭证覆盖"
-                                        rem != null -> "有效期：剩余约 $rem 天 · 尾号 ${state.credential.jwtToken.takeLast(6)}"
-                                        else -> "尾号 ${state.credential.jwtToken.takeLast(6)}"
+                                        state.account.expired -> "状态：已过期，请粘贴最新凭证覆盖"
+                                        rem != null -> "有效期：剩余约 $rem 天"
+                                        else -> "已保存在本机"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1244,7 +1238,7 @@ private fun ChargerDataSourceSheet(
                 previewResult?.let { res ->
                     val cred = res.getOrNull()
                     if (cred != null) {
-                        val days = cred.remainingDays()
+                        val days = cred.remainingDays
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1375,7 +1369,7 @@ private fun ChargerLookupResultSheet(
                     text = if (live.idleCount > 0) {
                         "当前空闲 ${live.idleCount}/${live.totalCount} 口：${live.idlePortNames.joinToString("、")} 号"
                     } else {
-                        "当前 10 个端口全部占用中"
+                        "已知端口全部占用中"
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
@@ -1385,7 +1379,7 @@ private fun ChargerLookupResultSheet(
                 Text("该设备当前离线", style = MaterialTheme.typography.bodySmall, color = LiquidColors.Orange)
             } else {
                 Text(
-                    "免登模式：点下方按钮直接跳支付宝查看 ${meta.logicalCode} 实时空闲端口并扫码充电。",
+                    "当前没有可确认的空闲数据，点下方按钮到支付宝查看 ${meta.logicalCode} 实时空闲端口并扫码充电。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

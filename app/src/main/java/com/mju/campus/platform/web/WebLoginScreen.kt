@@ -1,7 +1,6 @@
-package com.mju.campus.ui.common
+package com.mju.campus.platform.web
 
 import android.annotation.SuppressLint
-import android.graphics.Bitmap
 import android.net.http.SslError
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -10,7 +9,6 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -35,8 +33,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -80,7 +78,7 @@ class WebLoginController {
  * 通用内嵌网页登录页。
  *
  * 布局：顶部只有「返回 + 标题」，WebView 占满剩余空间，**「完成」按钮放在底部悬浮条**，
- * 不再挤在状态栏旁边。自动抓取只在 [isLoggedIn] 为真时触发；手动「完成」永远可用。
+ * 不再挤在状态栏旁边。自动抓取只在 [isLoggedIn] 为真时触发；加载失败时允许在原页面重试。
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -98,9 +96,11 @@ fun WebLoginScreen(
     onPageFinished: ((url: String) -> Unit)? = null,
     allowedUrl: (String) -> Boolean = MjuLinks::allowed
 ) {
-    var progress by remember { mutableStateOf(0f) }
+    var progress by remember { mutableFloatStateOf(0f) }
     var autoFired by remember { mutableStateOf(false) }
-    var currentUrl by remember { mutableStateOf(startUrl) }
+    var failed by remember { mutableStateOf(false) }
+    var pageLoaded by remember { mutableStateOf(false) }
+    val browser = controller ?: remember { WebLoginController() }
     var blockedHint by remember { mutableStateOf("") }
 
     val barProgress by animateFloatAsState(progress, label = "web-progress")
@@ -118,7 +118,7 @@ fun WebLoginScreen(
     }
 
     BackHandler {
-        val wv = controller?.webView
+        val wv = browser.webView
         if (wv != null && wv.canGoBack()) wv.goBack() else onCancel()
     }
 
@@ -194,25 +194,32 @@ fun WebLoginScreen(
                         cm.setAcceptCookie(true)
                         cm.setAcceptThirdPartyCookies(this, true)
 
-                        webViewClient = object : WebViewClient() {
-                            override fun onPageStarted(v: WebView, url: String?, favicon: Bitmap?) {
-                                super.onPageStarted(v, url, favicon)
-                                if (url != null) currentUrl = url
+                        webViewClient = object : CampusPageClient() {
+                            override fun loading(view: WebView, url: String?) {
+                                failed = false
+                                blockedHint = ""
+                                pageLoaded = false
                             }
 
-                            override fun onPageFinished(v: WebView, url: String?) {
-                                super.onPageFinished(v, url)
+                            override fun unavailable(view: WebView, status: Int?) {
+                                failed = true
+                                pageLoaded = false
+                                blockedHint = when (status) {
+                                    403 -> "登录页面拒绝了本次访问"
+                                    else -> "登录页面加载失败，请检查网络后重试"
+                                }
+                            }
+
+                            override fun pageReady(view: WebView, url: String) {
+                                if (browser.webView !== view || !allowedUrl(url)) return
                                 CookieManager.getInstance().flush()
-                                if (url != null) currentUrl = url
-                                capture(url ?: currentUrl)
+                                pageLoaded = true
+                                capture(url)
                             }
 
                             override fun doUpdateVisitedHistory(v: WebView, url: String?, isReload: Boolean) {
                                 super.doUpdateVisitedHistory(v, url, isReload)
-                                if (url != null) {
-                                    currentUrl = url
-                                    capture(url)
-                                }
+                                if (ready && url != null && allowedUrl(url) && v.url == url) capture(url)
                             }
 
                             override fun shouldOverrideUrlLoading(
@@ -227,7 +234,6 @@ fun WebLoginScreen(
                                     return true
                                 }
                                 blockedHint = ""
-                                currentUrl = target
                                 return false
                             }
 
@@ -255,7 +261,6 @@ fun WebLoginScreen(
                         webChromeClient = object : WebChromeClient() {
                             override fun onProgressChanged(view: WebView, newProgress: Int) {
                                 progress = newProgress / 100f
-                                if (newProgress >= 100) capture(view.url ?: currentUrl)
                             }
                         }
 
@@ -264,10 +269,15 @@ fun WebLoginScreen(
                         } else {
                             blockedHint = "入口地址不在允许范围内"
                         }
-                        controller?.webView = this
+                        browser.webView = this
                     }
                 },
-                update = { controller?.webView = it }
+                onRelease = { view ->
+                    if (browser.webView === view) browser.webView = null
+                    view.stopLoading()
+                    view.destroy()
+                },
+                update = { browser.webView = it }
             )
         }
 
@@ -300,26 +310,22 @@ fun WebLoginScreen(
                 }
             }
             GlassButton(
-                text = if (busy) "校验中…" else "完成，回到 App",
+                text = when {
+                    failed -> "重新加载登录页"
+                    busy -> "校验中…"
+                    else -> "完成，回到 App"
+                },
                 onClick = {
-                    autoFired = true
-                    onCookieReady(readCookie())
+                    if (failed) browser.reload()
+                    else {
+                        autoFired = true
+                        onCookieReady(readCookie())
+                    }
                 },
                 primary = true,
-                enabled = !busy,
+                enabled = !busy && (failed || pageLoaded),
                 modifier = Modifier.fillMaxWidth()
             )
-        }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            controller?.webView?.apply {
-                stopLoading()
-                loadUrl("about:blank")
-                destroy()
-            }
-            controller?.webView = null
         }
     }
 }

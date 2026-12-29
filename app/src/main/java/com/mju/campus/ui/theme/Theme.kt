@@ -1,5 +1,6 @@
 package com.mju.campus.ui.theme
 
+import androidx.compose.material3.LocalContentColor
 import android.app.Activity
 import android.content.ContextWrapper
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -22,7 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.mju.campus.data.AppAppearanceConfig
-import com.mju.campus.data.AppRepository
+import com.mju.campus.appearanceFlow
 import com.mju.campus.data.AppThemePreset
 import com.mju.campus.data.AppThemePresets
 
@@ -151,7 +152,7 @@ fun MjuCampusTheme(
 
     val storedAppearance = if (appearanceOverride == null) {
         val flow = remember(context.applicationContext) {
-            AppRepository.get(context.applicationContext).appearance
+            appearanceFlow(context)
         }
         val state by flow.collectAsState(initial = AppAppearanceConfig())
         state
@@ -185,7 +186,10 @@ fun MjuCampusTheme(
         }
     }
 
-    CompositionLocalProvider(LocalAppAppearance provides resolved) {
+    CompositionLocalProvider(
+        LocalAppAppearance provides resolved,
+        LocalContentColor provides colorScheme.onSurface
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = MjuTypography,

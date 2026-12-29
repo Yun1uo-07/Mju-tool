@@ -50,17 +50,14 @@ import androidx.compose.ui.unit.dp
 import com.mju.campus.data.ChaoxingNotice
 import com.mju.campus.data.CxExam
 import com.mju.campus.data.CxWork
-import com.mju.campus.data.SecureStore
-import com.mju.campus.data.chaoxing.CxExamMerge
-import com.mju.campus.ui.MainViewModel
+import com.mju.campus.feature.study.AnswerFeature
+import com.mju.campus.feature.study.QuestionBank
+import com.mju.campus.feature.study.StudyFeature
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassChip
 import com.mju.campus.ui.theme.LiquidColors
 import com.mju.campus.ui.theme.LiquidTopBar
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-import java.util.Calendar
 
 private fun kindAccent(kind: String): Color = when (kind) {
     "work" -> LiquidColors.Blue
@@ -69,17 +66,14 @@ private fun kindAccent(kind: String): Color = when (kind) {
     else -> LiquidColors.Orange
 }
 
-/**
- * 学习通聚合页（按需零预渲染版）：
- *
- * 四个分段：待办通知 / 课程作业 / 考试 / 错题本。
- * 顶层绝不提前订阅或渲染另外三个分段的数据（错题本/作业/考试/AI 配置均在点到对应分段时才挂载加载），
- * 也绝不在进页首帧调用 Keystore 同步解密，保证点击底部「通知」Tab 秒开不卡顿。
- */
+/** 仅挂载当前分段。打开网页时由平台层按需恢复会话。 */
 @Composable
-fun ChaoxingScreen(vm: MainViewModel) {
-    val cookieEnc by vm.cxCookie.collectAsState()
-    val loggedIn = cookieEnc.isNotBlank()
+fun ChaoxingScreen(
+    solver: AnswerFeature,
+    learning: StudyFeature,
+    questionBank: QuestionBank
+) {
+    val loggedIn by learning.hasSession.collectAsState()
 
     var loading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
@@ -87,37 +81,25 @@ fun ChaoxingScreen(vm: MainViewModel) {
     var segment by rememberSaveable { mutableIntStateOf(0) }
     var sheetUrl by remember { mutableStateOf("") }
     var sheetTitle by remember { mutableStateOf("") }
-    var sheetCookie by remember { mutableStateOf("") }
     var showLoginSheet by remember { mutableStateOf(false) }
-
-    // 仅在真正要打开页内网页时才去 IO 线程解一次 Cookie，进页首帧 0 次 Keystore IPC
-    LaunchedEffect(sheetUrl, cookieEnc) {
-        if (sheetUrl.isBlank() || cookieEnc.isBlank()) {
-            sheetCookie = ""
-        } else {
-            sheetCookie = withContext(Dispatchers.IO) {
-                runCatching { SecureStore.decrypt(cookieEnc) }.getOrDefault("")
-            }
-        }
-    }
 
     fun syncStudy() {
         loading = true; ok = false; status = "正在拉课程与作业…"
-        vm.syncChaoxingStudy { s, msg ->
+        learning.syncChaoxingStudy { s, msg ->
             loading = false; ok = s; status = msg
         }
     }
 
     fun syncWrong() {
         loading = true; ok = false; status = "正在收错题…"
-        vm.syncWrongBook { s, msg ->
+        questionBank.syncWrongBook { s, msg ->
             loading = false; ok = s; status = msg
         }
     }
 
     fun reviewWork(w: CxWork) {
         loading = true; ok = false; status = "正在收《${w.title}》的错题…"
-        vm.syncPaperQuestions(w) { s, msg ->
+        questionBank.syncPaperQuestions(w) { s, msg ->
             loading = false; ok = s; status = msg
             if (s) segment = 3
         }
@@ -125,7 +107,7 @@ fun ChaoxingScreen(vm: MainViewModel) {
 
     fun reviewExam(e: CxExam) {
         loading = true; ok = false; status = "正在收《${e.title}》的错题…"
-        vm.syncPaperForExam(e) { s, msg ->
+        questionBank.syncPaperForExam(e) { s, msg ->
             loading = false; ok = s; status = msg
             if (s) segment = 3
         }
@@ -138,17 +120,16 @@ fun ChaoxingScreen(vm: MainViewModel) {
         }
     }
 
-    fun handleCookieReady(ck: String) {
-        if (ck.isNotBlank()) {
-            loading = true; ok = false; status = "已获取学习通会话，正在同步通知…"
-            val year = Calendar.getInstance().get(Calendar.YEAR).toString()
-            vm.syncChaoxing(ck, year) { s, msg ->
-                loading = false; ok = s; status = msg
-                if (s) syncStudy()
+    fun afterLogin() {
+        loading = true
+        ok = false
+        status = "已登录学习通，正在同步通知和课程…"
+        learning.syncChaoxing { noticesOk, message ->
+            learning.syncChaoxingStudy { studyOk, studyMessage ->
+                loading = false
+                ok = noticesOk && studyOk
+                status = if (noticesOk) studyMessage else "$message。$studyMessage"
             }
-        } else {
-            ok = false
-            status = "没有拿到学习通会话，请重新登录"
         }
     }
 
@@ -242,7 +223,7 @@ fun ChaoxingScreen(vm: MainViewModel) {
             }
 
             // 2. 签到条（独立隔离，仅订阅 signTasks，不触发下方列表重组）
-            SignPanel(vm, cookieEnc)
+            SignPanel(learning)
 
             // 3. 四分段切换（不提前拉取另外 3 个分段的列表统计，做到真正的按需加载）
             Row(
@@ -260,9 +241,9 @@ fun ChaoxingScreen(vm: MainViewModel) {
             // 4. 按需挂载当前选中分段的独立虚拟化列表（其余 3 个分段完全不订阅、不计算、不渲染）
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (segment) {
-                    0 -> NoticesTabContent(vm = vm, cookieEnc = cookieEnc)
+                    0 -> NoticesTabContent(learning)
                     1 -> WorksTabContent(
-                        vm = vm,
+                        learning = learning,
                         onOpen = { w ->
                             sheetTitle = w.courseName.ifBlank { w.title }
                             sheetUrl = w.url.ifBlank {
@@ -273,7 +254,7 @@ fun ChaoxingScreen(vm: MainViewModel) {
                         onReview = { w -> reviewWork(w) }
                     )
                     2 -> ExamsTabContent(
-                        vm = vm,
+                        learning = learning,
                         onOpen = { e ->
                             sheetTitle = e.courseName.ifBlank { e.title }
                             sheetUrl = e.url.ifBlank {
@@ -284,7 +265,8 @@ fun ChaoxingScreen(vm: MainViewModel) {
                         onReview = { e -> reviewExam(e) }
                     )
                     3 -> WrongBookTabContent(
-                        vm = vm,
+                        questionBank = questionBank,
+                        solver = solver,
                         loadingSync = loading,
                         onSyncWrong = { syncWrong() }
                     )
@@ -295,17 +277,16 @@ fun ChaoxingScreen(vm: MainViewModel) {
 
     if (showLoginSheet) {
         ChaoxingLoginSheet(
-            vm = vm,
+            learning = learning,
             onDismiss = { showLoginSheet = false },
-            onLoggedIn = { ck -> handleCookieReady(ck) }
+            onLoggedIn = ::afterLogin
         )
     }
 
-    if (sheetUrl.isNotBlank() && (cookieEnc.isBlank() || sheetCookie.isNotBlank())) {
+    if (sheetUrl.isNotBlank()) {
         CxWebSheet(
             url = sheetUrl,
             title = sheetTitle,
-            cookie = sheetCookie,
             onDismiss = { sheetUrl = "" },
             onFinished = {
                 sheetUrl = ""
@@ -318,10 +299,9 @@ fun ChaoxingScreen(vm: MainViewModel) {
 /** 分段 0：待办通知（仅订阅 cxNotices）。 */
 @Composable
 private fun NoticesTabContent(
-    vm: MainViewModel,
-    cookieEnc: String
+    learning: StudyFeature
 ) {
-    val notices by vm.cxNotices.collectAsState()
+    val notices by learning.cxNotices.collectAsState()
     val context = LocalContext.current
     var filter by remember { mutableStateOf("all") }
 
@@ -335,7 +315,7 @@ private fun NoticesTabContent(
     }
 
     fun openDetail(n: ChaoxingNotice) {
-        vm.markNoticeRead(n.id)
+        learning.markNoticeRead(n.id)
         val intent = Intent(context, ChaoxingDetailActivity::class.java)
             .putExtra(ChaoxingDetailActivity.EXTRA_URL, n.url)
             .putExtra(ChaoxingDetailActivity.EXTRA_TITLE, n.title)
@@ -345,7 +325,6 @@ private fun NoticesTabContent(
             .putExtra(ChaoxingDetailActivity.EXTRA_TIME, n.time)
             .putExtra(ChaoxingDetailActivity.EXTRA_NOTICE_ID, n.id)
             .putExtra(ChaoxingDetailActivity.EXTRA_DONE, n.done)
-            .putExtra(ChaoxingDetailActivity.EXTRA_COOKIE_ENC, cookieEnc)
         context.startActivity(intent)
     }
 
@@ -387,7 +366,7 @@ private fun NoticesTabContent(
                     GlassChip(
                         label = "全标已读",
                         selected = false,
-                        onClick = { vm.markAllNoticesRead() }
+                        onClick = { learning.markAllNoticesRead() }
                     )
                 }
             }
@@ -405,7 +384,7 @@ private fun NoticesTabContent(
                 NoticeCard(
                     n = n,
                     onClick = { openDetail(n) },
-                    onToggleDone = { vm.markNoticeDone(n.id, !n.done) }
+                    onToggleDone = { learning.markNoticeDone(n.id, !n.done) }
                 )
             }
         }
@@ -415,11 +394,11 @@ private fun NoticesTabContent(
 /** 分段 1：课程作业（仅切到本分段才订阅 cxWorks）。 */
 @Composable
 private fun WorksTabContent(
-    vm: MainViewModel,
+    learning: StudyFeature,
     onOpen: (CxWork) -> Unit,
     onReview: (CxWork) -> Unit
 ) {
-    val works by vm.cxWorks.collectAsState()
+    val works by learning.cxWorks.collectAsState()
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 28.dp),
@@ -432,13 +411,11 @@ private fun WorksTabContent(
 /** 分段 2：考试列表（仅切到本分段才订阅 cxExams 并合并通知考试）。 */
 @Composable
 private fun ExamsTabContent(
-    vm: MainViewModel,
+    learning: StudyFeature,
     onOpen: (CxExam) -> Unit,
     onReview: (CxExam) -> Unit
 ) {
-    val exams by vm.cxExams.collectAsState()
-    val notices by vm.cxNotices.collectAsState()
-    val examItems = remember(exams, notices) { CxExamMerge.merge(exams, notices) }
+    val examItems by learning.examItems.collectAsState()
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 28.dp),
@@ -448,25 +425,26 @@ private fun ExamsTabContent(
     }
 }
 
-/** 分段 3：错题本（仅切到本分段才订阅 cxQuestions 与 aiConfig，绝不拖慢通知首页）。 */
+/** 分段 3：错题本（切到本分段后才订阅 cxQuestions 与 aiConfig）。 */
 @Composable
 private fun WrongBookTabContent(
-    vm: MainViewModel,
+    questionBank: QuestionBank,
+    solver: AnswerFeature,
     loadingSync: Boolean,
     onSyncWrong: () -> Unit
 ) {
-    val questions by vm.cxQuestions.collectAsState()
-    val aiConfig by vm.aiConfig.collectAsState()
+    val questions by questionBank.cxQuestions.collectAsState()
+    val aiConfig by solver.aiConfig.collectAsState()
     val controller = rememberWrongBookController(
         questions = questions,
         aiConfig = aiConfig,
-        onToggleMastered = { q, mastered -> vm.setQuestionMastered(q.id, mastered) },
-        onSaveNote = { q, note -> vm.saveQuestionNote(q.id, note) },
-        onSaveAiConfig = { cfg, newKey, clearKey -> vm.saveAiConfig(cfg, newKey, clearKey) },
-        onTestAi = { cfg, newKey, cb -> vm.testAiConnection(cfg, newKey, cb) },
-        onSolveSingle = { q, cb -> vm.solveQuestionWithAi(q, cb) },
+        onToggleMastered = { q, mastered -> questionBank.setQuestionMastered(q.id, mastered) },
+        onSaveNote = { q, note -> questionBank.saveQuestionNote(q.id, note) },
+        onSaveAiConfig = { cfg, newKey, clearKey -> solver.saveAiConfig(cfg, newKey, clearKey) },
+        onTestAi = { cfg, newKey, cb -> solver.testAiConnection(cfg, newKey, cb) },
+        onSolveSingle = { q, cb -> solver.solveQuestionWithAi(q, cb) },
         onStartBatchSolve = { targets, onProgress, onDone ->
-            vm.batchSolveQuestionsWithAi(targets, onProgress, onDone)
+            solver.batchSolveQuestionsWithAi(targets, onProgress, onDone)
         }
     )
     LazyColumn(

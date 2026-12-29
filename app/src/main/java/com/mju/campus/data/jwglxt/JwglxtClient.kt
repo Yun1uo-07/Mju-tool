@@ -7,13 +7,18 @@ import com.mju.campus.data.Grade
 import com.mju.campus.data.GradeCalculator
 import com.mju.campus.data.PracticeCourse
 import com.mju.campus.data.TermCalculator
+import com.mju.campus.data.TermSpec
 import com.mju.campus.data.Weeks
 import com.mju.campus.data.net.MjuHttp
+import java.math.BigInteger
+import java.security.KeyFactory
+import java.security.spec.RSAPublicKeySpec
+import javax.crypto.Cipher
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Cookie
@@ -24,11 +29,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.math.BigInteger
-import java.security.KeyFactory
-import java.security.spec.RSAPublicKeySpec
-import java.util.concurrent.TimeUnit
-import javax.crypto.Cipher
 
 /**
  * 闽江大学 正方教务（jwglxt）客户端。
@@ -137,7 +137,8 @@ class JwglxtClient(private val baseUrl: String = "http://jwgl.mju.edu.cn") {
         val courses: List<Course>,
         val practiceCourses: List<PracticeCourse>,
         val xnm: String = "",
-        val xqm: String = ""
+        val xqm: String = "",
+        val studentId: String = ""
     )
 
     data class FetchedSchedule(
@@ -145,7 +146,8 @@ class JwglxtClient(private val baseUrl: String = "http://jwgl.mju.edu.cn") {
         val practiceCourses: List<PracticeCourse>,
         val cookie: String,
         val xnm: String,
-        val xqm: String
+        val xqm: String,
+        val studentId: String = ""
     )
 
     /**
@@ -210,7 +212,7 @@ class JwglxtClient(private val baseUrl: String = "http://jwgl.mju.edu.cn") {
             val alt = JwglSession.getJson(c, "$kbDataUrl&xnm=$xnm&xqm=$xqm&kzlx=ck", kbIndexUrl)
             if (alt.trimStart().startsWith("{")) {
                 val parsed = parseScheduleJson(alt, xnm, xqm)
-                return FetchedSchedule(parsed.courses, parsed.practiceCourses, jar.header(), xnm, xqm)
+                return FetchedSchedule(parsed.courses, parsed.practiceCourses, jar.header(), xnm, xqm, parsed.studentId)
             }
             // 兜底 3：通用正方备用端点 xskbcx_cxXsKb.html
             val backupUrl = "$baseUrl/jwglxt/kbcx/xskbcx_cxXsKb.html?gnmkdm=N2151"
@@ -219,10 +221,10 @@ class JwglxtClient(private val baseUrl: String = "http://jwgl.mju.edu.cn") {
                 error("课表接口未返回 JSON：会话可能未完全登录，或学年/学期参数不对")
             }
             val parsed = parseScheduleJson(backupBody, xnm, xqm)
-            return FetchedSchedule(parsed.courses, parsed.practiceCourses, jar.header(), xnm, xqm)
+            return FetchedSchedule(parsed.courses, parsed.practiceCourses, jar.header(), xnm, xqm, parsed.studentId)
         }
         val parsed = parseScheduleJson(body, xnm, xqm)
-        return FetchedSchedule(parsed.courses, parsed.practiceCourses, jar.header(), xnm, xqm)
+        return FetchedSchedule(parsed.courses, parsed.practiceCourses, jar.header(), xnm, xqm, parsed.studentId)
     }
 
     fun fetchCoursesWithSession(cookie: String, xnm: String, xqm: String): Pair<List<Course>, String> {
@@ -311,70 +313,33 @@ class JwglxtClient(private val baseUrl: String = "http://jwgl.mju.edu.cn") {
     fun fetchKbSsoAuto(cookie: String, xnm: String, xqm: String): List<Course> =
         fetchKbSsoAutoWithSession(cookie, xnm, xqm).first
 
-    /**
-     * 用会话 Cookie 拉取成绩（正方教务「学生个人成绩查询」cjcx_cxXsgrcj）。
-     * studentId 对应接口的 su 参数；部分学校可省略，留空时会先不带 su 尝试。
-     */
-    fun fetchGrades(cookie: String, xnm: String, xqm: String, studentId: String = ""): List<Grade> {
-        val (c, _) = JwglSession.client(cookie)
-        val initMenuUrl = "$baseUrl/jwglxt/xtgl/index_initMenu.html"
-        val indexBase = "$baseUrl/jwglxt/cjcx/cjcx_cxDgXscj.html?gnmkdm=N305005&layout=default"
-        val base = "$baseUrl/jwglxt/cjcx/cjcx_cxXsgrcj.html?gnmkdm=N305000"
-        val url = if (studentId.isNotBlank()) "$base&su=$studentId" else base
-        runCatching { JwglSession.getPage(c, initMenuUrl) }
-        runCatching { JwglSession.getPage(c, indexBase, initMenuUrl) }
-        val form = "xnm=$xnm&xqm=$xqm&kcmc=&_search=false&nd=${System.currentTimeMillis()}" +
-            "&queryModel.showCount=500&queryModel.currentPage=1" +
-            "&queryModel.sortName=&queryModel.sortOrder=asc&time=1"
-        var body = JwglSession.postForm(c, url, indexBase, form, baseUrl)
-        if (!body.trimStart().startsWith("{")) {
-            body = JwglSession.getJson(c, "$url&xnm=$xnm&xqm=$xqm", indexBase)
-        }
-        if (!body.trimStart().startsWith("{")) {
-            error("成绩接口未返回 JSON：教务会话可能已失效，或该教务版本未开放成绩查询")
-        }
-        return parseGrades(body, xnm, xqm)
-    }
-
-    /** 拉取多个学年/学期的成绩并去重（默认从当前学年往前 4 年）。 */
-    fun fetchGradesAuto(cookie: String, xnm: String, xqm: String, studentId: String = ""): List<Grade> {
-        val terms = LinkedHashSet<Pair<String, String>>()
-        terms.add(xnm to xqm)
-        val year = xnm.toIntOrNull() ?: TermCalculator.autoTerm().xnm
-        for (y in year downTo year - 3) {
-            terms.add(y.toString() to "3")
-            terms.add(y.toString() to "12")
-        }
-        val all = LinkedHashMap<String, Grade>()
-        var sawJson = false
-        for ((xn, xq) in terms) {
-            val list = try { fetchGrades(cookie, xn, xq, studentId) } catch (e: Exception) { null }
-            if (list != null) {
-                sawJson = true
-                for (g in list) all[gradeKey(g)] = g
+    /** Query the signed-in student's own grades. Reuse the same menu session across semesters. */
+    fun fetchGrades(cookie: String, terms: List<TermSpec>): List<Grade> {
+        require(terms.isNotEmpty())
+        val query = StudentQuery.GRADES.open(baseUrl, cookie)
+        return terms.distinct().flatMap { term ->
+            collectAcademicPages(term, { page -> query(term, page) }) { rows ->
+                decodeGrades(rows, term.xnm.toString(), term.jwglXqm)
             }
-        }
-        if (!sawJson) error("成绩接口没有返回 JSON：教务会话可能已失效，请重新登录")
-        return all.values.sortedWith(
+        }.distinctBy { gradeKey(it) }.sortedWith(
             compareByDescending<Grade> { it.xnm.toIntOrNull() ?: 0 }
                 .thenByDescending { it.xqm.toIntOrNull() ?: 0 }
                 .thenBy { it.courseName }
         )
     }
 
-    internal fun parseGradesJson(text: String, xnm: String = "", xqm: String = ""): List<Grade> =
-        parseGrades(text, xnm, xqm)
+    internal fun parseGradesJson(text: String, xnm: String = "", xqm: String = ""): List<Grade> {
+        val page = parseAcademicPage(text)
+        if (xnm.isNotBlank() && xqm.isNotBlank()) page.checkTerm(TermSpec.fromJwgl(xnm, xqm))
+        return decodeGrades(page.rows, xnm, xqm)
+    }
 
-    private fun parseGrades(text: String, defaultXnm: String, defaultXqm: String): List<Grade> {
-        val trimmed = text.trim()
-        if (!trimmed.startsWith("{")) return emptyList()
-        val root = runCatching { json.parseToJsonElement(trimmed).jsonObject }.getOrNull() ?: return emptyList()
-        val arr = findGradeArray(root) ?: return emptyList()
+    private fun decodeGrades(arr: JsonArray, defaultXnm: String, defaultXqm: String): List<Grade> {
         val out = ArrayList<Grade>()
         for (el in arr) {
             val o = el as? JsonObject ?: continue
             val name = o.str("kcmc", "kcbmc")
-            if (name.isBlank()) continue
+            if (name.isBlank()) throw AcademicQueryException.Incomplete()
             val xnmVal = o.str("xnm").ifBlank { defaultXnm }
             val xqmVal = o.str("xqm").ifBlank { defaultXqm }
             val scoreText = o.str("cj", "zscj", "cjfs")
@@ -413,13 +378,6 @@ class JwglxtClient(private val baseUrl: String = "http://jwgl.mju.edu.cn") {
 
     private fun gradeKey(g: Grade): String = "${g.xnm}|${g.xqm}|${g.courseNo}|${g.courseName}"
 
-    private fun findGradeArray(o: JsonObject): JsonArray? {
-        (o["items"] as? JsonArray)?.let { return it }
-        (o["data"] as? JsonObject)?.let { return findGradeArray(it) }
-        (o["result"] as? JsonObject)?.let { return findGradeArray(it) }
-        return null
-    }
-
     internal fun parseKbJson(text: String): List<Course> = parseKb(text)
 
     /** 供 ViewModel 直接解析 WebView 取回的课表 JSON。 */
@@ -433,14 +391,39 @@ class JwglxtClient(private val baseUrl: String = "http://jwgl.mju.edu.cn") {
             error("课表接口未返回 JSON（可能登录失效，或学年/学期参数不对）")
         }
         val root = json.parseToJsonElement(trimmed).jsonObject
-        val xsxx = root["xsxx"] as? JsonObject
-        val resolvedXnm = xnm.ifBlank { root.str("__xnm").ifBlank { xsxx?.str("XNM", "xnm").orEmpty() } }
-        val resolvedXqm = xqm.ifBlank { root.str("__xqm").ifBlank { xsxx?.str("XQM", "xqm").orEmpty() } }
+        val payload = schedulePayload(root) ?: throw AcademicQueryException.Invalid()
+        val xsxx = (payload["xsxx"] ?: root["xsxx"]) as? JsonObject
+        val markedYear = root.str("__xnm")
+        val markedTerm = root.str("__xqm")
+        val studentYear = xsxx?.str("XNM", "xnm").orEmpty()
+        val studentTerm = xsxx?.str("XQM", "xqm").orEmpty()
+        val resolvedXnm = xnm.ifBlank { markedYear.ifBlank { studentYear } }
+        val resolvedXqm = xqm.ifBlank { markedTerm.ifBlank { studentTerm } }
+        val expected = if (resolvedXnm.isNotBlank() && resolvedXqm.isNotBlank()) {
+            TermSpec.fromJwgl(resolvedXnm, resolvedXqm)
+        } else null
+        expected?.checkResponseTerm(markedYear, markedTerm)
+        var hasRowTerm = false
+        for (key in listOf("kbList", "sjkList")) {
+            val rows = payload[key] ?: continue
+            if (rows is JsonNull) continue
+            if (rows !is JsonArray) throw AcademicQueryException.Invalid()
+            rows.forEach { row ->
+                if (row !is JsonObject) throw AcademicQueryException.Incomplete()
+                val year = row.str("xnm", "XNM")
+                val term = row.str("xqm", "XQM")
+                if (year.isNotBlank() && term.isNotBlank()) hasRowTerm = true
+                expected?.checkResponseTerm(year, term)
+            }
+        }
+        // 某些历史课表同时携带学生当前学籍，优先核对实际课程所属学期。
+        if (!hasRowTerm) expected?.checkResponseTerm(studentYear, studentTerm)
         return ParsedSchedule(
-            courses = parseKbRoot(root, resolvedXnm, resolvedXqm),
-            practiceCourses = parsePracticeRoot(root, resolvedXnm, resolvedXqm),
+            courses = parseKbRoot(payload, resolvedXnm, resolvedXqm),
+            practiceCourses = parsePracticeRoot(payload, resolvedXnm, resolvedXqm),
             xnm = resolvedXnm,
-            xqm = resolvedXqm
+            xqm = resolvedXqm,
+            studentId = xsxx?.str("XH", "xh").orEmpty().trim()
         )
     }
 
@@ -570,6 +553,14 @@ class JwglxtClient(private val baseUrl: String = "http://jwgl.mju.edu.cn") {
 
     // ---------- 工具 ----------
 
+    private fun schedulePayload(o: JsonObject, depth: Int = 0): JsonObject? {
+        if (o["kbList"] is JsonArray || o["sjkList"] is JsonArray) return o
+        if (depth >= 3) return null
+        return listOf("data", "result").firstNotNullOfOrNull { key ->
+            (o[key] as? JsonObject)?.let { schedulePayload(it, depth + 1) }
+        }
+    }
+
     private fun findKbArray(o: JsonObject): JsonArray? {
         (o["kbList"] as? JsonArray)?.let { return it }
         (o["data"] as? JsonObject)?.let { return findKbArray(it) }
@@ -587,7 +578,7 @@ class JwglxtClient(private val baseUrl: String = "http://jwgl.mju.edu.cn") {
     private fun JsonObject.str(vararg keys: String): String {
         for (k in keys) {
             val v = this[k] ?: continue
-            if (v is JsonPrimitive) return v.content
+            if (v is JsonPrimitive && v !is JsonNull && v.content.isNotBlank()) return v.content.trim()
         }
         return ""
     }

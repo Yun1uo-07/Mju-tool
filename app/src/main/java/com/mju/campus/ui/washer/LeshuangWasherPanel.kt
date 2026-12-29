@@ -62,7 +62,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -84,15 +83,15 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.mju.campus.data.leshuang.LeshuangActiveOrder
 import com.mju.campus.data.leshuang.LeshuangCatalog
-import com.mju.campus.data.leshuang.LeshuangClient
 import com.mju.campus.data.leshuang.LeshuangMachine
 import com.mju.campus.data.leshuang.LeshuangMachineState
 import com.mju.campus.data.leshuang.LeshuangPriceTier
+import com.mju.campus.data.leshuang.OrderStage
+import com.mju.campus.feature.washer.LaundryFeature
 import com.mju.campus.notify.LeshuangWatchService
 import com.mju.campus.notify.LeshuangWatchState
 import com.mju.campus.notify.ReminderAlarms
 import com.mju.campus.notify.WasherReminders
-import com.mju.campus.ui.MainViewModel
 import com.mju.campus.ui.common.QrScanActivity
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
@@ -101,8 +100,8 @@ import com.mju.campus.ui.theme.GlassDivider
 import com.mju.campus.ui.theme.GlassSectionLabel
 import com.mju.campus.ui.theme.GlassTextField
 import com.mju.campus.ui.theme.LiquidColors
-import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 private data class WeChatQrAction(
     val title: String,
@@ -114,52 +113,44 @@ private data class WeChatQrAction(
     val machine: LeshuangMachine? = null
 )
 
-/**
- * 乐爽洗衣机 & 烘干机控制面板（国内直连模式）：
- * - 免登录优先：经 8 路国内高速 GitHub 镜像拉取只读配置并加密保存在本机，随后直连国内 `applet.cooleasy.net` 查空闲（约 50ms）；
- * - 点击任意机器档位直接弹出该机专属微信付款二维码 + 一键唤起微信 + 一键预约取衣闹钟；
- * - 底部折叠「高级设置」：可手动同步/自定义 GitHub 配置链接，或可选本地绑定个人 userId。
- */
+/** 设备列表、账号和订单由 LaundryFeature 持有。页面仅保留弹窗、输入与系统权限交互。 */
 @Composable
-fun LeshuangWasherPanel(vm: MainViewModel) {
+fun LeshuangWasherPanel(laundry: LaundryFeature) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val scope = rememberCoroutineScope()
-    val controller = vm.leshuangController
-    val config by vm.leshuangConfig.collectAsState()
+    val feature = laundry.leshuang
+    val state by feature.state.collectAsState()
+    val config by laundry.leshuangConfig.collectAsState()
     val activeWatch by LeshuangWatchService.activeWatch.collectAsState()
-
-    val canQuery = config.isBound || config.hasSharedQueryCred
-
-    var refreshingProfile by remember { mutableStateOf(false) }
-    var loadingPinned by remember { mutableStateOf(false) }
-    var loadingDistrict by remember { mutableStateOf(false) }
-    var selectedDistrict by rememberSaveable { mutableStateOf("2区") }
-    var pinnedMachines by remember { mutableStateOf(controller.cachedFloor(config.pinnedFloor)) }
-    var districtMachines by remember { mutableStateOf(controller.cachedDistrict(selectedDistrict)) }
+    val district by feature.district.state.collectAsState()
+    val pinned by feature.floor.state.collectAsState()
+    val refreshingProfile = state.refreshing
+    val loadingPinned = pinned.loading
+    val loadingDistrict = district.loading
+    val selectedDistrict = district.key
+    val pinnedMachines = if (pinned.key == config.pinnedFloor) pinned.rows else emptyList()
+    val districtMachines = district.rows
+    val singleMachine = state.single
     var expandedSn by remember { mutableStateOf<Int?>(null) }
-    var singleMachine by remember { mutableStateOf<LeshuangMachine?>(null) }
     var customTimerMachine by remember { mutableStateOf<LeshuangMachine?>(null) }
     var customMinutesInput by remember { mutableStateOf("35") }
-    var pendingOrderConfirm by remember { mutableStateOf<Pair<LeshuangMachine, LeshuangPriceTier>?>(null) }
-    var ordering by remember { mutableStateOf(false) }
-    var stopping by remember { mutableStateOf(false) }
-    var showStopConfirm by remember { mutableStateOf(false) }
+    val ordering = state.ordering
+    val stopping = state.stopping
+    var dismissTarget by remember { mutableStateOf<LeshuangActiveOrder?>(null) }
     var showUnbindConfirm by remember { mutableStateOf(false) }
     var showManualSnDialog by remember { mutableStateOf(false) }
     var manualSnInput by remember { mutableStateOf("") }
     var showFloorPicker by remember { mutableStateOf(false) }
     var floorPickerDistrict by remember { mutableStateOf("1区") }
-    var statusError by remember { mutableStateOf<String?>(null) }
+    val statusError = state.error
     var weChatQrDialog by remember { mutableStateOf<WeChatQrAction?>(null) }
 
     // 底部折叠高级设置：GitHub 配置同步 & 可选个人绑定
     var showAdvanced by rememberSaveable { mutableStateOf(false) }
     var configUrlInput by remember(config.customConfigUrl) { mutableStateOf(config.customConfigUrl) }
-    var syncingConfig by remember { mutableStateOf(false) }
-    var bindInput by rememberSaveable { mutableStateOf("") }
-    var bindBusy by remember { mutableStateOf(false) }
-    var bindError by remember { mutableStateOf<String?>(null) }
+    val syncingConfig = state.syncing
+    var bindInput by remember { mutableStateOf("") }
+    val bindBusy = state.binding
 
     fun readClipboardText(): String? {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
@@ -179,65 +170,6 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
             context.startActivity(launchWeChat)
         }.onFailure {
             Toast.makeText(context, "链接已复制，请手动打开微信粘贴访问", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    fun loadPinnedFloor(floorName: String) {
-        if (floorName.isBlank()) return
-        val cached = controller.cachedFloor(floorName)
-        if (cached.isNotEmpty()) pinnedMachines = cached
-        scope.launch {
-            loadingPinned = true
-            statusError = null
-            runCatching { controller.queryFloor(floorName) }
-                .onSuccess { pinnedMachines = it }
-                .onFailure { statusError = it.message ?: "刷新常驻楼层失败" }
-            loadingPinned = false
-        }
-    }
-
-    fun loadDistrict(district: String) {
-        val cached = controller.cachedDistrict(district)
-        if (cached.isNotEmpty()) districtMachines = cached
-        scope.launch {
-            loadingDistrict = true
-            statusError = null
-            runCatching { controller.queryDistrict(district) }
-                .onSuccess { districtMachines = it }
-                .onFailure { statusError = it.message ?: "查询设备列表失败" }
-            loadingDistrict = false
-        }
-    }
-
-    fun triggerSyncFromGitHub(force: Boolean, showToast: Boolean = true) {
-        scope.launch {
-            syncingConfig = true
-            statusError = null
-            runCatching { controller.syncSharedConfigFromGitHub(force = force) }
-                .onSuccess {
-                    if (showToast) {
-                        Toast.makeText(context, "已从 GitHub 同步并加密保存只读配置，直连国内服务器查询！", Toast.LENGTH_SHORT).show()
-                    }
-                    if (config.pinnedFloor.isNotBlank()) loadPinnedFloor(config.pinnedFloor)
-                }
-                .onFailure { e ->
-                    val msg = e.message ?: "同步 GitHub 配置失败"
-                    if (showToast) {
-                        statusError = msg
-                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                    }
-                }
-            syncingConfig = false
-        }
-    }
-
-    fun lookupSingle(raw: String) {
-        if (raw.isBlank()) return
-        scope.launch {
-            statusError = null
-            runCatching { controller.querySingleMachine(raw) }
-                .onSuccess { singleMachine = it }
-                .onFailure { Toast.makeText(context, it.message ?: "查询失败", Toast.LENGTH_SHORT).show() }
         }
     }
 
@@ -298,7 +230,7 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
 
     fun handlePickTier(machine: LeshuangMachine, tier: LeshuangPriceTier) {
         if (config.isBound) {
-            pendingOrderConfirm = machine to tier
+            feature.prepare(machine, tier)
         } else {
             // 免登录纯净模式：点击任意档位直接弹该机微信付款二维码 + 取衣提醒
             openMachinePayDialog(machine, tier)
@@ -310,34 +242,28 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
     ) { res ->
         if (res.resultCode == Activity.RESULT_OK) {
             val raw = res.data?.getStringExtra(QrScanActivity.EXTRA_RESULT).orEmpty()
-            if (raw.isNotBlank()) lookupSingle(raw)
+            if (raw.isNotBlank()) feature.find(raw)
         }
     }
 
-    // 切回页面时：若已绑定个人账号，静默刷新余额
-    DisposableEffect(lifecycleOwner, config.isBound) {
+    DisposableEffect(lifecycleOwner, feature) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && config.isBound) {
-                scope.launch { runCatching { controller.refreshProfile() } }
-            }
+            if (event == Lifecycle.Event.ON_RESUME) feature.enter()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    // 进入页面：未绑定个人账号时自动尝试从 GitHub 镜像拉取只读配置到本地缓存，再直连国内乐爽查常驻楼层
-    LaunchedEffect(config.isBound, config.hasSharedQueryCred, config.pinnedFloor) {
-        if (config.isBound) {
-            refreshingProfile = true
-            runCatching { controller.refreshProfile() }
-            refreshingProfile = false
-        } else if (!config.hasSharedQueryCred) {
-            runCatching { controller.syncSharedConfigFromGitHub(force = false) }
-        }
-        if ((config.isBound || config.hasSharedQueryCred) && config.pinnedFloor.isNotBlank()) {
-            loadPinnedFloor(config.pinnedFloor)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            feature.dismissSingle()
+            feature.dismissPayment()
+            feature.prepareStop(null)
         }
     }
+    LaunchedEffect(feature) {
+        feature.messages.collect { message ->
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        }
+    }
+    LaunchedEffect(config.isBound) { if (config.isBound) bindInput = "" }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // ==================== 1. 顶部状态 / 余额卡 ====================
@@ -376,14 +302,7 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
                             enabled = !refreshingProfile,
-                            onClick = {
-                                scope.launch {
-                                    refreshingProfile = true
-                                    runCatching { controller.refreshProfile() }
-                                        .onFailure { Toast.makeText(context, it.message ?: "刷新失败", Toast.LENGTH_SHORT).show() }
-                                    refreshingProfile = false
-                                }
-                            }
+                            onClick = feature::refreshBalance
                         ) {
                             if (refreshingProfile) {
                                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -439,7 +358,7 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                     }
                     IconButton(
                         enabled = !syncingConfig,
-                        onClick = { triggerSyncFromGitHub(force = true, showToast = true) }
+                        onClick = { feature.syncConfig(force = true) }
                     ) {
                         if (syncingConfig) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -481,7 +400,7 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                         primary = true,
                         enabled = !syncingConfig,
                         modifier = Modifier.weight(1f),
-                        onClick = { triggerSyncFromGitHub(force = true, showToast = true) }
+                        onClick = { feature.syncConfig(force = true) }
                     )
                     GlassButton(
                         text = "本地填 userId",
@@ -501,8 +420,9 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                     WasherReminders.schedule(context, "乐爽 ${active.address} ${active.sn}", remainMin)
                     Toast.makeText(context, "已设置 $remainMin 分钟后取衣提醒", Toast.LENGTH_SHORT).show()
                 },
-                onStopClick = { showStopConfirm = true },
-                onDismissLocal = { scope.launch { controller.clearActiveOrderLocal() } }
+                onStopClick = { feature.prepareStop(active) },
+                onDismissLocal = { dismissTarget = active },
+                working = ordering || stopping
             )
         }
 
@@ -537,7 +457,7 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
 
         if (!statusError.isNullOrBlank()) {
             GlassCard(tint = LiquidColors.Red, contentPadding = PaddingValues(14.dp)) {
-                Text(statusError!!, style = MaterialTheme.typography.bodySmall, color = LiquidColors.Red)
+                Text(statusError, style = MaterialTheme.typography.bodySmall, color = LiquidColors.Red)
             }
         }
 
@@ -580,6 +500,7 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                 )
             }
         } else {
+            pinned.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             LeshuangFloorCard(
                 floorName = config.pinnedFloor,
                 machines = if (config.onlyIdle) pinnedMachines.filter { it.isIdle } else pinnedMachines,
@@ -588,7 +509,7 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                 expandedSn = expandedSn,
                 watchingSn = activeWatch?.sn,
                 onToggleExpand = { sn -> expandedSn = if (expandedSn == sn) null else sn },
-                onRefresh = { loadPinnedFloor(config.pinnedFloor) },
+                onRefresh = { feature.floor.refresh(config.pinnedFloor) },
                 onChangePin = { showFloorPicker = true },
                 onPickTier = { m, t -> handlePickTier(m, t) },
                 onOpenWeChatPay = { m -> openMachinePayDialog(m) },
@@ -621,7 +542,7 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                         label = d,
                         selected = selectedDistrict == d,
                         accent = LiquidColors.Blue,
-                        onClick = { selectedDistrict = d }
+                        onClick = { feature.district.select(d) }
                     )
                 }
             }
@@ -635,18 +556,19 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                     label = if (config.onlyIdle) "只看空闲：开" else "只看空闲：关",
                     selected = config.onlyIdle,
                     accent = LiquidColors.Mint,
-                    onClick = { scope.launch { controller.setOnlyIdle(!config.onlyIdle) } }
+                    onClick = { feature.onlyIdle(!config.onlyIdle) }
                 )
                 GlassButton(
                     text = if (loadingDistrict) "查询中…" else "刷新「$selectedDistrict」状态",
                     primary = true,
                     enabled = !loadingDistrict,
                     icon = Icons.Outlined.Refresh,
-                    onClick = { loadDistrict(selectedDistrict) }
+                    onClick = { feature.district.refresh(selectedDistrict) }
                 )
             }
         }
 
+        district.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         if (districtMachines.isNotEmpty()) {
             val filtered = if (config.onlyIdle) districtMachines.filter { it.isIdle } else districtMachines
             val grouped = filtered.groupBy { it.address }
@@ -668,13 +590,8 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                         expandedSn = expandedSn,
                         watchingSn = activeWatch?.sn,
                         onToggleExpand = { sn -> expandedSn = if (expandedSn == sn) null else sn },
-                        onRefresh = { loadPinnedFloor(floor) },
-                        onChangePin = {
-                            scope.launch {
-                                controller.setPinnedFloor(floor)
-                                Toast.makeText(context, "已将「$floor」设为常驻楼层", Toast.LENGTH_SHORT).show()
-                            }
-                        },
+                        onRefresh = { feature.district.refresh(selectedDistrict) },
+                        onChangePin = { feature.selectFloor(floor) },
                         onPickTier = { m, t -> handlePickTier(m, t) },
                         onOpenWeChatPay = { m -> openMachinePayDialog(m) },
                         onWatchMachine = { m ->
@@ -738,7 +655,7 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                     GlassTextField(
                         value = configUrlInput,
                         onValueChange = { configUrlInput = it },
-                        label = "留空默认拉取 ${LeshuangClient.DEFAULT_GITHUB_CONFIG_URL}",
+                        label = "留空默认拉取 ${feature.defaultUrl}",
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(
@@ -750,10 +667,7 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                             enabled = !syncingConfig,
                             modifier = Modifier.weight(1f),
                             onClick = {
-                                scope.launch {
-                                    controller.setCustomConfigUrl(configUrlInput.trim())
-                                    triggerSyncFromGitHub(force = true, showToast = true)
-                                }
+                                feature.syncConfig(force = true, newAddress = configUrlInput)
                             }
                         )
                     }
@@ -775,14 +689,10 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                             value = bindInput,
                             onValueChange = {
                                 bindInput = it
-                                bindError = null
                             },
                             label = "粘贴个人 userId（36 位 UUID）",
                             modifier = Modifier.fillMaxWidth()
                         )
-                        if (!bindError.isNullOrBlank()) {
-                            Text(bindError!!, style = MaterialTheme.typography.bodySmall, color = LiquidColors.Red)
-                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -794,7 +704,6 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                                 modifier = Modifier.weight(0.8f),
                                 onClick = {
                                     bindInput = readClipboardText().orEmpty()
-                                    bindError = null
                                 }
                             )
                             GlassButton(
@@ -803,22 +712,7 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                                 enabled = !bindBusy && bindInput.isNotBlank(),
                                 modifier = Modifier.weight(1.2f),
                                 onClick = {
-                                    val uid = LeshuangCatalog.extractUserId(bindInput)
-                                    if (uid == null) {
-                                        bindError = "未识别到有效 36 位 userId"
-                                        return@GlassButton
-                                    }
-                                    scope.launch {
-                                        bindBusy = true
-                                        bindError = null
-                                        runCatching { controller.bind(uid) }
-                                            .onSuccess {
-                                                bindInput = ""
-                                                Toast.makeText(context, "个人乐爽账号已绑定", Toast.LENGTH_SHORT).show()
-                                            }
-                                            .onFailure { bindError = it.message ?: "绑定失败" }
-                                        bindBusy = false
-                                    }
+                                    feature.bind(bindInput)
                                 }
                             )
                         }
@@ -921,7 +815,7 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
     // 单机扫码/手输详情弹窗
     singleMachine?.let { m ->
         AlertDialog(
-            onDismissRequest = { singleMachine = null },
+            onDismissRequest = { feature.dismissSingle() },
             title = { Text("${m.address} · ${m.sn}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -942,7 +836,7 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(Color.White.copy(alpha = 0.08f))
                                     .clickable(enabled = m.isIdle) {
-                                        singleMachine = null
+                                        feature.dismissSingle()
                                         handlePickTier(m, tier)
                                     }
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -968,7 +862,7 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
             confirmButton = {
                 TextButton(onClick = {
                     val target = m
-                    singleMachine = null
+                    feature.dismissSingle()
                     openMachinePayDialog(target)
                 }) { Text("去微信付款") }
             },
@@ -976,16 +870,16 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                 Row {
                     TextButton(onClick = {
                         val target = m
-                        singleMachine = null
+                        feature.dismissSingle()
                         startWatchMachine(target)
                     }) { Text("盯紧结束") }
                     TextButton(onClick = {
                         val target = m
-                        singleMachine = null
+                        feature.dismissSingle()
                         customMinutesInput = (target.remainingMinutes.takeIf { it > 0 } ?: 35).toString()
                         customTimerMachine = target
                     }) { Text("设倒计时") }
-                    TextButton(onClick = { singleMachine = null }) { Text("关闭") }
+                    TextButton(onClick = { feature.dismissSingle() }) { Text("关闭") }
                 }
             }
         )
@@ -1060,10 +954,11 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
     }
 
     // 已绑定个人账号时的双轨确认弹窗（余额直付 + 微信付款）
-    pendingOrderConfirm?.let { (machine, tier) ->
+    state.confirm?.let { selection ->
+        val (machine, tier) = selection
         val enoughBalance = config.totalBalance + 1e-6 >= tier.effectivePrice
         AlertDialog(
-            onDismissRequest = { if (!ordering) pendingOrderConfirm = null },
+            onDismissRequest = { if (!ordering) feature.dismissPayment() },
             title = { Text(if (enoughBalance) "选择付款方式并启动" else "余额不足，建议微信付款") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1089,34 +984,11 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                 if (enoughBalance) {
                     TextButton(
                         enabled = !ordering,
-                        onClick = {
-                            ordering = true
-                            scope.launch {
-                                runCatching { controller.buyAndStart(machine, tier) }
-                                    .onSuccess { active ->
-                                        pendingOrderConfirm = null
-                                        WasherReminders.schedule(
-                                            context,
-                                            "乐爽 ${active.address} ${active.sn}",
-                                            active.durationMinutes
-                                        )
-                                        Toast.makeText(
-                                            context,
-                                            "已启动 ${active.sn}，并设 ${active.durationMinutes} 分钟后取衣提醒",
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                        if (config.pinnedFloor.isNotBlank()) loadPinnedFloor(config.pinnedFloor)
-                                    }
-                                    .onFailure {
-                                        Toast.makeText(context, it.message ?: "下单启动失败", Toast.LENGTH_LONG).show()
-                                    }
-                                ordering = false
-                            }
-                        }
+                        onClick = { feature.confirmPayment(selection) }
                     ) { Text(if (ordering) "启动中…" else "余额直接启动") }
                 } else {
                     TextButton(onClick = {
-                        pendingOrderConfirm = null
+                        feature.dismissPayment()
                         openMachinePayDialog(machine, tier)
                     }) { Text("去微信付款 / 充值") }
                 }
@@ -1127,49 +999,33 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                         TextButton(
                             enabled = !ordering,
                             onClick = {
-                                pendingOrderConfirm = null
+                                feature.dismissPayment()
                                 openMachinePayDialog(machine, tier)
                             }
                         ) { Text("去微信付") }
                     }
-                    TextButton(enabled = !ordering, onClick = { pendingOrderConfirm = null }) { Text("取消") }
+                    TextButton(enabled = !ordering, onClick = { feature.dismissPayment() }) { Text("取消") }
                 }
             }
         )
     }
 
     // 停止运行确认弹窗
-    if (showStopConfirm) {
-        val active = config.activeOrder
+    state.stopTarget?.let { active ->
         AlertDialog(
-            onDismissRequest = { if (!stopping) showStopConfirm = false },
+            onDismissRequest = { if (!stopping) feature.prepareStop(null) },
             title = { Text("确认结束运行？") },
             text = {
-                Text("将向乐爽发送停止指令（设备 ${active?.sn ?: ""}）。若机器已经洗完，点击后也会同步清理本地运行记录。")
+                Text("将向乐爽发送停止指令（设备 ${active.sn}）。若机器已经洗完，点击后也会同步清理本地运行记录。")
             },
             confirmButton = {
                 TextButton(
-                    enabled = !stopping && active != null,
-                    onClick = {
-                        stopping = true
-                        scope.launch {
-                            runCatching { controller.stopActiveOrder(active!!.orderId) }
-                                .onSuccess {
-                                    showStopConfirm = false
-                                    WasherReminders.cancel(context)
-                                    Toast.makeText(context, "已发送停止指令", Toast.LENGTH_SHORT).show()
-                                    if (config.pinnedFloor.isNotBlank()) loadPinnedFloor(config.pinnedFloor)
-                                }
-                                .onFailure {
-                                    Toast.makeText(context, it.message ?: "停止失败", Toast.LENGTH_LONG).show()
-                                }
-                            stopping = false
-                        }
-                    }
+                    enabled = !stopping,
+                    onClick = { feature.confirmStop(active) }
                 ) { Text(if (stopping) "停止中…" else "确认停止", color = LiquidColors.Red) }
             },
             dismissButton = {
-                TextButton(enabled = !stopping, onClick = { showStopConfirm = false }) { Text("取消") }
+                TextButton(enabled = !stopping, onClick = { feature.prepareStop(null) }) { Text("取消") }
             }
         )
     }
@@ -1192,7 +1048,7 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                     val raw = manualSnInput.trim()
                     showManualSnDialog = false
                     manualSnInput = ""
-                    lookupSingle(raw)
+                    feature.find(raw)
                 }) { Text("查询") }
             },
             dismissButton = {
@@ -1236,10 +1092,7 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
                                     .clip(RoundedCornerShape(10.dp))
                                     .clickable {
                                         showFloorPicker = false
-                                        scope.launch {
-                                            controller.setPinnedFloor(floor)
-                                            if (canQuery) loadPinnedFloor(floor)
-                                        }
+                                        feature.selectFloor(floor)
                                     }
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -1265,6 +1118,21 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
         )
     }
 
+    dismissTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { dismissTarget = null },
+            title = { Text("清除这条本地记录？") },
+            text = { Text("请先在乐爽官方页面核对 ${target.sn} 的订单、扣款和运行状态。清除本地记录不会退款或关停设备。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    feature.dismissOrder(target)
+                    dismissTarget = null
+                }) { Text("已核对，清除记录") }
+            },
+            dismissButton = { TextButton(onClick = { dismissTarget = null }) { Text("取消") } }
+        )
+    }
+
     // 解绑个人账号确认弹窗
     if (showUnbindConfirm) {
         AlertDialog(
@@ -1274,10 +1142,7 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
             confirmButton = {
                 TextButton(onClick = {
                     showUnbindConfirm = false
-                    scope.launch {
-                        controller.unbind()
-                        Toast.makeText(context, "已解绑个人账号", Toast.LENGTH_SHORT).show()
-                    }
+                    feature.bind(null)
                 }) { Text("确认解绑", color = LiquidColors.Red) }
             },
             dismissButton = {
@@ -1290,11 +1155,23 @@ fun LeshuangWasherPanel(vm: MainViewModel) {
 @Composable
 private fun LeshuangActiveOrderCard(
     order: LeshuangActiveOrder,
+    working: Boolean,
     stopping: Boolean,
     onScheduleReminder: (Int) -> Unit,
     onStopClick: () -> Unit,
     onDismissLocal: () -> Unit
 ) {
+    if (order.stage != OrderStage.RUNNING) {
+        GlassCard(tint = LiquidColors.Orange, contentPadding = PaddingValues(16.dp)) {
+            Text("${order.address} ${order.sn} · " + if (working) "正在处理" else "订单状态待核对",
+                fontWeight = FontWeight.Bold)
+            if (!working) {
+                Text("请到乐爽官方页面核对订单与扣款，避免重复支付。", style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = onDismissLocal) { Text("清除本地记录") }
+            }
+        }
+        return
+    }
     val elapsedMin = ((System.currentTimeMillis() - order.startedAtMillis) / 60_000L).toInt().coerceAtLeast(0)
     val remainMin = (order.durationMinutes - elapsedMin).coerceAtLeast(0)
 
@@ -1306,7 +1183,7 @@ private fun LeshuangActiveOrderCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    "运行中 · ${order.address} ${order.sn}",
+                    "${if (remainMin > 0) "预计运行中" else "预计已结束"} · ${order.address} ${order.sn}",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -1321,7 +1198,7 @@ private fun LeshuangActiveOrderCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            TextButton(onClick = onDismissLocal) { Text("清除卡片") }
+            TextButton(enabled = !working, onClick = onDismissLocal) { Text("清除卡片") }
         }
         Spacer(Modifier.height(10.dp))
         Row(

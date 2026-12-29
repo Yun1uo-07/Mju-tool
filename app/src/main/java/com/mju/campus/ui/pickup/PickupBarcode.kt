@@ -1,9 +1,7 @@
 package com.mju.campus.ui.pickup
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
-import android.util.Base64
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -27,12 +25,10 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.common.BitArray
 import com.google.zxing.oned.Code128Writer
 import com.google.zxing.qrcode.QRCodeWriter
+import com.mju.campus.data.pickup.PickupImages
 import com.mju.campus.data.pickup.model.Platform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import java.util.concurrent.TimeUnit
 
 /** 五大驿站/快递平台品牌主色 */
 fun Platform.accentColor(): Color = when (this) {
@@ -51,27 +47,11 @@ fun Platform.shortName(): String = when (this) {
     Platform.RYLL -> "如意邻里"
 }
 
-/**
- * 驿站取件高性能条码 / 二维码 / 远程图渲染与缓存管线（零额外 Gradle 依赖）：
- * - BitMatrix → IntArray → setPixels 单次批量写像素，避免逐像素 JNI 卡顿；
- * - LruCache 按内容与尺寸缓存，倒计时每秒刷新零重绘成本；
- * - RemoteUrlImage 使用轻量 OkHttp + LruCache 异步解码，替代 Coil。
- */
+/** 本地条码和二维码按内容与尺寸复用位图。远程图片由 PickupImages 负责。 */
 object PickupCodeRenderer {
 
     private val codeCache = object : LruCache<String, Bitmap>(20 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
-    }
-
-    private val imageCache = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
-        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
-    }
-
-    private val imageHttp by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(10, TimeUnit.SECONDS)
-            .build()
     }
 
     fun cachedCode(key: String): Bitmap? = codeCache.get(key)
@@ -117,30 +97,6 @@ object PickupCodeRenderer {
             bmp.setPixels(pixels, 0, size, 0, 0, size, size)
             codeCache.put(key, bmp)
             bmp
-        }.getOrNull()
-    }
-
-    fun cachedRemote(url: String): Bitmap? = imageCache.get(url)
-
-    fun loadRemote(url: String): Bitmap? {
-        imageCache.get(url)?.let { return it }
-        return runCatching {
-            if (url.startsWith("data:")) {
-                val b64 = url.substringAfter("base64,", "")
-                if (b64.isEmpty()) return null
-                val bytes = Base64.decode(b64, Base64.DEFAULT)
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.also { imageCache.put(url, it) }
-            } else {
-                val req = Request.Builder()
-                    .url(url)
-                    .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36")
-                    .build()
-                imageHttp.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return null
-                    val bytes = resp.body?.bytes() ?: return null
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.also { imageCache.put(url, it) }
-                }
-            }
         }.getOrNull()
     }
 }
@@ -229,12 +185,12 @@ fun RemoteUrlImage(
     contentScale: ContentScale = ContentScale.Crop,
     fallback: @Composable () -> Unit = {}
 ) {
-    var bmp by remember(url) { mutableStateOf(PickupCodeRenderer.cachedRemote(url)) }
+    var bmp by remember(url) { mutableStateOf(PickupImages.cached(url)) }
     var done by remember(url) { mutableStateOf(bmp != null) }
 
     LaunchedEffect(url) {
         if (bmp == null && url.isNotBlank()) {
-            bmp = withContext(Dispatchers.IO) { PickupCodeRenderer.loadRemote(url) }
+            bmp = PickupImages.load(url)
             done = true
         }
     }
@@ -256,9 +212,3 @@ fun RemoteUrlImage(
         }
     }
 }
-
-fun decodeBase64Bitmap(dataUrl: String): Bitmap? = runCatching {
-    val b64 = dataUrl.substringAfter("base64,", dataUrl)
-    val bytes = Base64.decode(b64, Base64.DEFAULT)
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-}.getOrNull()

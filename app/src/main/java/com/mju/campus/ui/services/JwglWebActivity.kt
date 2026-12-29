@@ -5,7 +5,6 @@ import android.net.http.SslError
 import android.os.Bundle
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.webkit.CookieManager
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -45,16 +44,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.mju.campus.data.AppRepository
-import com.mju.campus.data.SecureStore
-import com.mju.campus.data.net.MjuHttp
 import com.mju.campus.data.net.MjuLinks
+import com.mju.campus.platform.web.StudentSite
+import com.mju.campus.platform.web.studentSessionReady
 import com.mju.campus.ui.theme.GlassIconButton
 import com.mju.campus.ui.theme.LiquidBackground
 import com.mju.campus.ui.theme.LiquidColors
 import com.mju.campus.ui.theme.MjuCampusTheme
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 
 /**
  * 低频教务服务通用 WebView（仅允许访问校内域名，自动注入已保存的教务 Cookie）。
@@ -71,22 +67,6 @@ class JwglWebActivity : ComponentActivity() {
         val targetUrl = intent.getStringExtra(EXTRA_URL).orEmpty()
             .takeIf { MjuLinks.allowedJwglOnly(it) }
             ?: "http://jwgl.mju.edu.cn/jwglxt/xtgl/index_initMenu.html"
-
-        val savedCookie = runBlocking {
-            val enc = AppRepository.get(applicationContext).jwglConfig.first().cookieEnc
-            runCatching { SecureStore.decrypt(enc) }.getOrDefault("")
-        }
-        val cm = CookieManager.getInstance()
-        cm.setAcceptCookie(true)
-        if (savedCookie.isNotBlank()) {
-            savedCookie.split(";").forEach { part ->
-                val item = part.trim()
-                if (item.contains("=")) {
-                    cm.setCookie("http://jwgl.mju.edu.cn", item)
-                }
-            }
-            cm.flush()
-        }
 
         setContent {
             MjuCampusTheme {
@@ -127,7 +107,13 @@ class JwglWebActivity : ComponentActivity() {
                                     .background(LiquidColors.Blue)
                             )
                         }
+                        if (!studentSessionReady(StudentSite.ACADEMIC)) return@Column
                         AndroidView(
+                            onRelease = { view ->
+                                webView = null
+                                view.stopLoading()
+                                view.destroy()
+                            },
                             modifier = Modifier.fillMaxSize().background(Color.White),
                             factory = { ctx ->
                                 WebView(ctx).apply {
@@ -135,7 +121,7 @@ class JwglWebActivity : ComponentActivity() {
                                         ViewGroup.LayoutParams.MATCH_PARENT,
                                         ViewGroup.LayoutParams.MATCH_PARENT
                                     )
-                                    MjuLinks.applyHardenedSettings(settings, MjuHttp.UA)
+                                    MjuLinks.applyHardenedSettings(settings)
                                     settings.setSupportZoom(true)
                                     settings.builtInZoomControls = true
                                     settings.displayZoomControls = false

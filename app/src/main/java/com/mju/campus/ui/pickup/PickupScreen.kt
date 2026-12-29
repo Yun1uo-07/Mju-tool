@@ -1,7 +1,6 @@
 package com.mju.campus.ui.pickup
 
 import android.app.Activity
-import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -73,6 +72,7 @@ import com.mju.campus.data.pickup.ExpressTab
 import com.mju.campus.data.pickup.ExpressUiState
 import com.mju.campus.data.pickup.IdCodeUiState
 import com.mju.campus.data.pickup.PickupController
+import com.mju.campus.data.pickup.PickupImages
 import com.mju.campus.data.pickup.PickupLoginUiState
 import com.mju.campus.data.pickup.StationGroup
 import com.mju.campus.data.pickup.model.CodeType
@@ -81,7 +81,7 @@ import com.mju.campus.data.pickup.model.ExpressStatus
 import com.mju.campus.data.pickup.model.IdentityCode
 import com.mju.campus.data.pickup.model.Platform
 import com.mju.campus.data.pickup.model.PlatformLoginState
-import com.mju.campus.ui.MainViewModel
+import com.mju.campus.platform.web.PickupCaptchaLauncher
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassChip
@@ -99,13 +99,13 @@ import com.mju.campus.ui.theme.LiquidTopBar
  */
 @Composable
 fun PickupScreen(
-    vm: MainViewModel,
+    pickupController: PickupController,
     onBack: () -> Unit,
     initialTab: Int = 0,
     onOpenExpressGuide: () -> Unit = {},
     onNavigateToMap: (String) -> Unit = {}
 ) {
-    val controller = vm.pickupController
+    val controller = pickupController
     val context = LocalContext.current
 
     val idState by controller.idCodeState.collectAsState()
@@ -157,27 +157,7 @@ fun PickupScreen(
         }
     }
 
-    // 京东滑块原生 Activity 触发
-    LaunchedEffect(loginState.jdCaptchaUrl) {
-        val url = loginState.jdCaptchaUrl ?: return@LaunchedEffect
-        PickupCaptchaActivity.onResult = { json ->
-            if (json == null) controller.jdDismissCaptcha() else controller.jdOnCaptchaResult(json)
-        }
-        context.startActivity(
-            Intent(context, PickupCaptchaActivity::class.java).putExtra(PickupCaptchaActivity.EXTRA_URL, url)
-        )
-    }
-
-    // 顺丰极验 v4 原生 Activity 触发
-    LaunchedEffect(loginState.sfGeetestOpen) {
-        if (!loginState.sfGeetestOpen) return@LaunchedEffect
-        PickupCaptchaActivity.onResult = { json ->
-            if (json == null) controller.sfDismissCaptcha() else controller.sfOnCaptchaResult(json)
-        }
-        context.startActivity(
-            Intent(context, PickupCaptchaActivity::class.java).putExtra(PickupCaptchaActivity.EXTRA_ASSET, true)
-        )
-    }
+    PickupCaptchaLauncher(controller, loginState.jdCaptchaUrl, loginState.sfGeetestOpen)
 
     Column(
         modifier = Modifier
@@ -340,8 +320,7 @@ fun PickupScreen(
     loginState.tbRiskUrl?.let { url ->
         PickupTaobaoRiskDialog(
             riskUrl = url,
-            presetCookies = loginState.tbWebviewCookies,
-            onPassed = controller::tbRiskCheckPassed,
+            controller = controller,
             onDismiss = controller::tbDismissRiskCheck
         )
     }
@@ -358,8 +337,7 @@ fun PickupScreen(
     loginState.pddVerifyUrl?.let { url ->
         PickupPddVerifyWebSheet(
             verifyUrl = url,
-            checkSuccess = controller::pddDetectLogin,
-            onCredential = controller::onPddWebViewCredential,
+            controller = controller,
             onManualFinish = controller::pddManualFinishVerify,
             onDismiss = controller::pddDismissVerifyUrl
         )
@@ -1439,7 +1417,7 @@ private fun AccountTabView(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val vBmp = remember(state.ryllVcodeBase64) {
-                                state.ryllVcodeBase64?.let(::decodeBase64Bitmap)
+                                state.ryllVcodeBase64?.let(PickupImages::decodeBase64)
                             }
                             if (vBmp != null) {
                                 Image(

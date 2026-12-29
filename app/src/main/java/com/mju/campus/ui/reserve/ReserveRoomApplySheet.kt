@@ -57,7 +57,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mju.campus.data.reserve.AttendeeEntry
-import com.mju.campus.data.reserve.ReserveApi
 import com.mju.campus.data.reserve.ReserveController
 import com.mju.campus.data.reserve.ReserveRoom
 import com.mju.campus.data.reserve.ReserveRoomType
@@ -362,7 +361,7 @@ fun ReserveRoomApplySheet(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
                                         .clickable {
-                                            val url = state.makerTemplateUrl.ifBlank { ReserveApi.DEFAULT_MAKER_TEMPLATE_URL }
+                                            val url = controller.makerTemplateUrl()
                                             runCatching {
                                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                                             }.onFailure {

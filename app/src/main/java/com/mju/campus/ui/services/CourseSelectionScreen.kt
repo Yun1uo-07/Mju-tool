@@ -52,7 +52,7 @@ import com.mju.campus.data.jwglxt.CourseScope
 import com.mju.campus.data.jwglxt.CourseSection
 import com.mju.campus.data.jwglxt.CourseSelectionContext
 import com.mju.campus.data.jwglxt.SelectedCourse
-import com.mju.campus.ui.MainViewModel
+import com.mju.campus.feature.academic.EnrolmentFeature
 import com.mju.campus.ui.theme.GlassButton
 import com.mju.campus.ui.theme.GlassCard
 import com.mju.campus.ui.theme.GlassChip
@@ -64,7 +64,7 @@ import com.mju.campus.ui.theme.LiquidTopBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CourseSelectionScreen(vm: MainViewModel, onBack: () -> Unit) {
+fun CourseSelectionScreen(enrolment: EnrolmentFeature, onBack: () -> Unit) {
     var tab by remember { mutableIntStateOf(0) } // 0=可选课程 1=已选课程
     var loading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
@@ -90,7 +90,7 @@ fun CourseSelectionScreen(vm: MainViewModel, onBack: () -> Unit) {
         loading = true
         status = ""
         isError = false
-        vm.listSelectionOffers(scope, keyword.trim(), filters) { ok, list, msg ->
+        enrolment.listSelectionOffers(scope, keyword.trim(), filters) { ok, list, msg ->
             loading = false
             isError = !ok
             if (ok) offers = list else status = msg
@@ -101,7 +101,7 @@ fun CourseSelectionScreen(vm: MainViewModel, onBack: () -> Unit) {
         loading = true
         status = ""
         isError = false
-        vm.listSelectedCourses(ctx) { ok, list, msg ->
+        enrolment.listSelectedCourses(ctx) { ok, list, msg ->
             loading = false
             isError = !ok
             if (ok) selectedCourses = list else status = msg
@@ -112,7 +112,7 @@ fun CourseSelectionScreen(vm: MainViewModel, onBack: () -> Unit) {
         loading = true
         status = ""
         isError = false
-        vm.loadSelectionContext { ok, ctx, msg ->
+        enrolment.loadSelectionContext { ok, ctx, msg ->
             if (!ok || ctx == null) {
                 loading = false
                 isError = true
@@ -137,7 +137,7 @@ fun CourseSelectionScreen(vm: MainViewModel, onBack: () -> Unit) {
 
     LaunchedEffect(Unit) {
         loadAll()
-        vm.loadSelectionFilters { ok, map, _ -> if (ok) filterOptions = map }
+        enrolment.loadSelectionFilters { ok, map, _ -> if (ok) filterOptions = map }
     }
 
     Scaffold(
@@ -263,7 +263,7 @@ fun CourseSelectionScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 showFilters = true
                                 // 首次打开 / 上次拉取失败时补拉一次选项
                                 if (filterOptions["kkbm"].isNullOrEmpty() || filterOptions["xy"].isNullOrEmpty()) {
-                                    vm.loadSelectionFilters { ok, map, _ -> if (ok) filterOptions = map }
+                                    enrolment.loadSelectionFilters { ok, map, _ -> if (ok) filterOptions = map }
                                 }
                             }
                         )
@@ -287,7 +287,7 @@ fun CourseSelectionScreen(vm: MainViewModel, onBack: () -> Unit) {
                                             detailOffer = offer
                                             sections = emptyList()
                                             loadingSections = true
-                                            vm.listSelectionSections(offer) { ok, list, msg ->
+                                            enrolment.listSelectionSections(offer) { ok, list, msg ->
                                                 loadingSections = false
                                                 if (ok) sections = list
                                                 else {
@@ -476,7 +476,7 @@ fun CourseSelectionScreen(vm: MainViewModel, onBack: () -> Unit) {
                     confirmSelect = null
                     detailOffer = null
                     loading = true
-                    vm.submitSelectCourse(offer, sec, confirmed = true) { out ->
+                    enrolment.submitSelectCourse(offer, sec, confirmed = true) { out ->
                         loading = false
                         isError = !out.success
                         status = out.message
@@ -501,7 +501,7 @@ fun CourseSelectionScreen(vm: MainViewModel, onBack: () -> Unit) {
                 TextButton(onClick = {
                     confirmDrop = null
                     loading = true
-                    vm.submitDropCourse(item, confirmed = true) { out ->
+                    enrolment.submitDropCourse(item, confirmed = true) { out ->
                         loading = false
                         isError = !out.success
                         status = out.message

@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mju.campus.platform.web.CxWebView
 import com.mju.campus.ui.theme.GlassChip
 import com.mju.campus.ui.theme.LiquidColors
 
@@ -44,13 +46,12 @@ import com.mju.campus.ui.theme.LiquidColors
 fun CxWebSheet(
     url: String,
     title: String,
-    cookie: String,
     onDismiss: () -> Unit,
     onFinished: () -> Unit = {}
 ) {
     if (url.isBlank()) return
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var progress by remember { mutableStateOf(0) }
+    var progress by remember { mutableIntStateOf(0) }
     var lastUrl by remember { mutableStateOf(url) }
     var submitted by remember { mutableStateOf(false) }
 
@@ -80,14 +81,14 @@ fun CxWebSheet(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        if (submitted) "已提交 · 可以刷新列表了" else "页内完成，关闭后自动刷新",
+                        if (submitted) "网页已返回 · 核对最新状态" else "在网页完成后，点此核对最新状态",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (submitted) LiquidColors.Mint else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
                     )
                 }
                 GlassChip(
-                    label = if (submitted) "完成" else "标记完成",
+                    label = "刷新状态",
                     selected = submitted,
                     onClick = {
                         submitted = true
@@ -123,7 +124,6 @@ fun CxWebSheet(
             ) {
                 CxWebView(
                     url = url,
-                    cookie = cookie,
                     onProgress = { progress = it },
                     onPageFinished = { u ->
                         lastUrl = u

@@ -6,18 +6,12 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.WindowManager
-import android.webkit.CookieManager
-import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -51,9 +45,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.mju.campus.data.net.MjuHttp
 import com.mju.campus.data.net.MjuLinks
-import com.mju.campus.data.reserve.ReserveApi
+import com.mju.campus.platform.web.CampusPageClient
+import com.mju.campus.platform.web.ReservePortal
 import com.mju.campus.ui.theme.GlassIconButton
 import com.mju.campus.ui.theme.LiquidBackground
 import com.mju.campus.ui.theme.LiquidColors
@@ -143,34 +137,18 @@ private fun ReserveWebContent(
     var webView by remember { mutableStateOf<WebView?>(null) }
     var progress by remember { mutableIntStateOf(0) }
     var loadError by remember { mutableStateOf<String?>(null) }
-    var captured by remember { mutableStateOf(false) }
-    val handler = remember { Handler(Looper.getMainLooper()) }
+    val portal = remember(loginOnly) { ReservePortal(loginOnly, onSessionCaptured) }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(portal) {
         onDispose {
-            handler.removeCallbacksAndMessages(null)
+            portal.close()
+            webView?.stopLoading()
             webView?.destroy()
         }
     }
 
     BackHandler(enabled = webView?.canGoBack() == true) {
         webView?.goBack()
-    }
-
-    fun probeToken(wv: WebView) {
-        if (captured) return
-        wv.evaluateJavascript(EXTRACT_SESSION_JS) { raw ->
-            if (captured || raw.isNullOrBlank() || raw == "null" || raw == "\"\"") return@evaluateJavascript
-            // evaluateJavascript 返回带引号的 JSON 字符串，需反转为普通 JSON 对象串
-            val unescaped = runCatching {
-                org.json.JSONTokener(raw).nextValue() as? String
-            }.getOrNull().orEmpty()
-            if (unescaped.startsWith("{") && unescaped.contains("\"token\"")) {
-                captured = true
-                handler.removeCallbacksAndMessages(null)
-                onSessionCaptured(unescaped)
-            }
-        }
     }
 
     Column(
@@ -205,27 +183,10 @@ private fun ReserveWebContent(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     WebView(ctx).apply {
-                        MjuLinks.applyHardenedSettings(settings, MjuHttp.UA)
-                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                        CookieManager.getInstance().setAcceptCookie(true)
-                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-
-                        val pollTask = object : Runnable {
-                            override fun run() {
-                                if (!captured && url?.contains(MjuLinks.RESERVE_HOST) == true) {
-                                    probeToken(this@apply)
-                                }
-                                if (!captured) handler.postDelayed(this, 800)
-                            }
-                        }
-
+                        portal.configure(this)
                         webChromeClient = object : WebChromeClient() {
                             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                 progress = newProgress
-                            }
-
-                            override fun onPermissionRequest(request: PermissionRequest) {
-                                request.grant(request.resources)
                             }
 
                             override fun onShowFileChooser(
@@ -238,7 +199,7 @@ private fun ReserveWebContent(
                             }
                         }
 
-                        webViewClient = object : WebViewClient() {
+                        webViewClient = object : CampusPageClient() {
                             override fun shouldOverrideUrlLoading(
                                 view: WebView?,
                                 request: WebResourceRequest
@@ -258,27 +219,25 @@ private fun ReserveWebContent(
                                 return null
                             }
 
-                            override fun onPageFinished(view: WebView, url: String?) {
-                                super.onPageFinished(view, url)
-                                if (loginOnly && url?.contains(MjuLinks.RESERVE_HOST) == true) {
-                                    probeToken(view)
-                                    handler.removeCallbacks(pollTask)
-                                    handler.postDelayed(pollTask, 600)
-                                }
+                            override fun loading(view: WebView, url: String?) {
+                                loadError = null
+                                portal.cancelPending()
                             }
 
-                            override fun onReceivedError(
-                                view: WebView?,
-                                request: WebResourceRequest?,
-                                error: WebResourceError?
-                            ) {
-                                if (request?.isForMainFrame == true) {
-                                    loadError = "无法打开图书馆预约页，请确认已连接校园网或校内 VPN（${error?.description}）"
+                            override fun pageReady(view: WebView, url: String) {
+                                portal.pageFinished(view, url)
+                            }
+
+                            override fun unavailable(view: WebView, status: Int?) {
+                                portal.cancelPending()
+                                loadError = when (status) {
+                                    403 -> "图书馆预约系统拒绝了本次访问"
+                                    else -> "无法打开图书馆预约页，请确认已连接校园网或校内 VPN"
                                 }
                             }
                         }
 
-                        loadUrl(ReserveApi.OAUTH_AUTHORIZE_URL)
+                        loadUrl(portal.startUrl)
                         webView = this
                     }
                 },
@@ -301,24 +260,3 @@ private fun ReserveWebContent(
         }
     }
 }
-
-private const val EXTRACT_SESSION_JS = """
-(function() {
-  try {
-    var t = localStorage.getItem('TOKEN') || '';
-    if (!t) return '';
-    return JSON.stringify({
-      token: t,
-      refreshToken: localStorage.getItem('REFRESHTOKEN') || '',
-      userId: String(localStorage.getItem('USERID') || ''),
-      userName: String(localStorage.getItem('USERNAME') || ''),
-      realName: String(localStorage.getItem('REALNAME') || ''),
-      roleName: String(localStorage.getItem('ROLEIDNAME') || ''),
-      account: String(localStorage.getItem('ACCOUNT') || ''),
-      uuid: String(localStorage.getItem('UUID') || '')
-    });
-  } catch (e) {
-    return '';
-  }
-})();
-"""

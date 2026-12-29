@@ -1,15 +1,11 @@
 package com.mju.campus.notify
 
 import android.app.AlarmManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import com.mju.campus.MainActivity
 import com.mju.campus.R
 
@@ -81,9 +77,7 @@ object WasherReminders {
             .setAutoCancel(true)
             .setContentIntent(contentPi)
         ReminderAlarms.applyStyle(builder, style)
-        runCatching {
-            NotificationManagerCompat.from(context).notify(NOTIFY_ID, builder.build())
-        }
+        ReminderAlarms.postIfAllowed(context, NOTIFY_ID, builder.build())
     }
 
     private fun alarmIntent(context: Context, deviceName: String): PendingIntent {

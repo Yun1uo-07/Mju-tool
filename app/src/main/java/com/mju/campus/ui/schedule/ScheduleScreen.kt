@@ -84,7 +84,7 @@ import com.mju.campus.data.Semester
 import com.mju.campus.data.TermSpec
 import com.mju.campus.data.Weeks
 import java.time.LocalDate
-import com.mju.campus.ui.MainViewModel
+import com.mju.campus.feature.schedule.ScheduleFeature
 import com.mju.campus.ui.notes.NoteEditDialog
 import com.mju.campus.ui.rememberForegroundClock
 import com.mju.campus.ui.theme.GlassButton
@@ -109,21 +109,21 @@ private val conflictColor = Color(0xFFD9534F)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScheduleScreen(
-    vm: MainViewModel,
+    schedule: ScheduleFeature,
     openTodayTrigger: Int = 0,
     onNavigateToRoom: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val courses by vm.courses.collectAsState()
-    val practiceCourses by vm.practiceCourses.collectAsState()
-    val selectedTerm by vm.selectedTerm.collectAsState()
-    val availableTerms by vm.availableTerms.collectAsState()
-    val notes by vm.notes.collectAsState()
-    val settings by vm.settings.collectAsState()
-    val scheduleTiming by vm.scheduleTiming.collectAsState()
-    val scheduleAdjustments by vm.scheduleAdjustments.collectAsState()
-    val jwgl by vm.jwglConfig.collectAsState()
+    val courses by schedule.courses.collectAsState()
+    val practiceCourses by schedule.practiceCourses.collectAsState()
+    val selectedTerm by schedule.selectedTerm.collectAsState()
+    val availableTerms by schedule.availableTerms.collectAsState()
+    val notes by schedule.notes.collectAsState()
+    val settings by schedule.settings.collectAsState()
+    val scheduleTiming by schedule.scheduleTiming.collectAsState()
+    val scheduleAdjustments by schedule.scheduleAdjustments.collectAsState()
+    val jwgl by schedule.jwglConfig.collectAsState()
     var detailCourse by remember { mutableStateOf<Course?>(null) }
     var detailCourseDate by remember { mutableStateOf<LocalDate?>(null) }
     var adjustTarget by remember { mutableStateOf<Pair<Course, LocalDate>?>(null) }
@@ -359,10 +359,10 @@ fun ScheduleScreen(
                         viewWeek = w
                     },
                     onToggleFilter = {
-                        vm.saveSettings(settings.copy(filterByWeek = !settings.filterByWeek))
+                        schedule.saveSettings(settings.copy(filterByWeek = !settings.filterByWeek))
                     },
                     onToggleWeekend = {
-                        vm.saveSettings(settings.copy(showWeekend = !settings.showWeekend))
+                        schedule.saveSettings(settings.copy(showWeekend = !settings.showWeekend))
                     }
                 )
             }
@@ -397,7 +397,7 @@ fun ScheduleScreen(
                             .width(timeColWidth)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable {
-                                vm.saveSettings(settings.copy(showWeekend = !settings.showWeekend))
+                                schedule.saveSettings(settings.copy(showWeekend = !settings.showWeekend))
                             }
                             .padding(vertical = 3.dp),
                         contentAlignment = Alignment.Center
@@ -672,7 +672,7 @@ fun ScheduleScreen(
                 }
             },
             onToggleNoteDone = { note ->
-                vm.saveNote(note.copy(done = !note.done))
+                schedule.saveNote(note.copy(done = !note.done))
             },
             onNavigateToRoom = onNavigateToRoom?.let { nav ->
                 { room ->
@@ -693,11 +693,11 @@ fun ScheduleScreen(
                 it.courseId == course.id && (it.date == date.toString() || it.targetDate == date.toString())
             },
             onSave = { override ->
-                vm.saveLessonOverride(override)
+                schedule.saveLessonOverride(override)
                 adjustTarget = null
             },
             onReset = { originDate ->
-                vm.removeLessonOverride(course.id, originDate)
+                schedule.removeLessonOverride(course.id, originDate)
                 adjustTarget = null
             },
             onDismiss = { adjustTarget = null }
@@ -707,8 +707,8 @@ fun ScheduleScreen(
     if (showDayAdjustDialog) {
         DayAdjustmentsDialog(
             adjustments = scheduleAdjustments,
-            onAdd = { vm.saveDayOverride(it) },
-            onDelete = { vm.removeDayOverride(it) },
+            onAdd = { schedule.saveDayOverride(it) },
+            onDelete = { schedule.removeDayOverride(it) },
             onDismiss = { showDayAdjustDialog = false }
         )
     }
@@ -719,7 +719,7 @@ fun ScheduleScreen(
             defaultCourseName = courseName,
             onDismiss = { addNoteForCourse = null },
             onSave = {
-                vm.saveNote(it)
+                schedule.saveNote(it)
                 addNoteForCourse = null
             }
         )
@@ -731,7 +731,7 @@ fun ScheduleScreen(
             terms = availableTerms,
             onPick = { term ->
                 showTermPicker = false
-                vm.switchTerm(term)
+                schedule.switchTerm(term)
             },
             onDismiss = { showTermPicker = false }
         )
@@ -740,8 +740,8 @@ fun ScheduleScreen(
     if (showShareDialog) {
         ScheduleShareDialog(
             hasCourses = courses.isNotEmpty(),
-            onExportCode = { vm.exportShareCode(withBanner = true) },
-            onImportCode = { code, cb -> vm.importShareCode(code, cb) },
+            onExportCode = { schedule.exportShareCode(withBanner = true) },
+            onImportCode = { code, cb -> schedule.importShareCode(code, cb) },
             onExportIcs = {
                 if (courses.isEmpty()) {
                     Toast.makeText(context, "当前学期暂无课程可导出", Toast.LENGTH_SHORT).show()
@@ -817,8 +817,8 @@ fun ScheduleScreen(
             defaultPeriod = init?.startPeriod ?: newSlot!!.second,
             maxPeriod = periodCount,
             onDismiss = { dialogCourse = null; newSlot = null },
-            onSave = { vm.saveCourse(it); dialogCourse = null; newSlot = null },
-            onDelete = init?.let { c -> { vm.deleteCourse(c.id); dialogCourse = null; newSlot = null } },
+            onSave = { schedule.saveCourse(it); dialogCourse = null; newSlot = null },
+            onDelete = init?.let { c -> { schedule.deleteCourse(c.id); dialogCourse = null; newSlot = null } },
             onNavigateToRoom = onNavigateToRoom?.let { nav ->
                 { room ->
                     dialogCourse = null
@@ -1074,7 +1074,7 @@ private fun PeriodStepper(label: String, value: Int, min: Int, max: Int, onChang
  *  - 所以让它**自己**持有一个每秒 state，重组范围被 Compose 限制在这一条里。
  *
  * 这也是"轮询"的正确形态：**轮询的是本地时钟，不是服务器**。
- * 课表数据一天变不了几次，服务器只按 [com.mju.campus.ui.SyncPolicy] 的 TTL 拉；
+ * 课表数据一天变不了几次，服务器只按 [com.mju.campus.feature.academic.SyncPolicy] 的 TTL 拉；
  * 每秒变的只是"现在还剩多久"，这个用本地时间算就行，零网络开销。
  */
 @Composable
