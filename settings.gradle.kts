@@ -21,4 +21,18 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "MjuCampus"
-include(":app")
+include(
+    ":core:design",
+    ":sdk:core",
+    ":sdk:cas",
+    ":sdk:passcode",
+    ":sdk:electricity",
+    ":sdk:water",
+    ":sdk:charger",
+    ":sdk:laundry",
+    ":sdk:jwgl",
+    ":sdk:chaoxing",
+    ":sdk:library",
+    ":sdk:ai",
+    ":app"
+)

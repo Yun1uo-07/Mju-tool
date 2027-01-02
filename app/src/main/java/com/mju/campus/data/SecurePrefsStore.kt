@@ -46,6 +46,7 @@ class SecurePrefsStore private constructor(context: Context) {
         val PICKUP_CREDS = stringPreferencesKey("pickup_creds_enc")
         val RESERVE_AUTH = stringPreferencesKey("reserve_auth_enc")
         val CHARGER_AUTH = stringPreferencesKey("charger_auth_enc")
+        val PASS_CODE_AUTH = stringPreferencesKey("pass_code_auth_enc")
         val AI_API_KEY = stringPreferencesKey("ai_api_key_enc")
     }
 
@@ -64,6 +65,7 @@ class SecurePrefsStore private constructor(context: Context) {
     val pickupCredsEnc: Flow<String> = prefs.map { it[Keys.PICKUP_CREDS] ?: "" }
     val reserveAuthEnc: Flow<String> = prefs.map { it[Keys.RESERVE_AUTH] ?: "" }
     val chargerAuthEnc: Flow<String> = prefs.map { it[Keys.CHARGER_AUTH] ?: "" }
+    val passCodeAuthEnc: Flow<String> = prefs.map { it[Keys.PASS_CODE_AUTH] ?: "" }
     val aiApiKeyEnc: Flow<String> = prefs.map { it[Keys.AI_API_KEY] ?: "" }
 
     /** 同一笔本地事务更新账号会话。null 只用于同账号网页登录时保留原选择。 */
@@ -116,6 +118,10 @@ class SecurePrefsStore private constructor(context: Context) {
 
     suspend fun saveChargerAuth(enc: String) {
         store.edit { it[Keys.CHARGER_AUTH] = enc }
+    }
+
+    suspend fun savePassCodeAuth(enc: String) {
+        store.edit { it[Keys.PASS_CODE_AUTH] = enc }
     }
 
     suspend fun saveAiApiKey(enc: String) {

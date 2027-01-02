@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,12 +45,15 @@ import com.mju.campus.data.ComprehensiveCalculator
 import com.mju.campus.data.ComprehensiveRecord
 import com.mju.campus.data.GradeCalculator
 import com.mju.campus.feature.academic.AcademicRecords
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassTextButton
-import com.mju.campus.ui.theme.GlassTextField
-import com.mju.campus.ui.theme.LiquidColors
-import com.mju.campus.ui.theme.LiquidTopBar
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassSurfaceLevel
+import com.mju.design.theme.GlassTextButton
+import com.mju.design.theme.GlassTextField
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.MjuPageScaffold
+import com.mju.design.theme.MjuSpacing
+import com.mju.design.theme.tabular
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -208,27 +210,25 @@ fun ComprehensiveScreen(results: AcademicRecords, onBack: () -> Unit) {
         "labor" to result.laborScore
     )
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        topBar = {
-            LiquidTopBar(
-                title = "综测计算",
-                subtitle = "闽江大学 · 五育测评（2025 细则口径）",
-                onBack = onBack
-            )
-        }
+    MjuPageScaffold(
+        title = "综测计算",
+        subtitle = "闽江大学 · 五育测评（2025 细则口径）",
+        onBack = onBack
     ) { pad ->
         Column(
             Modifier
                 .padding(pad)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 30.dp),
+                .padding(horizontal = MjuSpacing.screenHorizontal)
+                .padding(top = MjuSpacing.xs, bottom = MjuSpacing.bottomSafe),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 总览
-            GlassCard(tint = LiquidColors.Blue) {
+            // 总览 HERO 折射卡
+            GlassCard(
+                level = GlassSurfaceLevel.HERO,
+                tint = LiquidColors.Blue
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -240,7 +240,7 @@ fun ComprehensiveScreen(results: AcademicRecords, onBack: () -> Unit) {
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
                                 String.format(Locale.CHINA, "%.2f", result.total),
-                                style = MaterialTheme.typography.displayLarge,
+                                style = MaterialTheme.typography.displayLarge.tabular(),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(

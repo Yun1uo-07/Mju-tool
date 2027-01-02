@@ -1,7 +1,7 @@
 package com.mju.campus.feature.classroom
 
 import com.mju.campus.data.Classroom
-import com.mju.campus.data.jwglxt.AcademicQueryException
+import com.mju.sdk.jwgl.AcademicQueryException
 import com.mju.campus.data.jwglxt.ClassroomClient
 import com.mju.campus.data.jwglxt.ClassroomPage
 import com.mju.campus.data.jwglxt.classroomForm

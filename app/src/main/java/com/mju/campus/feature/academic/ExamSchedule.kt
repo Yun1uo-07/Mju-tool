@@ -5,7 +5,7 @@ import com.mju.campus.data.Exam
 import com.mju.campus.data.ExamRecord
 import com.mju.campus.data.TermCalculator
 import com.mju.campus.data.TermSpec
-import com.mju.campus.data.jwglxt.AcademicQueryException
+import com.mju.sdk.jwgl.AcademicQueryException
 import com.mju.campus.data.jwglxt.JwglSessionManager
 import com.mju.campus.data.jwglxt.JwglxtStudyClient
 import java.io.IOException

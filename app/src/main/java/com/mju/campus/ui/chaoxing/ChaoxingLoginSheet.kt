@@ -4,36 +4,25 @@ import android.app.Activity
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -51,14 +39,21 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.mju.campus.feature.study.StudyFeature
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassDivider
-import com.mju.campus.ui.theme.GlassTextButton
-import com.mju.campus.ui.theme.GlassTextField
-import com.mju.campus.ui.theme.LiquidColors
+import com.mju.design.theme.GlassBottomSheet
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassButtonVariant
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassDivider
+import com.mju.design.theme.GlassIconButton
+import com.mju.design.theme.GlassSurfaceLevel
+import com.mju.design.theme.GlassTextButton
+import com.mju.design.theme.GlassTextField
+import com.mju.design.theme.LocalMjuSemanticColors
+import com.mju.design.theme.MjuRadius
+import com.mju.design.theme.MjuSpacing
 
 /**
- * 液态玻璃原生学习通登录底部弹窗（可供「通知」页与「初次设置」向导复用）：
+ * 强液态玻璃原生学习通登录底部抽屉（可供「通知」页与「初次设置」向导复用）：
  * - 默认走超星 AES-128-CBC 协议直连登录，免 WebView 跳转；
  * - 支持可选「记住密码」（仅 AES-256-GCM 密文落盘在独立 mju_secure，绝不随云备份）；
  * - 若账号仅支持短信 / 学校机构登录或命中验证码，底部保留「网页兜底登录」一键切换。
@@ -70,9 +65,8 @@ fun ChaoxingLoginSheet(
     onDismiss: () -> Unit,
     onLoggedIn: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
-    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val semantic = LocalMjuSemanticColors.current
 
     var phone by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -82,7 +76,6 @@ fun ChaoxingLoginSheet(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var suggestWeb by remember { mutableStateOf(false) }
 
-    // 自动回填上次本机加密记住的手机号和密码
     LaunchedEffect(Unit) {
         val saved = learning.loadSavedChaoxingLogin()
         if (saved != null) {
@@ -101,59 +94,16 @@ fun ChaoxingLoginSheet(
         }
     }
 
-    ModalBottomSheet(
+    GlassBottomSheet(
         onDismissRequest = { if (!busy) onDismiss() },
-        sheetState = sheetState,
-        containerColor = if (dark) Color(0xFF141824) else Color(0xFFF7F9FE)
+        title = "登录超星学习通",
+        subtitle = "纯本地协议直连 · 同步通知、作业与签到",
+        showCloseButton = !busy
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 22.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(MjuSpacing.md)
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(LiquidColors.Blue.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Outlined.Lock,
-                            contentDescription = null,
-                            tint = LiquidColors.Blue,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Column {
-                        Text(
-                            "登录超星学习通",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            "纯本地协议直连 · 同步通知、作业与签到",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                IconButton(onClick = { if (!busy) onDismiss() }) {
-                    Icon(Icons.Outlined.Close, contentDescription = "关闭")
-                }
-            }
-
             GlassTextField(
                 value = phone,
                 onValueChange = {
@@ -162,46 +112,40 @@ fun ChaoxingLoginSheet(
                 },
                 label = "手机号 / 学习通账号",
                 keyboardType = KeyboardType.Phone,
+                enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
             )
 
-            OutlinedTextField(
+            GlassTextField(
                 value = password,
                 onValueChange = {
                     password = it
                     errorMsg = null
                 },
-                label = { Text("登录密码", style = MaterialTheme.typography.labelSmall) },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                textStyle = MaterialTheme.typography.bodyMedium,
+                label = "登录密码",
+                keyboardType = KeyboardType.Password,
+                enabled = !busy,
                 visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 trailingIcon = {
-                    IconButton(onClick = { showPassword = !showPassword }) {
+                    GlassIconButton(
+                        onClick = { showPassword = !showPassword },
+                        contentDescription = if (showPassword) "隐藏密码" else "显示密码"
+                    ) {
                         Icon(
                             if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = if (showPassword) "隐藏密码" else "显示密码",
-                            modifier = Modifier.size(19.dp)
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White.copy(alpha = if (dark) 0.12f else 0.52f),
-                    unfocusedContainerColor = Color.White.copy(alpha = if (dark) 0.08f else 0.34f),
-                    focusedBorderColor = LiquidColors.Blue,
-                    unfocusedBorderColor = Color.White.copy(alpha = if (dark) 0.18f else 0.70f),
-                    focusedLabelColor = LiquidColors.Blue,
-                    unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    cursorColor = LiquidColors.Blue
-                ),
                 modifier = Modifier.fillMaxWidth()
             )
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(MjuRadius.smShape)
                     .clickable(enabled = !busy) { rememberPwd = !rememberPwd }
                     .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -222,25 +166,25 @@ fun ChaoxingLoginSheet(
             }
 
             if (!errorMsg.isNullOrBlank()) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(LiquidColors.Red.copy(alpha = 0.12f))
-                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                GlassCard(
+                    level = GlassSurfaceLevel.SUBTLE,
+                    shape = MjuRadius.smShape,
+                    tint = semantic.danger,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                 ) {
                     Text(
                         errorMsg.orEmpty(),
                         style = MaterialTheme.typography.bodySmall,
-                        color = LiquidColors.Red
+                        color = semantic.danger
                     )
                 }
             }
 
             GlassButton(
-                text = if (busy) "正在直连登录…" else "登录学习通",
-                primary = true,
-                enabled = !busy && phone.isNotBlank() && password.isNotBlank(),
+                text = if (busy) "正在建立学习通加密会话…" else "登录学习通",
+                variant = GlassButtonVariant.PRIMARY,
+                loading = busy,
+                enabled = phone.isNotBlank() && password.isNotBlank(),
                 onClick = {
                     busy = true
                     errorMsg = null
@@ -263,22 +207,6 @@ fun ChaoxingLoginSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            if (busy) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "正在建立学习通加密会话…",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
             GlassDivider()
 
             Row(
@@ -286,20 +214,13 @@ fun ChaoxingLoginSheet(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    Icons.Outlined.Language,
-                    contentDescription = null,
-                    tint = if (suggestWeb) LiquidColors.Orange else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(15.dp)
-                )
-                Spacer(Modifier.width(4.dp))
                 GlassTextButton(
                     text = if (suggestWeb) "遇到验证？点此用网页兜底登录" else "短信 / 机构登录？改用网页兜底",
-                    color = if (suggestWeb) LiquidColors.Orange else MaterialTheme.colorScheme.onSurfaceVariant,
+                    icon = Icons.Outlined.Language,
+                    color = if (suggestWeb) semantic.warning else MaterialTheme.colorScheme.onSurfaceVariant,
+                    enabled = !busy,
                     onClick = {
-                        if (!busy) {
-                            webFallbackLauncher.launch(Intent(context, ChaoxingLoginActivity::class.java))
-                        }
+                        webFallbackLauncher.launch(Intent(context, ChaoxingLoginActivity::class.java))
                     }
                 )
             }

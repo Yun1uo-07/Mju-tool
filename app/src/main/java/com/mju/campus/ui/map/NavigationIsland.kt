@@ -48,6 +48,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.mju.campus.MainActivity
 import com.mju.campus.R
+import com.mju.design.theme.LocalMjuReducedMotion
+import com.mju.design.theme.tabular
 import org.json.JSONObject
 
 /** 实时步行导航状态（由地图 WebView 经 MjuHost.onNavigationUpdate 推送）。 */
@@ -177,10 +179,11 @@ fun NavigationIslandPill(
     onStop: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val reducedMotion = LocalMjuReducedMotion.current
     AnimatedVisibility(
         visible = state?.active == true,
-        enter = fadeIn() + scaleIn(initialScale = 0.85f),
-        exit = fadeOut() + scaleOut(targetScale = 0.85f),
+        enter = if (reducedMotion) fadeIn() else fadeIn() + scaleIn(initialScale = 0.88f),
+        exit = if (reducedMotion) fadeOut() else fadeOut() + scaleOut(targetScale = 0.88f),
         modifier = modifier
     ) {
         val s = state ?: return@AnimatedVisibility
@@ -217,6 +220,7 @@ fun NavigationIslandPill(
                 Text(
                     text = if (s.remainMeters <= 0) "已到达 · ${s.dest}" else "剩 ${s.remainText} · ${s.minutes}分钟",
                     color = Color.White,
+                    style = androidx.compose.material3.MaterialTheme.typography.labelLarge.tabular(),
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,

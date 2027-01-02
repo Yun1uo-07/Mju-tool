@@ -23,11 +23,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,10 +33,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -56,18 +52,12 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.UploadFile
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -99,14 +89,29 @@ import com.mju.campus.data.name
 import com.mju.campus.feature.academic.AcademicRecords
 import com.mju.campus.feature.schedule.ScheduleFeature
 import com.mju.campus.feature.settings.SettingsFeature
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassChip
-import com.mju.campus.ui.theme.GlassDivider
-import com.mju.campus.ui.theme.GlassSectionLabel
-import com.mju.campus.ui.theme.GlassTextField
-import com.mju.campus.ui.theme.LiquidColors
-import com.mju.campus.ui.theme.LiquidTopBar
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassButtonSize
+import com.mju.design.theme.GlassButtonVariant
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassChip
+import com.mju.design.theme.GlassConfirmDialog
+import com.mju.design.theme.GlassDialog
+import com.mju.design.theme.GlassDivider
+import com.mju.design.theme.GlassIconButton
+import com.mju.design.theme.GlassSegmentItem
+import com.mju.design.theme.GlassSegmentedControl
+import com.mju.design.theme.GlassSurfaceLevel
+import com.mju.design.theme.GlassTextButton
+import com.mju.design.theme.GlassTextField
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.LocalAppAppearance
+import com.mju.design.theme.LocalMjuBottomBarInset
+import com.mju.design.theme.LocalMjuReducedMotion
+import com.mju.design.theme.LocalMjuSemanticColors
+import com.mju.design.theme.MjuPageScaffold
+import com.mju.design.theme.MjuRadius
+import com.mju.design.theme.MjuSpacing
+import com.mju.design.theme.tabular
 import com.mju.campus.ui.update.UpdateActivity
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -270,23 +275,21 @@ fun ProfileScreen(
         settings.remindEarlyMorning
     ).count { it }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            LiquidTopBar(
-                title = currentPage.title,
-                subtitle = if (currentPage == ProfilePage.HOME) {
-                    "${selectedTerm.label} · $weekSummary"
-                } else {
-                    currentPage.subtitle
-                },
-                onBack = if (currentPage == ProfilePage.HOME) null else {
-                    {
-                        currentPage = if (currentPage == ProfilePage.TIMING) ProfilePage.SCHEDULE else ProfilePage.HOME
-                    }
-                }
-            )
+    val theme = LocalAppAppearance.current
+    val semantic = LocalMjuSemanticColors.current
+    val reducedMotion = LocalMjuReducedMotion.current
+
+    MjuPageScaffold(
+        title = currentPage.title,
+        subtitle = if (currentPage == ProfilePage.HOME) {
+            "${selectedTerm.label} · $weekSummary"
+        } else {
+            currentPage.subtitle
+        },
+        onBack = if (currentPage == ProfilePage.HOME) null else {
+            {
+                currentPage = if (currentPage == ProfilePage.TIMING) ProfilePage.SCHEDULE else ProfilePage.HOME
+            }
         }
     ) { pad ->
         AnimatedContent(
@@ -295,18 +298,22 @@ fun ProfileScreen(
                 .padding(pad)
                 .fillMaxSize(),
             transitionSpec = {
-                val forward = targetState != ProfilePage.HOME
-                if (forward) {
-                    (fadeIn(tween(170, easing = FastOutSlowInEasing)) +
-                        slideInHorizontally(tween(190, easing = FastOutSlowInEasing)) { it / 14 })
-                        .togetherWith(fadeOut(tween(120)))
+                if (reducedMotion) {
+                    fadeIn(tween(1)).togetherWith(fadeOut(tween(1)))
                 } else {
-                    (fadeIn(tween(160)) +
-                        slideInHorizontally(tween(170)) { -it / 16 })
-                        .togetherWith(
-                            fadeOut(tween(120)) +
-                                slideOutHorizontally(tween(160)) { it / 14 }
-                        )
+                    val forward = targetState != ProfilePage.HOME
+                    if (forward) {
+                        (fadeIn(tween(170, easing = FastOutSlowInEasing)) +
+                            slideInHorizontally(tween(190, easing = FastOutSlowInEasing)) { it / 14 })
+                            .togetherWith(fadeOut(tween(120)))
+                    } else {
+                        (fadeIn(tween(160)) +
+                            slideInHorizontally(tween(170)) { -it / 16 })
+                            .togetherWith(
+                                fadeOut(tween(120)) +
+                                    slideOutHorizontally(tween(160)) { it / 14 }
+                            )
+                    }
                 }
             },
             label = "profile-page"
@@ -317,20 +324,24 @@ fun ProfileScreen(
                 ProfilePage.APPEARANCE -> appearanceScrollState
                 else -> rememberScrollState()
             }
+            val bottomBarInset = LocalMjuBottomBarInset.current
             Column(
                 Modifier
                     .fillMaxSize()
                     .verticalScroll(pageScrollState)
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 30.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(horizontal = MjuSpacing.screenHorizontal)
+                    .padding(top = MjuSpacing.xs, bottom = MjuSpacing.bottomSafe + bottomBarInset),
+                verticalArrangement = Arrangement.spacedBy(MjuSpacing.sectionGap)
             ) {
                 when (page) {
                     ProfilePage.HOME -> {
-                        // -------- 顶部个人名片卡 --------
+                        // -------- 顶部个人名片 HERO 折射大卡 --------
                         GlassCard(
-                            tint = LiquidColors.Blue,
-                            contentPadding = PaddingValues(18.dp),
+                            level = GlassSurfaceLevel.HERO,
+                            shape = MjuRadius.lgShape,
+                            tint = theme.accent,
+                            contentPadding = PaddingValues(MjuSpacing.cardDefault),
+                            haptic = true,
                             onClick = {
                                 editName = settings.studentName
                                 editFormulaId = settings.gpaFormulaId
@@ -341,8 +352,8 @@ fun ProfileScreen(
                                 Box(
                                     Modifier
                                         .size(58.dp)
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .background(Color.White.copy(alpha = 0.62f)),
+                                        .clip(MjuRadius.smShape)
+                                        .background(Color.White.copy(alpha = if (theme.isDark) 0.18f else 0.72f)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Image(
@@ -373,7 +384,7 @@ fun ProfileScreen(
                                             deptClass.takeIf { it.isNotBlank() },
                                             weekSummary
                                         ).joinToString(" · "),
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = MaterialTheme.typography.labelMedium.tabular(),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
@@ -382,7 +393,7 @@ fun ProfileScreen(
                                 Icon(
                                     Icons.Outlined.Edit,
                                     contentDescription = "编辑个人资料",
-                                    tint = LiquidColors.Blue,
+                                    tint = theme.accent,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -391,7 +402,6 @@ fun ProfileScreen(
                             GlassDivider(alpha = 0.22f)
                             Spacer(Modifier.height(12.dp))
 
-                            // 极简本学期进度光条（Apple ID 卡片克制美学，点击直达学期设置）
                             val totalWeeks = settings.totalWeeks.coerceAtLeast(1)
                             val clampedWeek = currentWeek.coerceIn(0, totalWeeks)
                             val targetProgress = when {
@@ -401,7 +411,7 @@ fun ProfileScreen(
                             }
                             val animatedProgress by animateFloatAsState(
                                 targetValue = targetProgress,
-                                animationSpec = tween(420, easing = FastOutSlowInEasing),
+                                animationSpec = tween(if (reducedMotion) 1 else 420, easing = FastOutSlowInEasing),
                                 label = "term-progress"
                             )
                             val percentText = if (settings.weekStartMillis <= 0L) {
@@ -413,7 +423,7 @@ fun ProfileScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(MjuRadius.smShape)
                                     .clickable { currentPage = ProfilePage.SCHEDULE }
                                     .padding(vertical = 2.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -425,7 +435,7 @@ fun ProfileScreen(
                                 ) {
                                     Text(
                                         "${selectedTerm.label} · $weekSummary",
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = MaterialTheme.typography.labelMedium.tabular(),
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -435,16 +445,16 @@ fun ProfileScreen(
                                     Spacer(Modifier.width(8.dp))
                                     Text(
                                         percentText,
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = MaterialTheme.typography.labelMedium.tabular(),
                                         fontWeight = FontWeight.SemiBold,
-                                        color = LiquidColors.Blue
+                                        color = theme.accent
                                     )
                                 }
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(6.dp)
-                                        .clip(RoundedCornerShape(50))
+                                        .clip(MjuRadius.pillShape)
                                         .background(
                                             MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
                                         )
@@ -454,11 +464,11 @@ fun ProfileScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth(animatedProgress.coerceAtLeast(0.05f))
                                                 .height(6.dp)
-                                                .clip(RoundedCornerShape(50))
+                                                .clip(MjuRadius.pillShape)
                                                 .background(
                                                     Brush.horizontalGradient(
                                                         listOf(
-                                                            LiquidColors.Blue,
+                                                            theme.accent,
                                                             LiquidColors.Indigo,
                                                             LiquidColors.Teal
                                                         )
@@ -497,7 +507,7 @@ fun ProfileScreen(
                             )
                             SettingsNavRow(
                                 title = "上课提醒",
-                                subtitle = "课前 15 分钟 / 准点 / 晚间早八提醒",
+                                subtitle = "课前 ${settings.resolvedRemindBeforeMinutes} 分钟 / 准点 / 晚间早八提醒",
                                 value = if (enabledReminderCount == 0) "已关闭" else "已开 $enabledReminderCount 项",
                                 valueColor = if (enabledReminderCount > 0) LiquidColors.Blue else MaterialTheme.colorScheme.onSurfaceVariant,
                                 icon = Icons.Outlined.NotificationsActive,
@@ -508,7 +518,7 @@ fun ProfileScreen(
                             SettingsNavRow(
                                 title = "外观与护眼主题",
                                 subtitle = "明暗模式 · 柔和预设 · 主色 · 光斑与雾感",
-                                value = com.mju.campus.data.AppThemePresets.resolve(appearance.presetId).name,
+                                value = com.mju.design.theme.AppThemePresets.resolve(appearance.presetId).name,
                                 valueColor = MaterialTheme.colorScheme.primary,
                                 icon = Icons.Outlined.Palette,
                                 iconTint = MaterialTheme.colorScheme.primary,
@@ -599,23 +609,35 @@ fun ProfileScreen(
                                     )
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = {
-                                        if (settings.totalWeeks > 1) {
-                                            schedule.saveSettings(settings.copy(totalWeeks = settings.totalWeeks - 1))
-                                        }
-                                    }) { Icon(Icons.Filled.Remove, contentDescription = "减少") }
+                                    GlassIconButton(
+                                        onClick = {
+                                            if (settings.totalWeeks > 1) {
+                                                schedule.saveSettings(settings.copy(totalWeeks = settings.totalWeeks - 1))
+                                            }
+                                        },
+                                        enabled = settings.totalWeeks > 1,
+                                        contentDescription = "减少学期总周数"
+                                    ) {
+                                        Icon(Icons.Filled.Remove, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    }
                                     Text(
                                         "${settings.totalWeeks} 周",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.width(46.dp),
+                                        style = MaterialTheme.typography.titleSmall.tabular(),
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.width(52.dp),
                                         textAlign = TextAlign.Center
                                     )
-                                    IconButton(onClick = {
-                                        if (settings.totalWeeks < 30) {
-                                            schedule.saveSettings(settings.copy(totalWeeks = settings.totalWeeks + 1))
-                                        }
-                                    }) { Icon(Icons.Filled.Add, contentDescription = "增加") }
+                                    GlassIconButton(
+                                        onClick = {
+                                            if (settings.totalWeeks < 30) {
+                                                schedule.saveSettings(settings.copy(totalWeeks = settings.totalWeeks + 1))
+                                            }
+                                        },
+                                        enabled = settings.totalWeeks < 30,
+                                        contentDescription = "增加学期总周数"
+                                    ) {
+                                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    }
                                 }
                             }
                         }
@@ -736,8 +758,127 @@ fun ProfileScreen(
                             com.mju.campus.notify.ReminderAlarms.checkHealth(context)
                         }
                         val currentStyle = settings.resolvedReminderStyle
+                        val leadMinutes = settings.resolvedRemindBeforeMinutes
+                        var showCustomLeadDialog by remember { mutableStateOf(false) }
+                        var customLeadInput by remember { mutableStateOf(leadMinutes.toString()) }
                         val nextAlarm = remember(courses, settings, scheduleTiming, healthTick) {
                             schedule.nextReminder(courses, settings, scheduleTiming)
+                        }
+
+                        // 0. 课前提前时间（App 内课前提醒与系统日历同步共用）
+                        GlassCard(
+                            tint = LiquidColors.Orange,
+                            contentPadding = PaddingValues(16.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "课前提前时间",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        "提前 $leadMinutes 分钟",
+                                        style = MaterialTheme.typography.labelLarge.tabular(),
+                                        fontWeight = FontWeight.Bold,
+                                        color = LiquidColors.Orange
+                                    )
+                                }
+                                Text(
+                                    "同时作用于 App 内课前提醒与写入手机系统日历（支持 1–120 分钟）。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                val isCustomLead = leadMinutes !in com.mju.campus.data.AppSettings.REMIND_BEFORE_PRESETS
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    com.mju.campus.data.AppSettings.REMIND_BEFORE_PRESETS.forEach { min ->
+                                        GlassChip(
+                                            label = "$min 分钟",
+                                            selected = leadMinutes == min,
+                                            accent = LiquidColors.Orange,
+                                            onClick = {
+                                                schedule.saveSettings(settings.copy(remindBeforeMinutes = min))
+                                            }
+                                        )
+                                    }
+                                    GlassChip(
+                                        label = if (isCustomLead) "自定义 · ${leadMinutes}分" else "自定义…",
+                                        selected = isCustomLead,
+                                        accent = LiquidColors.Orange,
+                                        onClick = {
+                                            customLeadInput = leadMinutes.toString()
+                                            showCustomLeadDialog = true
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (showCustomLeadDialog) {
+                            val parsed = customLeadInput.trim().toIntOrNull()
+                            val valid = parsed != null &&
+                                parsed in com.mju.campus.data.AppSettings.MIN_REMIND_BEFORE_MINUTES..com.mju.campus.data.AppSettings.MAX_REMIND_BEFORE_MINUTES
+                            GlassDialog(
+                                onDismissRequest = { showCustomLeadDialog = false },
+                                title = "自定义课前提醒时间",
+                                icon = Icons.Outlined.NotificationsActive,
+                                iconTint = LiquidColors.Orange,
+                                actions = {
+                                    GlassButton(
+                                        text = "取消",
+                                        variant = GlassButtonVariant.SECONDARY,
+                                        size = GlassButtonSize.COMPACT,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { showCustomLeadDialog = false }
+                                    )
+                                    GlassButton(
+                                        text = "确定",
+                                        variant = GlassButtonVariant.PRIMARY,
+                                        size = GlassButtonSize.COMPACT,
+                                        enabled = valid,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            if (parsed != null) {
+                                                schedule.saveSettings(settings.copy(remindBeforeMinutes = parsed))
+                                                showCustomLeadDialog = false
+                                                Toast.makeText(context, "已设为课前 $parsed 分钟提醒", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    )
+                                }
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(
+                                        "输入开课前多少分钟提醒（范围 ${com.mju.campus.data.AppSettings.MIN_REMIND_BEFORE_MINUTES}–${com.mju.campus.data.AppSettings.MAX_REMIND_BEFORE_MINUTES} 分钟）。若已同步系统日历，修改后请点一次「一键写入系统日历」更新日程。",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    GlassTextField(
+                                        value = customLeadInput,
+                                        onValueChange = { raw ->
+                                            customLeadInput = raw.filter { it.isDigit() }.take(3)
+                                        },
+                                        label = "提前分钟数（分钟）",
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    if (customLeadInput.isNotEmpty() && !valid) {
+                                        Text(
+                                            "请输入 ${com.mju.campus.data.AppSettings.MIN_REMIND_BEFORE_MINUTES} 到 ${com.mju.campus.data.AppSettings.MAX_REMIND_BEFORE_MINUTES} 之间的整数",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = LiquidColors.Red
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         // 1. 推荐方案：一键写入手机系统日历（0 后台、0 耗电、MIUI 永不杀）
@@ -753,18 +894,19 @@ fun ProfileScreen(
                                     color = LiquidColors.Teal
                                 )
                                 Text(
-                                    "把本学期课表写入手机自带日历（含课前 15 分钟横幅提醒）。完全不占本 App 后台、零额外耗电，划掉 App 依然 100% 准时，还自动联动负一屏与手环手表。",
+                                    "把本学期课表写入手机自带日历（含课前 $leadMinutes 分钟横幅提醒）。完全不占本 App 后台、零额外耗电，划掉 App 依然 100% 准时，还自动联动负一屏与手环手表。",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     GlassButton(
                                         text = if (calBusy) "正在写入…" else "一键写入系统日历",
-                                        primary = true,
-                                        enabled = !calBusy,
+                                        variant = GlassButtonVariant.PRIMARY,
+                                        size = GlassButtonSize.COMPACT,
+                                        loading = calBusy,
                                         onClick = {
                                             runWithCalendarPerm {
                                                 calBusy = true
@@ -780,6 +922,8 @@ fun ProfileScreen(
                                     )
                                     GlassButton(
                                         text = "清理日程",
+                                        variant = GlassButtonVariant.SECONDARY,
+                                        size = GlassButtonSize.COMPACT,
                                         enabled = !calBusy,
                                         onClick = {
                                             runWithCalendarPerm {
@@ -816,23 +960,15 @@ fun ProfileScreen(
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    com.mju.campus.data.ReminderStyle.entries.forEach { st ->
-                                        GlassChip(
-                                            label = st.label,
-                                            selected = currentStyle == st,
-                                            accent = if (st == com.mju.campus.data.ReminderStyle.SOUND) LiquidColors.Orange else LiquidColors.Blue,
-                                            onClick = {
-                                                schedule.saveSettings(settings.copy(reminderStyle = st.code))
-                                            }
-                                        )
+                                val styleEntries = com.mju.campus.data.ReminderStyle.entries
+                                GlassSegmentedControl(
+                                    items = styleEntries.map { GlassSegmentItem(it.label) },
+                                    selectedIndex = styleEntries.indexOf(currentStyle).coerceAtLeast(0),
+                                    onSelect = { idx ->
+                                        val st = styleEntries[idx]
+                                        schedule.saveSettings(settings.copy(reminderStyle = st.code))
                                     }
-                                }
+                                )
                                 Text(
                                     currentStyle.subtitle,
                                     style = MaterialTheme.typography.bodySmall,
@@ -884,8 +1020,8 @@ fun ProfileScreen(
                         // 3. App 定时提醒开关
                         SettingsGroup(title = "App 内定时提醒") {
                             SettingsSwitchRow(
-                                title = "课前 15 分钟提醒",
-                                subtitle = "在每节课开始前 15 分钟发出通知",
+                                title = "课前 $leadMinutes 分钟提醒",
+                                subtitle = "在每节课开始前 $leadMinutes 分钟发出通知",
                                 checked = settings.remindBeforeClass,
                                 divider = true,
                                 onCheckedChange = { on ->
@@ -1015,7 +1151,7 @@ fun ProfileScreen(
                                 preferences.syncAppearanceToWidgets(appearance, isDark)
                             },
                             onReset = {
-                                preferences.saveAppearance(com.mju.campus.data.AppAppearanceConfig())
+                                preferences.saveAppearance(com.mju.design.theme.AppAppearanceConfig())
                             }
                         )
                     }
@@ -1075,8 +1211,8 @@ fun ProfileScreen(
                             Box(
                                 Modifier
                                     .size(72.dp)
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .background(Color.White.copy(alpha = 0.7f)),
+                                    .clip(MjuRadius.mdShape)
+                                    .background(Color.White.copy(alpha = if (theme.isDark) 0.16f else 0.72f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Image(
@@ -1167,19 +1303,17 @@ fun ProfileScreen(
     }
 
     if (confirmClear) {
-        AlertDialog(
+        GlassConfirmDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("确认清空？") },
-            text = { Text("将删除本机所有课程、成绩、笔记与登录会话，无法恢复。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    preferences.clearAll()
-                    confirmClear = false
-                    Toast.makeText(context, "已清空本机全部数据", Toast.LENGTH_SHORT).show()
-                }) { Text("清空", color = LiquidColors.Red) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text("取消") }
+            title = "确认清空本机数据？",
+            message = "将删除本机所有课程、成绩、笔记、设置与全部登录会话，操作不可恢复。",
+            confirmText = "确认清空",
+            destructive = true,
+            icon = Icons.Outlined.DeleteOutline,
+            onConfirm = {
+                preferences.clearAll()
+                confirmClear = false
+                Toast.makeText(context, "已清空本机全部数据", Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -1192,16 +1326,23 @@ fun ProfileScreen(
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
-                TextButton(onClick = {
-                    val picked = pickerState.selectedDateMillis
-                    if (picked != null) {
-                        schedule.saveSettings(settings.copy(weekStartMillis = mondayOf(picked)))
+                GlassTextButton(
+                    text = "确定",
+                    onClick = {
+                        val picked = pickerState.selectedDateMillis
+                        if (picked != null) {
+                            schedule.saveSettings(settings.copy(weekStartMillis = mondayOf(picked)))
+                        }
+                        showDatePicker = false
                     }
-                    showDatePicker = false
-                }) { Text("确定") }
+                )
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("取消") }
+                GlassTextButton(
+                    text = "取消",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    onClick = { showDatePicker = false }
+                )
             }
         ) {
             DatePicker(state = pickerState, showModeToggle = false)
@@ -1231,446 +1372,5 @@ fun ProfileScreen(
                 Toast.makeText(context, "个人资料已保存", Toast.LENGTH_SHORT).show()
             }
         )
-    }
-}
-
-@Composable
-private fun SettingsGroup(
-    title: String,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Column {
-        GlassSectionLabel(title, modifier = Modifier.padding(bottom = 4.dp))
-        GlassCard(contentPadding = PaddingValues(0.dp), content = content)
-    }
-}
-
-@Composable
-private fun SettingsNavRow(
-    title: String,
-    subtitle: String? = null,
-    value: String? = null,
-    valueColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    titleColor: Color = MaterialTheme.colorScheme.onSurface,
-    icon: ImageVector,
-    iconTint: Color,
-    divider: Boolean,
-    onClick: (() -> Unit)? = null
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(iconTint.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(19.dp))
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                color = titleColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-        if (!value.isNullOrBlank()) {
-            Spacer(Modifier.width(8.dp))
-            Text(
-                value,
-                style = MaterialTheme.typography.labelMedium,
-                color = valueColor,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        if (onClick != null) {
-            Spacer(Modifier.width(4.dp))
-            Icon(
-                Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.size(20.dp)
-            )
-        }
-    }
-    if (divider) {
-        GlassDivider(modifier = Modifier.padding(start = 62.dp), alpha = 0.22f)
-    }
-}
-
-@Composable
-private fun SettingsSwitchRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    divider: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(2.dp))
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-    if (divider) {
-        GlassDivider(modifier = Modifier.padding(horizontal = 16.dp), alpha = 0.22f)
-    }
-}
-
-@Composable
-private fun SettingsValueRow(label: String, value: String, divider: Boolean) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(12.dp))
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            textAlign = TextAlign.End
-        )
-    }
-    if (divider) {
-        GlassDivider(modifier = Modifier.padding(horizontal = 16.dp), alpha = 0.22f)
-    }
-}
-
-/** 个人资料与偏好编辑弹窗：昵称 + 默认绩点公式。 */
-@Composable
-private fun ProfileEditDialog(
-    name: String,
-    onNameChange: (String) -> Unit,
-    studentId: String,
-    formulaId: String,
-    onFormulaChange: (String) -> Unit,
-    onDismiss: () -> Unit,
-    onSave: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("个人资料与偏好") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    if (studentId.isNotBlank()) "教务学号：$studentId（本机加密保存，不上传服务器）"
-                    else "信息仅保存在本机，不会上传。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                GlassTextField(
-                    value = name,
-                    onValueChange = onNameChange,
-                    label = "昵称",
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text(
-                    "默认绩点公式",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    GpaFormula.PRESETS.forEach { preset ->
-                        GlassChip(
-                            label = preset.displayName,
-                            selected = formulaId == preset.id,
-                            onClick = { onFormulaChange(preset.id) }
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onSave) { Text("保存") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
-        }
-    )
-}
-
-@Composable
-private fun TimingPresetsPage(
-    currentTiming: ScheduleTiming,
-    presets: List<com.mju.campus.data.ScheduleTimePreset>,
-    canUndo: Boolean,
-    onApply: (ScheduleTiming) -> Unit,
-    onUndo: () -> Unit,
-    onSavePreset: (String, ScheduleTiming) -> Unit,
-    onDeletePreset: (String) -> Unit
-) {
-    var draft by remember(currentTiming) { mutableStateOf(currentTiming) }
-    var showSaveDialog by remember { mutableStateOf(false) }
-    var presetName by remember { mutableStateOf("") }
-    val validationErr = remember(draft) { draft.validate(requireComplete = false) }
-    val builtIn = remember { ScheduleTiming.builtInPresets() }
-
-    SettingsGroup(title = "快速套用预设") {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                builtIn.forEach { preset ->
-                    GlassChip(
-                        label = preset.name,
-                        selected = draft == preset.timing,
-                        onClick = { draft = preset.timing }
-                    )
-                }
-            }
-            if (presets.isNotEmpty()) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    presets.forEach { preset ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            GlassChip(
-                                label = preset.name,
-                                selected = draft == preset.timing,
-                                onClick = { draft = preset.timing }
-                            )
-                            IconButton(
-                                onClick = { onDeletePreset(preset.id) },
-                                modifier = Modifier.size(26.dp)
-                            ) {
-                                Icon(
-                                    Icons.Outlined.DeleteOutline,
-                                    contentDescription = "删除预设",
-                                    tint = LiquidColors.Red,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    SettingsGroup(title = "节次与时间（24小时制 HH:mm）") {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("每日总节数", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = {
-                    if (draft.count > ScheduleTiming.MIN_PERIODS) {
-                        draft = draft.withCount(draft.count - 1)
-                    }
-                }) { Icon(Icons.Filled.Remove, contentDescription = "减少节数") }
-                Text("${draft.count} 节", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                IconButton(onClick = {
-                    if (draft.count < ScheduleTiming.MAX_PERIODS) {
-                        draft = draft.withCount(draft.count + 1)
-                    }
-                }) { Icon(Icons.Filled.Add, contentDescription = "增加节数") }
-            }
-        }
-        GlassDivider(Modifier.padding(horizontal = 16.dp), alpha = 0.22f)
-        draft.times.forEachIndexed { idx, pt ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    "第${pt.period}节",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.width(46.dp)
-                )
-                OutlinedTextField(
-                    value = pt.start,
-                    onValueChange = { v ->
-                        val next = draft.times.map {
-                            if (it.period == pt.period) it.copy(start = v.take(5)) else it
-                        }
-                        draft = draft.copy(times = next)
-                    },
-                    placeholder = { Text("08:30") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-                Text("—", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(
-                    value = pt.end,
-                    onValueChange = { v ->
-                        val next = draft.times.map {
-                            if (it.period == pt.period) it.copy(end = v.take(5)) else it
-                        }
-                        draft = draft.copy(times = next)
-                    },
-                    placeholder = { Text("09:15") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            if (idx != draft.times.lastIndex) {
-                GlassDivider(Modifier.padding(horizontal = 16.dp), alpha = 0.16f)
-            }
-        }
-    }
-
-    if (validationErr != null) {
-        Text(
-            validationErr,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.padding(horizontal = 4.dp)
-        )
-    }
-
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        GlassButton(
-            text = "应用到当前学期",
-            onClick = { onApply(draft) },
-            primary = true,
-            enabled = validationErr == null,
-            modifier = Modifier.weight(1f)
-        )
-        GlassButton(
-            text = "存为预设",
-            onClick = {
-                presetName = ""
-                showSaveDialog = true
-            },
-            enabled = validationErr == null,
-            modifier = Modifier.weight(0.75f)
-        )
-    }
-    if (canUndo) {
-        GlassButton(
-            text = "撤回上次作息更改",
-            onClick = onUndo,
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-
-    if (showSaveDialog) {
-        AlertDialog(
-            onDismissRequest = { showSaveDialog = false },
-            title = { Text("保存为作息预设") },
-            text = {
-                OutlinedTextField(
-                    value = presetName,
-                    onValueChange = { presetName = it.take(ScheduleTiming.PRESET_NAME_LIMIT) },
-                    label = { Text("预设名称（最多 32 字）") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    onSavePreset(presetName, draft)
-                    showSaveDialog = false
-                }) { Text("保存") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSaveDialog = false }) { Text("取消") }
-            }
-        )
-    }
-}
-
-@Composable
-private fun ReminderHealthRow(
-    label: String,
-    ok: Boolean,
-    actionText: String,
-    onAction: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f)
-        )
-        Spacer(Modifier.width(8.dp))
-        if (ok) {
-            Text(
-                "已就绪",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = LiquidColors.Mint
-            )
-        } else {
-            TextButton(
-                onClick = onAction,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
-            ) {
-                Text(
-                    actionText,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = LiquidColors.Orange
-                )
-            }
-        }
     }
 }

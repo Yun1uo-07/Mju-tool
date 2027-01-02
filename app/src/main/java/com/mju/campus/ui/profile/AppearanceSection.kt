@@ -36,15 +36,12 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Widgets
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,16 +58,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mju.campus.data.AppAppearanceConfig
-import com.mju.campus.data.AppColorMath
-import com.mju.campus.data.AppThemeMode
-import com.mju.campus.data.AppThemePreset
-import com.mju.campus.data.AppThemePresets
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassDivider
-import com.mju.campus.ui.theme.LocalAppAppearance
-import com.mju.campus.ui.theme.ResolvedAppAppearance
+import com.mju.design.theme.AppAppearanceConfig
+import com.mju.design.theme.AppColorMath
+import com.mju.design.theme.AppThemeMode
+import com.mju.design.theme.AppThemePreset
+import com.mju.design.theme.AppThemePresets
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassButtonSize
+import com.mju.design.theme.GlassButtonVariant
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassDialog
+import com.mju.design.theme.GlassDivider
+import com.mju.design.theme.GlassSegmentItem
+import com.mju.design.theme.GlassSegmentedControl
+import com.mju.design.theme.GlassTextField
+import com.mju.design.theme.LocalAppAppearance
+import com.mju.design.theme.MjuRadius
+import com.mju.design.theme.NavBarStyle
+import com.mju.design.theme.ResolvedAppAppearance
 import kotlin.math.roundToInt
 
 /**
@@ -106,57 +111,43 @@ fun AppearanceSection(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (dark) 0.55f else 0.70f)
-                    )
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                AppThemeMode.entries.forEach { mode ->
-                    val selected = config.themeMode == mode
-                    val icon = when (mode) {
-                        AppThemeMode.SYSTEM -> Icons.Outlined.Smartphone
-                        AppThemeMode.LIGHT -> Icons.Outlined.LightMode
-                        AppThemeMode.DARK -> Icons.Outlined.DarkMode
-                    }
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                if (selected) accent else Color.Transparent
-                            )
-                            .clickable { onUpdate(config.copy(themeMode = mode)) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 6.dp)
-                        ) {
-                            Icon(
-                                icon,
-                                contentDescription = null,
-                                tint = if (selected) resolved.onAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                mode.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) resolved.onAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+            val themeModes = AppThemeMode.entries
+            GlassSegmentedControl(
+                items = themeModes.map { mode ->
+                    GlassSegmentItem(
+                        label = mode.label,
+                        icon = when (mode) {
+                            AppThemeMode.SYSTEM -> Icons.Outlined.Smartphone
+                            AppThemeMode.LIGHT -> Icons.Outlined.LightMode
+                            AppThemeMode.DARK -> Icons.Outlined.DarkMode
                         }
-                    }
-                }
-            }
+                    )
+                },
+                selectedIndex = themeModes.indexOf(config.themeMode).coerceAtLeast(0),
+                onSelect = { idx -> onUpdate(config.copy(themeMode = themeModes[idx])) }
+            )
+        }
+    }
+
+    // 2.5 底部悬浮导航栏风格（实时切换）
+    GlassCard(contentPadding = PaddingValues(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                "底部导航栏风格",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                config.navBarStyle.subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            val navStyles = NavBarStyle.entries
+            GlassSegmentedControl(
+                items = navStyles.map { GlassSegmentItem(label = it.label) },
+                selectedIndex = navStyles.indexOf(config.navBarStyle).coerceAtLeast(0),
+                onSelect = { idx -> onUpdate(config.copy(navBarStyle = navStyles[idx])) }
+            )
         }
     }
 
@@ -213,7 +204,12 @@ fun AppearanceSection(
                                     )
                                 )
                             } else {
-                                onUpdate(preset.toConfig(keepThemeMode = config.themeMode))
+                                onUpdate(
+                                    preset.toConfig(
+                                        keepThemeMode = config.themeMode,
+                                        keepNavBarStyle = config.navBarStyle
+                                    )
+                                )
                             }
                         }
                     )
@@ -676,48 +672,50 @@ private fun HexColorInputDialog(
 ) {
     var text by remember(initialArgb) { mutableStateOf(AppColorMath.formatHex(initialArgb)) }
     val parsed = AppColorMath.parseHex(text)
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(parsed ?: initialArgb))
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
-                    )
-                    OutlinedTextField(
-                        value = text,
-                        onValueChange = { if (it.length <= 7) text = it.uppercase() },
-                        label = { Text("#RRGGBB") },
-                        singleLine = true,
-                        isError = text.isNotBlank() && parsed == null,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Text(
-                    if (parsed == null) "请输入 6 位十六进制色值，例如 #E8EEF5" else "点击确认立即预览应用",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (parsed == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
+        title = title,
+        subtitle = "输入 6 位十六进制色值，确认后实时预览应用",
+        icon = Icons.Outlined.Palette,
+        actions = {
+            GlassButton(
+                text = "取消",
+                onClick = onDismiss,
+                variant = GlassButtonVariant.SECONDARY,
+                size = GlassButtonSize.COMPACT,
+                modifier = Modifier.weight(1f)
+            )
+            GlassButton(
+                text = "应用色值",
                 enabled = parsed != null,
-                onClick = { parsed?.let(onConfirm) }
-            ) { Text("应用") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+                onClick = { parsed?.let(onConfirm) },
+                variant = GlassButtonVariant.PRIMARY,
+                size = GlassButtonSize.COMPACT,
+                modifier = Modifier.weight(1f)
+            )
         }
-    )
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(MjuRadius.xsShape)
+                    .background(Color(parsed ?: initialArgb))
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MjuRadius.xsShape)
+            )
+            GlassTextField(
+                value = text,
+                onValueChange = { if (it.length <= 7) text = it.uppercase() },
+                label = "#RRGGBB",
+                isError = text.isNotBlank() && parsed == null,
+                supportingText = if (parsed == null) "格式示例：#E8EEF5" else null,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
 }
 
 @Composable

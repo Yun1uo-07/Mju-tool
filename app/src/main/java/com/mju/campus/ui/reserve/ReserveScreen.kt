@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.EventSeat
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Info
@@ -36,16 +35,11 @@ import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -60,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,14 +64,16 @@ import com.mju.campus.data.reserve.ReserveRoomType
 import com.mju.campus.data.reserve.ReserveUiState
 import com.mju.campus.data.reserve.ReserveVenue
 import com.mju.campus.ui.common.QrScanActivity
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassChip
-import com.mju.campus.ui.theme.GlassIconButton
-import com.mju.campus.ui.theme.GlassSectionLabel
-import com.mju.campus.ui.theme.GlassTextButton
-import com.mju.campus.ui.theme.LiquidColors
-import com.mju.campus.ui.theme.LiquidTopBar
+import com.mju.design.theme.GlassBottomSheet
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassChip
+import com.mju.design.theme.GlassConfirmDialog
+import com.mju.design.theme.GlassIconButton
+import com.mju.design.theme.GlassSectionLabel
+import com.mju.design.theme.GlassTextButton
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.LiquidTopBar
 
 /**
  * 液态玻璃图书馆预约中心（reserve.mju.edu.cn:7090）：
@@ -437,21 +434,14 @@ fun ReserveScreen(
 
     // 周五 14:00~22:00 特殊管理闭馆提醒（与 H5 规则一致）
     state.fridayCloseWarningVenue?.let {
-        AlertDialog(
+        GlassConfirmDialog(
             onDismissRequest = { controller.dismissFridayCloseWarning(proceed = false) },
-            icon = { Icon(Icons.Outlined.WarningAmber, null, tint = LiquidColors.Orange) },
-            title = { Text("温馨提示") },
-            text = { Text("每周五 14:00 - 22:00 该场馆暂停开放，预约无效！是否仍要继续查看？") },
-            confirmButton = {
-                TextButton(onClick = { controller.dismissFridayCloseWarning(proceed = true) }) {
-                    Text("我知道了")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { controller.dismissFridayCloseWarning(proceed = false) }) {
-                    Text("取消")
-                }
-            }
+            title = "温馨提示",
+            message = "每周五 14:00 - 22:00 该场馆暂停开放，预约无效！是否仍要继续查看？",
+            confirmText = "我知道了",
+            cancelText = "取消",
+            icon = Icons.Outlined.WarningAmber,
+            onConfirm = { controller.dismissFridayCloseWarning(proceed = true) }
         )
     }
 }
@@ -661,45 +651,26 @@ private fun SeatBookingSheet(
     onOpenOfficialWeb: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val dark = androidx.compose.foundation.isSystemInDarkTheme()
     val venue = state.activeVenue ?: return
     val page = state.pageData
     val hasVisualMap = page?.seatMap?.isRenderable == true
     var showMapMode by remember(venue.id, hasVisualMap) { mutableStateOf(hasVisualMap) }
     var inspectedListSeat by remember(venue.id) { mutableStateOf<com.mju.campus.data.reserve.ReserveSeat?>(null) }
 
-    ModalBottomSheet(
+    GlassBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = if (dark) Color(0xFF141824) else Color(0xFFF7F9FE)
+        title = venue.venueName,
+        subtitle = "选择日期与连续时段，然后点选空闲座位",
+        trailing = {
+            GlassTextButton(text = "官方网页", onClick = onOpenOfficialWeb)
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(venue.venueName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        "选择日期与连续时段，然后点选空闲座位",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    GlassTextButton(text = "官方网页", onClick = onOpenOfficialWeb)
-                    IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, contentDescription = "关闭") }
-                }
-            }
 
             if (state.pageLoading || page == null) {
                 Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
@@ -752,16 +723,26 @@ private fun SeatBookingSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val availCount = page.seatList.count { seat ->
-                        val avail = state.seatAvailability[seat.id]
-                        if (state.seatAvailability.isEmpty()) seat.status == 0 else avail == true
+                    val availCount = if (state.seatAvailabilityLoaded) {
+                        page.seatList.count { seat ->
+                            seat.status == 0 && state.seatAvailability[seat.id] == true
+                        }
+                    } else 0
+                    val occupiedCount = if (state.seatAvailabilityLoaded) {
+                        (page.seatList.size - availCount).coerceAtLeast(0)
+                    } else 0
+                    val seatHeading = when {
+                        state.seatsLoading -> "正在查询空闲座位…"
+                        state.seatAvailabilityError != null -> "座位状态同步失败"
+                        !state.seatAvailabilityLoaded -> "请选择预约时段查看空闲座位"
+                        else -> "选择座位（可选 $availCount · 不可选 $occupiedCount）"
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            "选择座位（空闲 $availCount / ${page.seatList.size}）",
+                            seatHeading,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -787,13 +768,44 @@ private fun SeatBookingSheet(
                     }
                 }
 
+                state.seatAvailabilityError?.let { errMsg ->
+                    GlassCard(
+                        tint = LiquidColors.Red,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                "无法获取实时占用状态：$errMsg",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = LiquidColors.Red,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            GlassChip(
+                                label = "重试",
+                                selected = true,
+                                accent = LiquidColors.Red,
+                                onClick = controller::retrySeatAvailability
+                            )
+                        }
+                    }
+                }
+
+                val seatMap = page.seatMap
                 if (page.seatList.isEmpty() && !hasVisualMap) {
                     Text("未返回座位列表，请使用右上角「官方网页」选座", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else if (showMapMode && page.seatMap != null && page.seatMap.isRenderable) {
+                } else if (showMapMode && seatMap != null && seatMap.isRenderable) {
                     ReserveSeatMapView(
-                        seatMap = page.seatMap,
+                        seatMap = seatMap,
                         seatList = page.seatList,
                         seatAvailability = state.seatAvailability,
+                        availabilityLoaded = state.seatAvailabilityLoaded,
+                        seatsLoading = state.seatsLoading,
                         selectedSeatId = state.selectedSeatId,
                         onSelectSeat = { sid -> controller.selectSeat(sid) }
                     )
@@ -802,59 +814,107 @@ private fun SeatBookingSheet(
                         page.seatList.chunked(4).forEach { rowSeats ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 rowSeats.forEach { seat ->
-                                    val available = if (state.seatAvailability.isEmpty()) {
-                                        seat.status == 0
-                                    } else {
-                                        state.seatAvailability[seat.id] == true
+                                    val visual = resolveSeatVisualState(
+                                        seatId = seat.id,
+                                        seatStatus = seat.status,
+                                        seatAvailability = state.seatAvailability,
+                                        availabilityLoaded = state.seatAvailabilityLoaded,
+                                        seatsLoading = state.seatsLoading,
+                                        selectedSeatId = state.selectedSeatId
+                                    )
+                                    val selected = visual == SeatVisualState.SELECTED
+                                    val available = visual == SeatVisualState.AVAILABLE
+                                    val blocked = visual == SeatVisualState.OCCUPIED || visual == SeatVisualState.DISABLED
+                                    val bg = when (visual) {
+                                        SeatVisualState.SELECTED -> LiquidColors.Blue
+                                        SeatVisualState.AVAILABLE -> LiquidColors.Mint.copy(alpha = 0.14f)
+                                        SeatVisualState.OCCUPIED -> LiquidColors.Red.copy(alpha = 0.08f)
+                                        SeatVisualState.DISABLED -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                        SeatVisualState.PENDING -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
                                     }
-                                    val selected = state.selectedSeatId == seat.id
-                                    val bg = when {
-                                        selected -> LiquidColors.Blue
-                                        available -> LiquidColors.Mint.copy(alpha = 0.14f)
-                                        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                    val borderColor = when (visual) {
+                                        SeatVisualState.SELECTED -> Color.White.copy(alpha = 0.65f)
+                                        SeatVisualState.AVAILABLE -> LiquidColors.Mint.copy(alpha = 0.40f)
+                                        SeatVisualState.OCCUPIED -> LiquidColors.Red.copy(alpha = 0.28f)
+                                        SeatVisualState.DISABLED -> MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                        SeatVisualState.PENDING -> MaterialTheme.colorScheme.outline.copy(alpha = 0.20f)
                                     }
-                                    val fg = when {
-                                        selected -> Color.White
-                                        available -> MaterialTheme.colorScheme.onSurface
-                                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                    val fg = when (visual) {
+                                        SeatVisualState.SELECTED -> Color.White
+                                        SeatVisualState.AVAILABLE -> MaterialTheme.colorScheme.onSurface
+                                        SeatVisualState.OCCUPIED -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f)
+                                        SeatVisualState.DISABLED -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                                        SeatVisualState.PENDING -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                                     }
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(40.dp)
+                                            .height(44.dp)
                                             .clip(RoundedCornerShape(10.dp))
                                             .background(bg)
                                             .border(
                                                 width = if (selected) 1.5.dp else 0.75.dp,
-                                                color = if (selected) Color.White.copy(alpha = 0.6f)
-                                                else if (available) LiquidColors.Mint.copy(alpha = 0.35f)
-                                                else Color.Transparent,
+                                                color = borderColor,
                                                 shape = RoundedCornerShape(10.dp)
                                             )
                                             .clickable {
                                                 inspectedListSeat = seat
-                                                if (available) controller.selectSeat(seat.id)
+                                                if (available || selected) controller.selectSeat(seat.id)
                                             },
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text(
-                                            seat.seatName,
-                                            fontSize = 12.sp,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            color = fg,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
                                             modifier = Modifier.padding(horizontal = 4.dp)
-                                        )
+                                        ) {
+                                            Text(
+                                                seat.seatName,
+                                                fontSize = 12.sp,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                color = fg,
+                                                textDecoration = if (blocked) TextDecoration.LineThrough else TextDecoration.None,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (blocked) {
+                                                Text(
+                                                    if (visual == SeatVisualState.OCCUPIED) "已占" else "停用",
+                                                    fontSize = 9.sp,
+                                                    color = if (visual == SeatVisualState.OCCUPIED) LiquidColors.Red.copy(alpha = 0.78f) else fg,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                                 repeat(4 - rowSeats.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
                         inspectedListSeat?.let { s ->
-                            val avail = if (state.seatAvailability.isEmpty()) s.status == 0 else state.seatAvailability[s.id] == true
+                            val visual = resolveSeatVisualState(
+                                seatId = s.id,
+                                seatStatus = s.status,
+                                seatAvailability = state.seatAvailability,
+                                availabilityLoaded = state.seatAvailabilityLoaded,
+                                seatsLoading = state.seatsLoading,
+                                selectedSeatId = state.selectedSeatId
+                            )
+                            val tint = when (visual) {
+                                SeatVisualState.SELECTED -> LiquidColors.Blue
+                                SeatVisualState.AVAILABLE -> LiquidColors.Mint
+                                SeatVisualState.OCCUPIED -> LiquidColors.Red
+                                SeatVisualState.DISABLED -> LiquidColors.Orange
+                                SeatVisualState.PENDING -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                            val statusText = when (visual) {
+                                SeatVisualState.SELECTED -> "已选定"
+                                SeatVisualState.AVAILABLE -> "可预约"
+                                SeatVisualState.OCCUPIED -> "已被预约 · 不可选"
+                                SeatVisualState.DISABLED -> "维护停用 · 不可选"
+                                SeatVisualState.PENDING -> "正在同步状态…"
+                            }
                             GlassCard(
-                                tint = if (avail) LiquidColors.Blue else LiquidColors.Orange,
+                                tint = tint,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -871,10 +931,10 @@ private fun SeatBookingSheet(
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     Text(
-                                        if (avail) "可预约" else "已被占用",
+                                        statusText,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (avail) LiquidColors.Mint else LiquidColors.Orange
+                                        color = tint
                                     )
                                 }
                             }
@@ -887,11 +947,13 @@ private fun SeatBookingSheet(
                 GlassButton(
                     text = when {
                         state.bookingBusy -> "正在提交预约…"
+                        state.seatsLoading -> "正在查询座位状态…"
                         chosenSeatName != null -> "确认预约 $chosenSeatName 座位"
                         else -> "请先点选一个空闲座位"
                     },
                     primary = true,
-                    enabled = !state.bookingBusy && state.selectedSeatId != null && state.selectedPeriods.isNotEmpty(),
+                    enabled = !state.bookingBusy && !state.seatsLoading && state.seatAvailabilityLoaded &&
+                        state.selectedSeatId != null && state.selectedPeriods.isNotEmpty(),
                     onClick = controller::submitSeatBooking,
                     modifier = Modifier.fillMaxWidth()
                 )

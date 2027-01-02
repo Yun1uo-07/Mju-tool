@@ -1,22 +1,19 @@
 package com.mju.campus.ui.campus
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.EventNote
@@ -31,11 +28,11 @@ import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Shower
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -49,26 +46,38 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.mju.campus.feature.campus.CampusOverview
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassSectionLabel
-import com.mju.campus.ui.theme.LiquidColors
-import com.mju.campus.ui.theme.LiquidTopBar
+import com.mju.design.theme.GlassBadge
+import com.mju.design.theme.GlassBadgeTone
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassButtonSize
+import com.mju.design.theme.GlassButtonVariant
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassSectionLabel
+import com.mju.design.theme.GlassSurfaceLevel
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.LocalAppAppearance
+import com.mju.design.theme.LocalMjuBottomBarInset
+import com.mju.design.theme.LocalMjuSemanticColors
+import com.mju.design.theme.MjuPageScaffold
+import com.mju.design.theme.MjuRadius
+import com.mju.design.theme.MjuSpacing
+import com.mju.design.theme.tabular
 
 private fun fmtNum(v: Double): String =
     if (v == v.toLong().toDouble()) "%.0f".format(v) else "%.2f".format(v)
 
 /**
  * 「校园」功能聚合中心：
- * 1. 顶部置顶「驿站取件 · 一秒亮码」快捷大卡（五平台身份码 + 待取件数）；
- * 2. 「宿舍生活」2×2 实时状态 Bento 磁贴（电费 / 洗浴 / 洗衣机 / 直饮水）；
- * 3. 「学业与校园」整洁双列入口（校园地图 / 成绩学业 / 考试安排 / 空闲教室 / 课程笔记 / 综测计算 / 教务服务）。
+ * 1. 顶部置顶「驿站取件 + 校园通行码」双亮码 HERO 折射主卡（五平台身份码 + 进出校门动态通行码）；
+ * 2. 「宿舍生活」2×2 实时状态 Bento 磁贴（电费 / 洗浴 / 洗衣机 / 直饮水）+ 充电桩横卡；
+ * 3. 「学业与校园」整洁双列入口（校园地图 / 图书馆预约 / 成绩学业 / 考试安排 / 空闲教室 / 课程笔记 / 综测计算 / 教务服务）。
  */
 @Composable
 fun CampusHubScreen(
     overview: CampusOverview,
     onOpenPickup: () -> Unit,
+    onOpenPassCode: () -> Unit,
     onOpenElectricity: () -> Unit,
     onOpenShower: () -> Unit,
     onOpenWasher: () -> Unit,
@@ -84,6 +93,7 @@ fun CampusHubScreen(
     onOpenServices: () -> Unit
 ) {
     val pickupSummary by overview.pickupSummary.collectAsState()
+    val passCodeSummary by overview.passCodeSummary.collectAsState()
     val chargerSummary by overview.chargerSummary.collectAsState()
     val whqConfig by overview.whqConfig.collectAsState()
     val showerConfig by overview.showerConfig.collectAsState()
@@ -95,112 +105,164 @@ fun CampusHubScreen(
     val exams by overview.exams.collectAsState()
     val notes by overview.notes.collectAsState()
     val settings by overview.settings.collectAsState()
+    val semantic = LocalMjuSemanticColors.current
+    val bottomBarInset = LocalMjuBottomBarInset.current
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            LiquidTopBar(
-                title = "校园",
-                subtitle = "驿站取件 · 宿舍生活 · 学业工具"
-            )
-        }
+    MjuPageScaffold(
+        title = "校园",
+        subtitle = "通行码 · 驿站取件 · 宿舍生活 · 学业工具"
     ) { pad ->
         Column(
             modifier = Modifier
                 .padding(pad)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = MjuSpacing.screenHorizontal)
+                .padding(top = MjuSpacing.xs, bottom = MjuSpacing.bottomSafe + bottomBarInset),
+            verticalArrangement = Arrangement.spacedBy(MjuSpacing.sectionGap)
         ) {
-            // ── 置顶快捷主卡：驿站取件一秒亮码 ──
-            GlassCard(
-                tint = LiquidColors.Orange,
-                contentPadding = PaddingValues(18.dp),
-                onClick = onOpenPickup
+            // ── 置顶双亮码 HERO 折射主卡：驿站取件 + 校园通行码 ──
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(MjuSpacing.md)
             ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                GlassCard(
+                    modifier = Modifier.weight(1f),
+                    level = GlassSurfaceLevel.HERO,
+                    shape = MjuRadius.lgShape,
+                    tint = LiquidColors.Orange,
+                    contentPadding = PaddingValues(14.dp),
+                    haptic = true,
+                    onClick = onOpenPickup
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(54.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(LiquidColors.Orange, Color(0xFFFF5E3A))
-                                )
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Outlined.QrCode2,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(30.dp)
-                        )
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(MjuRadius.smShape)
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(LiquidColors.Orange, Color(0xFFFF5E3A))
+                                        )
+                                    )
+                                    .border(0.85.dp, Color.White.copy(alpha = 0.42f), MjuRadius.smShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Outlined.QrCode2,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                            GlassBadge(
+                                text = if (pickupSummary.waitPickupCount > 0) "${pickupSummary.waitPickupCount} 待取" else "亮码",
+                                tone = if (pickupSummary.waitPickupCount > 0) GlassBadgeTone.DANGER else GlassBadgeTone.WARNING
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 "驿站取件",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
                             )
-                            if (pickupSummary.waitPickupCount > 0) {
-                                Box(
-                                    Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(LiquidColors.Red.copy(alpha = 0.16f))
-                                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        "${pickupSummary.waitPickupCount} 件待取",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = LiquidColors.Red
-                                    )
-                                }
-                            }
+                            Text(
+                                if (pickupSummary.loggedInCount > 0) {
+                                    "已绑 ${pickupSummary.loggedInCount}/5 平台"
+                                } else {
+                                    "五平台身份码"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        Text(
-                            if (pickupSummary.loggedInCount > 0) {
-                                "已绑定 ${pickupSummary.loggedInCount}/5 平台 · 点击一秒亮出身份码"
-                            } else {
-                                "聚合菜鸟 / 拼多多 / 京东 / 顺丰 / 如意邻里身份码"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(LiquidColors.Orange)
-                            .padding(horizontal = 13.dp, vertical = 7.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            "亮码",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
+                }
+
+                val passAccent = if (passCodeSummary.expired) semantic.danger else Color(0xFF35AE81)
+                GlassCard(
+                    modifier = Modifier.weight(1f),
+                    level = GlassSurfaceLevel.HERO,
+                    shape = MjuRadius.lgShape,
+                    tint = passAccent,
+                    contentPadding = PaddingValues(14.dp),
+                    haptic = true,
+                    onClick = onOpenPassCode
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(MjuRadius.smShape)
+                                    .background(
+                                        Brush.linearGradient(
+                                            if (passCodeSummary.expired) {
+                                                listOf(semantic.danger, Color(0xFFD9382E))
+                                            } else {
+                                                listOf(Color(0xFF35AE81), Color(0xFF1F8E68))
+                                            }
+                                        )
+                                    )
+                                    .border(0.85.dp, Color.White.copy(alpha = 0.42f), MjuRadius.smShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Outlined.VerifiedUser,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(23.dp)
+                                )
+                            }
+                            GlassBadge(
+                                text = when {
+                                    passCodeSummary.expired -> "已到期"
+                                    passCodeSummary.ready -> "绿码"
+                                    else -> "亮码"
+                                },
+                                tone = when {
+                                    passCodeSummary.expired -> GlassBadgeTone.DANGER
+                                    passCodeSummary.ready -> GlassBadgeTone.SUCCESS
+                                    else -> GlassBadgeTone.ACCENT
+                                }
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "校园通行码",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                            Text(
+                                when {
+                                    passCodeSummary.realName.isNotBlank() -> "${passCodeSummary.realName} · 动态刷新"
+                                    else -> "进出校门一秒亮码"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
 
-            // ── 分区 1：宿舍生活（2×2 实时状态 Bento 磁贴）──
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // ── 分区 1：宿舍生活（2×2 实时状态 Bento 磁贴 + 充电桩横卡）──
+            Column(verticalArrangement = Arrangement.spacedBy(MjuSpacing.md)) {
                 GlassSectionLabel("宿舍生活")
 
                 val elecVal = whqConfig.lastBalance?.let { "${fmtNum(it)} 度" }
@@ -220,13 +282,15 @@ fun CampusHubScreen(
                     else -> "趣智校园洗浴"
                 }
 
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MjuSpacing.md)) {
                     DormBentoTile(
                         title = "宿舍电费",
                         value = elecVal,
                         subtitle = elecSub,
                         icon = Icons.Outlined.Bolt,
-                        accent = if (elecLow) LiquidColors.Red else LiquidColors.Orange,
+                        accent = if (elecLow) semantic.danger else LiquidColors.Orange,
+                        highlightBadge = if (elecLow) "偏低" else null,
+                        badgeTone = GlassBadgeTone.DANGER,
                         onClick = onOpenElectricity,
                         modifier = Modifier.weight(1f)
                     )
@@ -236,12 +300,19 @@ fun CampusHubScreen(
                         subtitle = showerSub,
                         icon = Icons.Outlined.Shower,
                         accent = if (showerRunning) LiquidColors.Orange else LiquidColors.Teal,
+                        highlightBadge = if (showerRunning) "供水中" else null,
+                        badgeTone = GlassBadgeTone.WARNING,
                         onClick = onOpenShower,
                         modifier = Modifier.weight(1f)
                     )
                 }
 
                 val useLeshuang = washerPlatform == "leshuang" || (!washerConfig.isLoggedIn && leshuangConfig.isBound)
+                val washerRunning = if (useLeshuang) {
+                    leshuangConfig.activeOrder != null
+                } else {
+                    washerConfig.isLoggedIn && washerConfig.lastStatusCode == 2 && washerConfig.lastLeftMinutes > 0
+                }
                 val washerVal = if (useLeshuang) {
                     when {
                         leshuangConfig.activeOrder != null -> "运行中"
@@ -266,13 +337,15 @@ fun CampusHubScreen(
                     ?: if (waterConfig.isBound) "待刷新" else "未绑定"
                 val waterSub = if (waterConfig.isBound) waterConfig.displayTitle else "余额与用水流水"
 
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MjuSpacing.md)) {
                     DormBentoTile(
                         title = "宿舍洗衣机",
                         value = washerVal,
                         subtitle = washerSub,
                         icon = Icons.Outlined.LocalLaundryService,
                         accent = LiquidColors.Blue,
+                        highlightBadge = if (washerRunning) "洗衣中" else null,
+                        badgeTone = GlassBadgeTone.ACCENT,
                         onClick = onOpenWasher,
                         modifier = Modifier.weight(1f)
                     )
@@ -281,7 +354,7 @@ fun CampusHubScreen(
                         value = waterVal,
                         subtitle = waterSub,
                         icon = Icons.Outlined.WaterDrop,
-                        accent = LiquidColors.Mint,
+                        accent = semantic.success,
                         onClick = onOpenWater,
                         modifier = Modifier.weight(1f)
                     )
@@ -289,10 +362,10 @@ fun CampusHubScreen(
 
                 // 校园电动自行车充电桩（免登直达支付宝 / 项目组只读缓存实时空闲）
                 val chargerAccent = when {
-                    chargerSummary.isExpired -> LiquidColors.Red
-                    chargerSummary.knownIdleCount != null && chargerSummary.knownIdleCount!! > 0 -> LiquidColors.Mint
+                    chargerSummary.isExpired -> semantic.danger
+                    chargerSummary.knownIdleCount != null && chargerSummary.knownIdleCount!! > 0 -> semantic.success
                     chargerSummary.isBound -> LiquidColors.Teal
-                    else -> LiquidColors.Mint
+                    else -> semantic.success
                 }
                 val chargerValue = when {
                     chargerSummary.isExpired -> "已过期"
@@ -311,33 +384,28 @@ fun CampusHubScreen(
                     else -> "校内 4 片区 23 台桩 · 一键跳支付宝查空闲"
                 }
                 GlassCard(
+                    shape = MjuRadius.mdShape,
                     tint = chargerAccent,
-                    contentPadding = PaddingValues(horizontal = 15.dp, vertical = 13.dp),
+                    contentPadding = PaddingValues(horizontal = MjuSpacing.lg, vertical = MjuSpacing.cardCompact),
+                    haptic = true,
                     onClick = onOpenCharger
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(MjuSpacing.md)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(13.dp))
-                                .background(chargerAccent.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Outlined.EvStation,
-                                contentDescription = null,
-                                tint = chargerAccent,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
+                        GlassIconContainer(
+                            icon = Icons.Outlined.EvStation,
+                            accent = chargerAccent,
+                            size = 40.dp,
+                            iconSize = 21.dp,
+                            shape = MjuRadius.smShape
+                        )
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 "校园充电桩",
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
@@ -348,30 +416,21 @@ fun CampusHubScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(chargerAccent.copy(alpha = 0.16f))
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                chargerValue,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = chargerAccent
-                            )
-                        }
+                        GlassBadge(
+                            text = chargerValue,
+                            customColor = chargerAccent
+                        )
                     }
                 }
             }
 
             // ── 分区 2：学业与校园（整洁双列卡片网格）──
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(MjuSpacing.md)) {
                 GlassSectionLabel("学业与校园")
 
                 val pendingNotes = notes.count { !it.done }
                 val tools = listOf(
-                    ToolEntry("校园地图", "离线导航与教室定位", Icons.Outlined.Map, LiquidColors.Mint, onOpenMap),
+                    ToolEntry("校园地图", "离线导航与教室定位", Icons.Outlined.Map, semantic.success, onOpenMap),
                     ToolEntry("图书馆预约", "座位 · 空间 · 扫码落座", Icons.Outlined.LocalLibrary, LiquidColors.Teal, onOpenReserve),
                     ToolEntry(
                         "成绩与学业",
@@ -400,7 +459,7 @@ fun CampusHubScreen(
                 )
 
                 tools.chunked(2).forEach { pair ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MjuSpacing.md)) {
                         pair.forEach { entry ->
                             ToolCompactTile(entry = entry, modifier = Modifier.weight(1f))
                         }
@@ -423,6 +482,27 @@ private data class ToolEntry(
 )
 
 @Composable
+private fun GlassIconContainer(
+    icon: ImageVector,
+    accent: Color,
+    size: androidx.compose.ui.unit.Dp,
+    iconSize: androidx.compose.ui.unit.Dp,
+    shape: androidx.compose.ui.graphics.Shape
+) {
+    val dark = LocalAppAppearance.current.isDark
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(shape)
+            .background(accent.copy(alpha = if (dark) 0.22f else 0.14f))
+            .border(0.75.dp, accent.copy(alpha = if (dark) 0.36f else 0.26f), shape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(iconSize))
+    }
+}
+
+@Composable
 private fun DormBentoTile(
     title: String,
     value: String,
@@ -430,46 +510,54 @@ private fun DormBentoTile(
     icon: ImageVector,
     accent: Color,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    highlightBadge: String? = null,
+    badgeTone: GlassBadgeTone = GlassBadgeTone.ACCENT
 ) {
     GlassCard(
         modifier = modifier,
+        shape = MjuRadius.mdShape,
         tint = accent,
-        contentPadding = PaddingValues(14.dp),
+        contentPadding = PaddingValues(MjuSpacing.cardCompact),
+        haptic = true,
         onClick = onClick
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(MjuSpacing.sm)) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
-                }
-                Text(
-                    title,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.Medium
+                GlassIconContainer(
+                    icon = icon,
+                    accent = accent,
+                    size = 36.dp,
+                    iconSize = 19.dp,
+                    shape = CircleShape
                 )
+                if (highlightBadge != null) {
+                    GlassBadge(text = highlightBadge, tone = badgeTone)
+                } else {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             Text(
                 value,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.tabular(),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                subtitle,
+                if (highlightBadge != null) "$title · $subtitle" else subtitle,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -486,22 +574,22 @@ private fun ToolCompactTile(
 ) {
     GlassCard(
         modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 13.dp),
+        shape = MjuRadius.mdShape,
+        contentPadding = PaddingValues(horizontal = MjuSpacing.cardCompact, vertical = MjuSpacing.md),
+        haptic = true,
         onClick = entry.onClick
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(entry.accent.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(entry.icon, contentDescription = null, tint = entry.accent, modifier = Modifier.size(20.dp))
-            }
+            GlassIconContainer(
+                icon = entry.icon,
+                accent = entry.accent,
+                size = 38.dp,
+                iconSize = 20.dp,
+                shape = MjuRadius.xsShape
+            )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     entry.title,

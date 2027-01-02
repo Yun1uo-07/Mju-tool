@@ -10,7 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,22 +27,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -61,12 +54,17 @@ import com.mju.campus.data.reserve.ReserveController
 import com.mju.campus.data.reserve.ReserveRoom
 import com.mju.campus.data.reserve.ReserveRoomType
 import com.mju.campus.data.reserve.ReserveUiState
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassChip
-import com.mju.campus.ui.theme.GlassTextButton
-import com.mju.campus.ui.theme.GlassTextField
-import com.mju.campus.ui.theme.LiquidColors
+import com.mju.design.theme.GlassBottomSheet
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassButtonSize
+import com.mju.design.theme.GlassButtonVariant
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassChip
+import com.mju.design.theme.GlassDialog
+import com.mju.design.theme.GlassIconButton
+import com.mju.design.theme.GlassTextButton
+import com.mju.design.theme.GlassTextField
+import com.mju.design.theme.LiquidColors
 import java.time.DayOfWeek
 import java.time.LocalDate
 
@@ -85,8 +83,6 @@ fun ReserveRoomApplySheet(
     onOpenOfficialWeb: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val dark = isSystemInDarkTheme()
     val context = LocalContext.current
     val venue = state.activeApplyVenue ?: return
     val page = state.applyPageData
@@ -117,48 +113,24 @@ fun ReserveRoomApplySheet(
         }
     }
 
-    ModalBottomSheet(
+    GlassBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = if (dark) Color(0xFF141824) else Color(0xFFF7F9FE)
+        title = "${venue.venueName} · ${if (isMaker) "特色空间" else "研讨空间"}",
+        subtitle = if (isMaker) {
+            "周三/周五 14:30~16:30 开放 · 至少 3 人 · 需上传申请表"
+        } else {
+            "选日期与单个时段 · 至少 3 人 · 提交后进入审核"
+        },
+        trailing = {
+            GlassTextButton(text = "官方网页", onClick = onOpenOfficialWeb)
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 顶部标题栏
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = "${venue.venueName} · ${if (isMaker) "特色空间" else "研讨空间"}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = if (isMaker) {
-                            "周三/周五 14:30~16:30 开放 · 至少 3 人 · 需上传申请表"
-                        } else {
-                            "选日期与单个时段 · 至少 3 人 · 提交后进入审核"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    GlassTextButton(text = "官方网页", onClick = onOpenOfficialWeb)
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Outlined.Close, contentDescription = "关闭")
-                    }
-                }
-            }
 
             if (state.applyPageLoading || page == null) {
                 Box(
@@ -456,38 +428,19 @@ fun ReserveRoomApplySheet(
     state.applyResultDialog?.let { res ->
         val chosenRoomName = selectedRoom?.roomName.orEmpty()
         val fullPlace = listOf(venue.venueName, chosenRoomName).filter { it.isNotBlank() }.joinToString(" · ")
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = controller::dismissApplyResultDialog,
-            icon = {
-                Icon(
-                    imageVector = if (res.ok) Icons.Outlined.CheckCircle else Icons.Outlined.WarningAmber,
-                    contentDescription = null,
-                    tint = if (res.ok) LiquidColors.Mint else LiquidColors.Red
-                )
-            },
-            title = {
-                Text(if (res.ok) "申请已提交" else "申请未通过")
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(res.message, style = MaterialTheme.typography.bodyMedium)
-                    if (res.ok) {
-                        Text(
-                            text = "空间：$fullPlace\n时间：${state.applySelectedDate} ${state.applySelectedPeriod}\n状态：待管理员审核（可在「预约记录」查看进度）",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = controller::dismissApplyResultDialog) {
-                    Text(if (res.ok) "完成" else "知道了")
-                }
-            },
-            dismissButton = if (res.ok) {
-                {
-                    TextButton(
+            title = if (res.ok) "申请已提交" else "申请未通过",
+            icon = if (res.ok) Icons.Outlined.CheckCircle else Icons.Outlined.WarningAmber,
+            iconTint = if (res.ok) LiquidColors.Mint else LiquidColors.Red,
+            actions = {
+                if (res.ok) {
+                    GlassButton(
+                        text = "加日历提醒",
+                        icon = Icons.Outlined.CalendarMonth,
+                        variant = GlassButtonVariant.TONAL,
+                        size = GlassButtonSize.COMPACT,
+                        modifier = Modifier.weight(1.1f),
                         onClick = {
                             launchReserveCalendarReminder(
                                 context = context,
@@ -498,14 +451,28 @@ fun ReserveRoomApplySheet(
                                 description = "图书馆空间预约申请（请留意审核结果与准时签到）"
                             )
                         }
-                    ) {
-                        Icon(Icons.Outlined.CalendarMonth, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("加日历提醒")
-                    }
+                    )
                 }
-            } else null
-        )
+                GlassButton(
+                    text = if (res.ok) "完成" else "知道了",
+                    variant = GlassButtonVariant.PRIMARY,
+                    size = GlassButtonSize.COMPACT,
+                    modifier = Modifier.weight(1f),
+                    onClick = controller::dismissApplyResultDialog
+                )
+            }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(res.message, style = MaterialTheme.typography.bodyMedium)
+                if (res.ok) {
+                    Text(
+                        text = "空间：$fullPlace\n时间：${state.applySelectedDate} ${state.applySelectedPeriod}\n状态：待管理员审核（可在「预约记录」查看进度）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -667,10 +634,14 @@ private fun AttendeeInputRow(
                     }
                 }
                 if (canDelete) {
-                    IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                    GlassIconButton(
+                        onClick = onDelete,
+                        contentDescription = "删除成员",
+                        tint = LiquidColors.Red
+                    ) {
                         Icon(
                             Icons.Outlined.DeleteOutline,
-                            contentDescription = "删除成员",
+                            contentDescription = null,
                             tint = LiquidColors.Red,
                             modifier = Modifier.size(18.dp)
                         )
@@ -678,9 +649,10 @@ private fun AttendeeInputRow(
                 }
             }
         }
-        if (!entry.error.isNullOrBlank()) {
+        val entryError = entry.error
+        if (!entryError.isNullOrBlank()) {
             Text(
-                text = entry.error,
+                text = entryError,
                 style = MaterialTheme.typography.labelSmall,
                 color = LiquidColors.Red
             )

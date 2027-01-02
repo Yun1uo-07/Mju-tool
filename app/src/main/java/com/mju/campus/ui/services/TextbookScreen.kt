@@ -17,13 +17,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,13 +36,17 @@ import androidx.compose.ui.unit.dp
 import com.mju.campus.data.TermCalculator
 import com.mju.campus.data.jwglxt.TextbookItem
 import com.mju.campus.feature.academic.EnrolmentFeature
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassChip
-import com.mju.campus.ui.theme.GlassIconButton
-import com.mju.campus.ui.theme.GlassTextField
-import com.mju.campus.ui.theme.LiquidColors
-import com.mju.campus.ui.theme.LiquidTopBar
+import com.mju.design.theme.GlassBadge
+import com.mju.design.theme.GlassBadgeTone
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassChip
+import com.mju.design.theme.GlassConfirmDialog
+import com.mju.design.theme.GlassIconButton
+import com.mju.design.theme.GlassTextField
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.MjuPageScaffold
+import com.mju.design.theme.MjuSpacing
+import com.mju.design.theme.tabular
 
 /**
  * 教材预订（原生）。
@@ -84,14 +85,18 @@ fun TextbookScreen(enrolment: EnrolmentFeature, onBack: () -> Unit) {
 
     LaunchedEffect(Unit) { reload() }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        topBar = {
-            LiquidTopBar(
-                title = "教材预订",
-                subtitle = term.label,
-                onBack = onBack
-            )
+    MjuPageScaffold(
+        title = "教材预订",
+        subtitle = term.label,
+        onBack = onBack,
+        trailing = {
+            GlassIconButton(
+                onClick = { if (!loading) reload() },
+                contentDescription = "刷新教材列表"
+            ) {
+                if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Icon(Icons.Filled.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+            }
         }
     ) { pad ->
         Column(
@@ -99,9 +104,9 @@ fun TextbookScreen(enrolment: EnrolmentFeature, onBack: () -> Unit) {
                 .padding(pad)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = MjuSpacing.screenHorizontal)
+                .padding(top = MjuSpacing.xs, bottom = MjuSpacing.bottomSafe),
+            verticalArrangement = Arrangement.spacedBy(MjuSpacing.md)
         ) {
             GlassCard(contentPadding = PaddingValues(14.dp)) {
                 Text(
@@ -130,9 +135,12 @@ fun TextbookScreen(enrolment: EnrolmentFeature, onBack: () -> Unit) {
                         label = "课程 / 教材名",
                         modifier = Modifier.weight(1f)
                     )
-                    GlassIconButton(onClick = { if (!loading) reload() }) {
+                    GlassIconButton(
+                        onClick = { if (!loading) reload() },
+                        contentDescription = "查询教材"
+                    ) {
                         if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else Icon(Icons.Filled.Search, contentDescription = "查询", tint = LiquidColors.Blue)
+                        else Icon(Icons.Filled.Search, contentDescription = null, tint = LiquidColors.Blue)
                     }
                     GlassChip(
                         label = "刷新",
@@ -200,7 +208,7 @@ fun TextbookScreen(enrolment: EnrolmentFeature, onBack: () -> Unit) {
                             if (price.isNotBlank()) {
                                 Text(
                                     price,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.tabular(),
                                     color = LiquidColors.Orange,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -208,11 +216,9 @@ fun TextbookScreen(enrolment: EnrolmentFeature, onBack: () -> Unit) {
                         }
                         Spacer(Modifier.width(10.dp))
                         Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                if (item.booked) "已预订" else "未预订",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (item.booked) LiquidColors.Mint else MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = FontWeight.Bold
+                            GlassBadge(
+                                text = if (item.booked) "已预订" else "未预订",
+                                tone = if (item.booked) GlassBadgeTone.SUCCESS else GlassBadgeTone.NEUTRAL
                             )
                             Spacer(Modifier.height(8.dp))
                             GlassChip(
@@ -231,44 +237,41 @@ fun TextbookScreen(enrolment: EnrolmentFeature, onBack: () -> Unit) {
     }
 
     confirmBook?.let { item ->
-        AlertDialog(
+        GlassConfirmDialog(
             onDismissRequest = { confirmBook = null },
-            title = { Text("确认预订") },
-            text = { Text("预订《${item.bookName}》？折后价 ${item.discountPrice.ifBlank { item.price }} 元。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmBook = null
-                    loading = true
-                    enrolment.bookTextbook(item) { out ->
-                        loading = false
-                        status = out.message
-                        isError = !out.success
-                        reload()
-                    }
-                }) { Text("确认预订") }
-            },
-            dismissButton = { TextButton(onClick = { confirmBook = null }) { Text("取消") } }
+            title = "确认预订",
+            message = "预订《${item.bookName}》？折后价 ${item.discountPrice.ifBlank { item.price }} 元。",
+            confirmText = "确认预订",
+            onConfirm = {
+                confirmBook = null
+                loading = true
+                enrolment.bookTextbook(item) { out ->
+                    loading = false
+                    status = out.message
+                    isError = !out.success
+                    reload()
+                }
+            }
         )
     }
 
     confirmUnbook?.let { item ->
-        AlertDialog(
+        GlassConfirmDialog(
             onDismissRequest = { confirmUnbook = null },
-            title = { Text("确认退订") },
-            text = { Text("退订《${item.bookName}》？") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmUnbook = null
-                    loading = true
-                    enrolment.unbookTextbook(item) { out ->
-                        loading = false
-                        status = out.message
-                        isError = !out.success
-                        reload()
-                    }
-                }) { Text("确认退订", color = LiquidColors.Red) }
-            },
-            dismissButton = { TextButton(onClick = { confirmUnbook = null }) { Text("取消") } }
+            title = "确认退订",
+            message = "退订《${item.bookName}》？",
+            confirmText = "确认退订",
+            destructive = true,
+            onConfirm = {
+                confirmUnbook = null
+                loading = true
+                enrolment.unbookTextbook(item) { out ->
+                    loading = false
+                    status = out.message
+                    isError = !out.success
+                    reload()
+                }
+            }
         )
     }
 }

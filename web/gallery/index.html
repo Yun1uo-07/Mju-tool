@@ -70,7 +70,7 @@ footer{margin-top:48px;padding-top:20px;border-top:1px solid var(--line);color:v
 </style>
 </head>
 <body>
-<!-- build: 2026-12-07 v0.19.7 screenshots retry -->
+<!-- build: 2027-01-02 v0.22.0 liquid glass & modular SDK screenshots -->
 <div class="wrap">
   <header>
     <div class="kicker">MjuCampus · Screenshot Index</div>
@@ -85,13 +85,17 @@ footer{margin-top:48px;padding-top:20px;border-top:1px solid var(--line);color:v
   </header>
 
   <section id="app">
-    <h2>App 界面</h2>
-    <p class="hint">课表、通知、笔记、成绩、综测、宿舍洗浴、洗衣机、直饮水、电费、7 款小组件与多镜像更新。</p>
+    <h2>App 界面（v0.22.0 强液态玻璃）</h2>
+    <p class="hint">全站 65 页强液态玻璃与悬浮通透底栏、置顶双亮码（驿站 + 校园通行码）、课表滑动切周、8 款桌面小组件与全校园生活服务。</p>
     <div class="grid">
-      <div class="card" onclick="show('shots/app/schedule.webp','课表')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/schedule.webp" alt="课表"></div><div class="cap">课表<small>周课表 · 单双周 · 课程笔记</small></div></div>
-      <div class="card" onclick="show('shots/app/notices.webp','通知中心')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/notices.webp" alt="通知中心"></div><div class="cap">通知中心<small>学习通公告 / 作业 / 考试</small></div></div>
+      <div class="card" onclick="show('shots/app/campus-hub-v22.webp','v0.22.0 校园中心 · 双亮码与悬浮底栏')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/campus-hub-v22.webp" alt="校园中心"></div><div class="cap">校园中心（浅色）<small>驿站 + 通行码双亮码 · 悬浮底栏</small></div></div>
+      <div class="card" onclick="show('shots/app/campus-dark-v22.webp','v0.22.0 校园中心 · 深色液态玻璃')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/campus-dark-v22.webp" alt="校园中心深色"></div><div class="cap">校园中心（深色）<small>深色强液态玻璃 · 宿舍 Bento</small></div></div>
+      <div class="card" onclick="show('shots/app/schedule.webp','v0.22.0 周课表 · 滑动切周')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/schedule.webp" alt="课表"></div><div class="cap">周课表（浅色）<small>滑动切周 · 单双周 · 实时状态</small></div></div>
+      <div class="card" onclick="show('shots/app/schedule-dark-v22.webp','v0.22.0 周课表 · 深色模式')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/schedule-dark-v22.webp" alt="课表深色"></div><div class="cap">周课表（深色）<small>深色液态玻璃 · 居中周次栏</small></div></div>
+      <div class="card" onclick="show('shots/app/profile.webp','v0.22.0 我的 · 主题与设置')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/profile.webp" alt="我的"></div><div class="cap">我的（浅色）<small>三档悬浮底栏 · 自定义课前提醒</small></div></div>
+      <div class="card" onclick="show('shots/app/profile-dark-v22.webp','v0.22.0 我的 · 深色模式')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/profile-dark-v22.webp" alt="我的深色"></div><div class="cap">我的（深色）<small>全站深浅多主题无缝切换</small></div></div>
+      <div class="card" onclick="show('shots/app/notices.webp','通知中心')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/notices.webp" alt="通知中心"></div><div class="cap">通知中心<small>学习通公告 / 作业 / 考试 / 错题本</small></div></div>
       <div class="card" onclick="show('shots/app/notes.webp','笔记')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/notes.webp" alt="笔记"></div><div class="cap">笔记<small>课程笔记 · 待办</small></div></div>
-      <div class="card" onclick="show('shots/app/profile.webp','我的')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/profile.webp" alt="我的"></div><div class="cap">我的<small>学习与校园服务入口</small></div></div>
       <div class="card" onclick="show('shots/app/grades.webp','成绩与绩点')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/grades.webp" alt="成绩与绩点"></div><div class="cap">成绩与绩点<small>学分绩点 · 加权平均</small></div></div>
       <div class="card" onclick="show('shots/app/comprehensive.webp','综测计算')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/comprehensive.webp" alt="综测计算"></div><div class="cap">综测计算<small>德育 / 智育 / 体育 / 美育 / 劳育</small></div></div>
       <div class="card" onclick="show('shots/app/electricity.webp','宿舍电费')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/app/electricity.webp" alt="宿舍电费"></div><div class="cap">宿舍电费<small>房间选择 · 余额 · 近 30 天用量</small></div></div>
@@ -123,6 +127,8 @@ footer{margin-top:48px;padding-top:20px;border-top:1px solid var(--line);color:v
     <h2>版本更新图与特性展示</h2>
     <p class="hint">Release 页与 README 使用的高清 Liquid Glass 视觉展示图。</p>
     <div class="grid wide banner">
+      <div class="card" onclick="show('shots/hero-fullstack-2026.webp','v0.22.0 全栈多端总览')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/hero-fullstack-2026.webp" alt="v0.22.0 全栈多端总览"></div><div class="cap">v0.22.0 全栈多端总览<small>11 纯 JVM SDK · 强液态玻璃 · 校园通行码 · 3D 室内地图</small></div></div>
+      <div class="card" onclick="show('shots/showcase-4in1-2026.webp','v0.22.0 全站强液态玻璃实景')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/showcase-4in1-2026.webp" alt="v0.22.0 全站强液态玻璃实景"></div><div class="cap">v0.22.0 全站强液态玻璃实景<small>65 页零裸控件 · 悬浮通透底栏 · 双亮码 · 滑动切周</small></div></div>
       <div class="card" onclick="show('shots/release-0.19.8.webp','v0.19.8 更新一览')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/release-0.19.8.webp" alt="v0.19.8 更新一览"></div><div class="cap">v0.19.8 更新一览<small>小依 × 乐爽双平台洗衣 · 8 路高速更新 · 签名保护</small></div></div>
       <div class="card" onclick="show('shots/leshuang-hub-0.19.8.webp','小依 × 乐爽双平台洗衣')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/leshuang-hub-0.19.8.webp" alt="小依 × 乐爽双平台洗衣"></div><div class="cap">小依 × 乐爽双平台洗衣<small>全校 107 台国内直连 · 楼层置顶 · 扫码付款与取衣闹钟</small></div></div>
       <div class="card" onclick="show('shots/fast-update-0.19.8.webp','中国区 8 路更新与签名预检')"><div class="imgbox"><img loading="lazy" decoding="async" src="shots/fast-update-0.19.8.webp" alt="中国区 8 路更新与签名预检"></div><div class="cap">中国区 8 路更新与签名预检<small>并发竞速 · 64KB 测速熔断 · SHA-256 签名校验</small></div></div>

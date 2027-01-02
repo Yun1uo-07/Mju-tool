@@ -3,7 +3,7 @@ package com.mju.campus.feature.academic
 import com.mju.campus.data.Exam
 import com.mju.campus.data.ExamRecord
 import com.mju.campus.data.TermSpec
-import com.mju.campus.data.jwglxt.AcademicQueryException
+import com.mju.sdk.jwgl.AcademicQueryException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.runBlocking

@@ -48,12 +48,12 @@ import com.mju.campus.data.pickup.CampusPickupStation
 import com.mju.campus.data.pickup.ExpressCarrier
 import com.mju.campus.data.pickup.ExpressCarrierResolver
 import com.mju.campus.data.pickup.PickupController
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassDivider
-import com.mju.campus.ui.theme.GlassSectionLabel
-import com.mju.campus.ui.theme.LiquidColors
-import com.mju.campus.ui.theme.LiquidTopBar
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassDivider
+import com.mju.design.theme.GlassSectionLabel
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.LiquidTopBar
 
 /**
  * 快递品牌矢量色卡 Logo 徽章（纯本地绘制，零网络图片依赖，深浅色模式下均清晰可辨）。

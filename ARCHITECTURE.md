@@ -1,6 +1,6 @@
 # 闽江校园通的界面与业务分工
 
-Android 客户端在现有 `:app` 模块内按功能拆分。Compose 页面收集状态并分发操作，功能层组织流程，数据和平台层执行网络请求、持久化及系统交互。
+Android 客户端采用 **多模块纯 JVM SDK + 独立设计系统库 + 分域 Repository 门面 + `:app` 壳工程** 分层架构。无 Android 依赖的校内协议与生活服务客户端已抽离至根目录 `sdk/` 下的 11 个独立纯 Kotlin 库（`:sdk:core`、`:sdk:cas`、`:sdk:passcode`、`:sdk:jwgl`、`:sdk:chaoxing`、`:sdk:library`、`:sdk:ai`、`:sdk:electricity`、`:sdk:water`、`:sdk:charger`、`:sdk:laundry`，统一支持 `publishToMavenLocal`），LiquidGlass 主题引擎与通用视觉/WebView 壳组件已抽离至独立 Android Library `:core:design`（详见 `sdk/README.md`）。`:app` 内的 `AppRepository` 作为统一门面，将本地持久化按业务域委托给 `data/repo/` 下的 5 个独立存储协作者（`ScheduleRepository`、`AcademicRepository`、`ChaoxingRepository`、`CampusServicesRepository`、`AppearanceWidgetRepository`），Compose 页面只收集状态并分发操作。`ArchitectureTest` 自动扫描所有 `:app` 分层及 `sdk/` 源码，硬性守护“页面不直连网络/SDK”与“纯 JVM SDK 零 Android 依赖”两条架构红线。
 
 下文相对路径均从 `app/src/main/java/com/mju/campus/` 开始。`ui/AppRoot.kt` 负责导航和分发依赖。`ui/MainViewModel.kt` 负责创建和释放功能对象、触发旧版凭据迁移。新页面只接收它实际使用的功能对象、状态和回调。
 

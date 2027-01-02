@@ -3,6 +3,7 @@ package com.mju.campus.feature.academic
 import com.mju.campus.data.Grade
 import com.mju.campus.data.TermSpec
 import com.mju.campus.data.jwglxt.*
+import com.mju.sdk.jwgl.AcademicQueryException
 import com.mju.campus.data.legacyExamHistory
 import com.mju.campus.data.mergeGrades
 import org.junit.Assert.*

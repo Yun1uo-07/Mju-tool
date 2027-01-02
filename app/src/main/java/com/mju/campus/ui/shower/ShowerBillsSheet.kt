@@ -32,11 +32,8 @@ import androidx.compose.material.icons.outlined.Shower
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,10 +54,15 @@ import com.mju.campus.data.shower.ShowerBillRecord
 import com.mju.campus.data.shower.ShowerController
 import com.mju.campus.data.shower.ShowerResult
 import com.mju.campus.data.shower.describe
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassChip
-import com.mju.campus.ui.theme.GlassDivider
-import com.mju.campus.ui.theme.LiquidColors
+import com.mju.design.theme.GlassBottomSheet
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassChip
+import com.mju.design.theme.GlassDivider
+import com.mju.design.theme.GlassIconButton
+import com.mju.design.theme.GlassSurfaceLevel
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.MjuRadius
+import com.mju.design.theme.tabular
 import kotlinx.coroutines.launch
 import java.time.YearMonth
 
@@ -77,7 +79,6 @@ fun ShowerBillsSheet(
     controller: ShowerController,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val currentMonth = remember { YearMonth.now() }
     val earliestMonth = remember { currentMonth.minusMonths(11) }
@@ -134,89 +135,69 @@ fun ShowerBillsSheet(
         records.filter { it.kind == ShowerBillKind.RECHARGE }.sumOf { it.amount.milli }
     }
 
-    ModalBottomSheet(
+    GlassBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        title = "洗浴账单与充值记录",
+        subtitle = "${selectedMonth.year} 年 ${selectedMonth.monthValue} 月 · 共 ${records.size} 笔流水",
+        trailing = {
+            GlassIconButton(
+                onClick = { if (!loading) load(selectedMonth) },
+                enabled = !loading,
+                tint = LiquidColors.Blue,
+                contentDescription = "刷新账单"
+            ) {
+                Icon(
+                    Icons.Outlined.Refresh,
+                    contentDescription = null,
+                    tint = LiquidColors.Blue,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.86f)
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 20.dp),
+                .fillMaxHeight(0.82f),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 标题栏
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Outlined.ReceiptLong,
-                        contentDescription = null,
-                        tint = LiquidColors.Blue,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Text(
-                        "洗浴账单与充值记录",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { if (!loading) load(selectedMonth) }) {
-                        Icon(
-                            Icons.Outlined.Refresh,
-                            contentDescription = "刷新账单",
-                            tint = LiquidColors.Blue
-                        )
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            Icons.Outlined.Close,
-                            contentDescription = "关闭",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
             // 月份切换 + 汇总卡
-            GlassCard(tint = LiquidColors.Blue, contentPadding = PaddingValues(14.dp)) {
+            GlassCard(
+                level = GlassSurfaceLevel.SUBTLE,
+                shape = MjuRadius.mdShape,
+                tint = LiquidColors.Blue,
+                contentPadding = PaddingValues(14.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    IconButton(
+                    GlassIconButton(
                         onClick = { if (selectedMonth > earliestMonth) selectedMonth = selectedMonth.minusMonths(1) },
-                        enabled = selectedMonth > earliestMonth
+                        enabled = selectedMonth > earliestMonth,
+                        contentDescription = "上个月"
                     ) {
-                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, contentDescription = "上个月")
+                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, contentDescription = null, modifier = Modifier.size(20.dp))
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             "${selectedMonth.year} 年 ${selectedMonth.monthValue} 月",
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleSmall.tabular(),
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             "共 ${records.size} 笔流水",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.tabular(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    IconButton(
+                    GlassIconButton(
                         onClick = { if (selectedMonth < currentMonth) selectedMonth = selectedMonth.plusMonths(1) },
-                        enabled = selectedMonth < currentMonth
+                        enabled = selectedMonth < currentMonth,
+                        contentDescription = "下个月"
                     ) {
-                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = "下个月")
+                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(20.dp))
                     }
                 }
 
@@ -237,7 +218,7 @@ fun ShowerBillsSheet(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             "-${Money.fromLi(totalConsumeLi).withSymbol()}",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMedium.tabular(),
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -251,7 +232,7 @@ fun ShowerBillsSheet(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             "+${Money.fromLi(totalRechargeLi).withSymbol()}",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMedium.tabular(),
                             fontWeight = FontWeight.Bold,
                             color = LiquidColors.Mint
                         )

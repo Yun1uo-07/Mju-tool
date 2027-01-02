@@ -8,8 +8,10 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
@@ -17,8 +19,8 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
@@ -51,6 +53,7 @@ import com.mju.campus.ui.grades.GradesScreen
 import com.mju.campus.ui.jiaowu.JiaowuScreen
 import com.mju.campus.ui.notes.NotesScreen
 import com.mju.campus.ui.onboarding.OnboardingScreen
+import com.mju.campus.ui.passcode.PassCodeScreen
 import com.mju.campus.ui.pickup.CampusExpressGuideScreen
 import com.mju.campus.ui.pickup.PickupScreen
 import com.mju.campus.ui.profile.ProfileScreen
@@ -64,9 +67,12 @@ import com.mju.campus.ui.map.MapScreen
 import com.mju.campus.ui.map.NavLiveState
 import com.mju.campus.ui.map.NavNotificationHelper
 import com.mju.campus.ui.map.NavigationIslandPill
-import com.mju.campus.ui.theme.LiquidBackground
-import com.mju.campus.ui.theme.LiquidBottomBar
-import com.mju.campus.ui.theme.LiquidTab
+import com.mju.design.theme.LiquidBackground
+import com.mju.design.theme.LiquidBottomBar
+import com.mju.design.theme.LiquidTab
+import com.mju.design.theme.LocalMjuBottomBarInset
+import com.mju.design.theme.LocalMjuReducedMotion
+import com.mju.design.theme.MjuSpacing
 import com.mju.campus.ui.water.WaterScreen
 import com.mju.campus.ui.washer.WasherScreen
 import com.mju.campus.ui.shower.ShowerScreen
@@ -147,78 +153,83 @@ fun AppRoot(
     val currentDestination = backStackEntry?.destination
     val mainTabs = remember { setOf("schedule", "campus", "chaoxing", "profile") }
     val showBottomBar = currentDestination?.route in mainTabs
+    val reducedMotion = LocalMjuReducedMotion.current
+    val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomBarInset = if (showBottomBar) navBarBottomPadding + 74.dp else 0.dp
 
     LiquidBackground(Modifier.fillMaxSize()) {
-        Scaffold(
-            containerColor = Color.Transparent,
-            contentWindowInsets = if (showBottomBar) WindowInsets(0, 0, 0, 0) else WindowInsets.navigationBars,
-            bottomBar = {
-                if (showBottomBar) {
-                    LiquidBottomBar(
-                        tabs = tabs,
-                        currentRoute = currentDestination?.route,
-                        onSelect = { route ->
-                            navController.navigate(route) {
-                                popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        }
-                    )
-                }
-            }
-        ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
+        CompositionLocalProvider(LocalMjuBottomBarInset provides bottomBarInset) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .then(if (showBottomBar) Modifier else Modifier.navigationBarsPadding())
+            ) {
                 NavHost(
                     navController = navController,
                     startDestination = "schedule",
                     modifier = Modifier.fillMaxSize(),
                     enterTransition = {
-                        val isTabSwitch = initialState.destination.route in mainTabs &&
-                            targetState.destination.route in mainTabs
-                        if (isTabSwitch) {
-                            fadeIn(tween(90, easing = FastOutSlowInEasing))
+                        if (reducedMotion) {
+                            fadeIn(tween(1))
                         } else {
-                            fadeIn(tween(180, easing = FastOutSlowInEasing)) +
-                                slideInHorizontally(
-                                    animationSpec = tween(210, easing = FastOutSlowInEasing),
-                                    initialOffsetX = { it / 16 }
-                                )
+                            val isTabSwitch = initialState.destination.route in mainTabs &&
+                                targetState.destination.route in mainTabs
+                            if (isTabSwitch) {
+                                fadeIn(tween(100, easing = FastOutSlowInEasing))
+                            } else {
+                                fadeIn(tween(190, easing = FastOutSlowInEasing)) +
+                                    slideInHorizontally(
+                                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                        initialOffsetX = { it / 16 }
+                                    )
+                            }
                         }
                     },
                     exitTransition = {
-                        val isTabSwitch = initialState.destination.route in mainTabs &&
-                            targetState.destination.route in mainTabs
-                        if (isTabSwitch) {
-                            fadeOut(tween(70))
+                        if (reducedMotion) {
+                            fadeOut(tween(1))
                         } else {
-                            fadeOut(tween(140))
+                            val isTabSwitch = initialState.destination.route in mainTabs &&
+                                targetState.destination.route in mainTabs
+                            if (isTabSwitch) {
+                                fadeOut(tween(75))
+                            } else {
+                                fadeOut(tween(140))
+                            }
                         }
                     },
                     popEnterTransition = {
-                        val isTabSwitch = initialState.destination.route in mainTabs &&
-                            targetState.destination.route in mainTabs
-                        if (isTabSwitch) {
-                            fadeIn(tween(90))
+                        if (reducedMotion) {
+                            fadeIn(tween(1))
                         } else {
-                            fadeIn(tween(170)) +
-                                slideInHorizontally(
-                                    animationSpec = tween(190, easing = FastOutSlowInEasing),
-                                    initialOffsetX = { -it / 18 }
-                                )
+                            val isTabSwitch = initialState.destination.route in mainTabs &&
+                                targetState.destination.route in mainTabs
+                            if (isTabSwitch) {
+                                fadeIn(tween(100))
+                            } else {
+                                fadeIn(tween(170)) +
+                                    slideInHorizontally(
+                                        animationSpec = tween(200, easing = FastOutSlowInEasing),
+                                        initialOffsetX = { -it / 18 }
+                                    )
+                            }
                         }
                     },
                     popExitTransition = {
-                        val isTabSwitch = initialState.destination.route in mainTabs &&
-                            targetState.destination.route in mainTabs
-                        if (isTabSwitch) {
-                            fadeOut(tween(70))
+                        if (reducedMotion) {
+                            fadeOut(tween(1))
                         } else {
-                            fadeOut(tween(140)) +
-                                slideOutHorizontally(
-                                    animationSpec = tween(180, easing = FastOutSlowInEasing),
-                                    targetOffsetX = { it / 16 }
-                                )
+                            val isTabSwitch = initialState.destination.route in mainTabs &&
+                                targetState.destination.route in mainTabs
+                            if (isTabSwitch) {
+                                fadeOut(tween(75))
+                            } else {
+                                fadeOut(tween(140)) +
+                                    slideOutHorizontally(
+                                        animationSpec = tween(190, easing = FastOutSlowInEasing),
+                                        targetOffsetX = { it / 16 }
+                                    )
+                            }
                         }
                     }
                 ) {
@@ -236,6 +247,7 @@ fun AppRoot(
                         CampusHubScreen(
                             overview = vm.overview,
                             onOpenPickup = { navController.navigate("pickup") },
+                            onOpenPassCode = { navController.navigate("passcode") },
                             onOpenElectricity = { navController.navigate("electricity") },
                             onOpenShower = { navController.navigate("shower") },
                             onOpenWasher = { navController.navigate("washer") },
@@ -365,9 +377,25 @@ fun AppRoot(
                     composable("washer") { WasherScreen(vm.laundry, onBack = { navController.popBackStack() }) }
                     composable("shower") { ShowerScreen(vm.bathing, onBack = { navController.popBackStack() }) }
                     composable("charger") { ChargerScreen(vm.chargerController, onBack = { navController.popBackStack() }) }
+                    composable("passcode") { PassCodeScreen(vm.passCode, onBack = { navController.popBackStack() }) }
                     composable("widget_studio") { WidgetStudioScreen(vm.preferences, onBack = { navController.popBackStack() }) }
                 }
             }
+        }
+
+        if (showBottomBar) {
+            LiquidBottomBar(
+                tabs = tabs,
+                currentRoute = currentDestination?.route,
+                onSelect = { route ->
+                    navController.navigate(route) {
+                        popUpTo(navController.graph.startDestinationId) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         }
 
         // 顶部灵动岛实时导航胶囊：仅在离开地图页（浏览课表/校园/通知/我的）时显示，
@@ -388,7 +416,7 @@ fun AppRoot(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
-                .padding(top = 4.dp)
+                .padding(top = MjuSpacing.xs)
         )
     }
 }

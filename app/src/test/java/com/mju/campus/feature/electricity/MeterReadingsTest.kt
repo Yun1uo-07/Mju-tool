@@ -1,6 +1,7 @@
 package com.mju.campus.feature.electricity
 
 import com.mju.campus.data.whq.*
+import com.mju.sdk.electricity.WhqQueryState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.runBlocking

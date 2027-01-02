@@ -110,7 +110,7 @@ object MjuShareCodec {
     fun decode(input: String): SharedSchedule {
         require(input.length <= MAX_TOKEN) { "口令过长" }
         val text = input.trim()
-        val idx = text.indexOf(PREFIX)
+        val idx = text.indexOf(PREFIX, ignoreCase = true)
         require(idx >= 0) { "未识别的课表口令（缺少 $PREFIX 前缀）" }
         val encoded = text.substring(idx + PREFIX.length).filterNot(Char::isWhitespace)
         require(encoded.isNotEmpty()) { "口令内容为空" }

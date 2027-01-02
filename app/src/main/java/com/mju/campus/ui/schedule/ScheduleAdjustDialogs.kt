@@ -7,15 +7,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.EventBusy
+import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -31,10 +30,21 @@ import com.mju.campus.data.DayOverride
 import com.mju.campus.data.LessonOverride
 import com.mju.campus.data.ScheduleAdjustments
 import com.mju.campus.data.ScheduleOccurrences
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassChip
-import com.mju.campus.ui.theme.LiquidColors
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassButtonSize
+import com.mju.design.theme.GlassButtonVariant
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassDialog
+import com.mju.design.theme.GlassSectionLabel
+import com.mju.design.theme.GlassSegmentItem
+import com.mju.design.theme.GlassSegmentedControl
+import com.mju.design.theme.GlassSurfaceLevel
+import com.mju.design.theme.GlassTextButton
+import com.mju.design.theme.GlassTextField
+import com.mju.design.theme.LocalMjuSemanticColors
+import com.mju.design.theme.MjuRadius
+import com.mju.design.theme.MjuSpacing
+import com.mju.design.theme.tabular
 import java.time.LocalDate
 
 @Composable
@@ -54,105 +64,119 @@ fun LessonOverrideDialog(
     var endPeriod by remember { mutableIntStateOf(existing?.endPeriod ?: course.endPeriod) }
     var location by remember { mutableStateOf(existing?.location ?: course.location) }
     var err by remember { mutableStateOf("") }
+    val semantic = LocalMjuSemanticColors.current
 
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        title = { Text("单节停课 / 调课") },
-        text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    "${course.name} · 原日期 $originDateStr",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlassChip(
-                        label = "临时调课",
-                        selected = !cancelled,
-                        onClick = { cancelled = false }
-                    )
-                    GlassChip(
-                        label = "本次停课",
-                        selected = cancelled,
-                        onClick = { cancelled = true }
-                    )
-                }
-                if (!cancelled) {
-                    OutlinedTextField(
-                        value = targetDate,
-                        onValueChange = { targetDate = it; err = "" },
-                        label = { Text("新日期 (yyyy-MM-dd)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = location,
-                        onValueChange = { location = it },
-                        label = { Text("新教室") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("开始节次：$startPeriod", style = MaterialTheme.typography.labelMedium)
-                            Row {
-                                TextButton(onClick = { if (startPeriod > 1) startPeriod-- }) { Text("-") }
-                                TextButton(onClick = { if (startPeriod < maxPeriod) startPeriod++ }) { Text("+") }
-                            }
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text("结束节次：$endPeriod", style = MaterialTheme.typography.labelMedium)
-                            Row {
-                                TextButton(onClick = { if (endPeriod > 1) endPeriod-- }) { Text("-") }
-                                TextButton(onClick = { if (endPeriod < maxPeriod) endPeriod++ }) { Text("+") }
-                            }
-                        }
+        title = "单节停课 / 调课",
+        subtitle = "${course.name} · 原日期 $originDateStr",
+        icon = Icons.Outlined.EventRepeat,
+        actions = {
+            GlassButton(
+                text = "取消",
+                onClick = onDismiss,
+                variant = GlassButtonVariant.SECONDARY,
+                size = GlassButtonSize.COMPACT,
+                modifier = Modifier.weight(1f)
+            )
+            GlassButton(
+                text = "保存",
+                onClick = {
+                    if (!cancelled && ScheduleOccurrences.parseDate(targetDate) == null) {
+                        err = "日期格式应为 yyyy-MM-dd"
+                        return@GlassButton
                     }
+                    val s = minOf(startPeriod, endPeriod)
+                    val e = maxOf(startPeriod, endPeriod)
+                    onSave(
+                        LessonOverride(
+                            courseId = course.id,
+                            date = originDateStr,
+                            cancelled = cancelled,
+                            targetDate = if (cancelled) originDateStr else targetDate.trim(),
+                            startPeriod = if (cancelled) null else s,
+                            endPeriod = if (cancelled) null else e,
+                            location = if (cancelled) null else location.trim()
+                        )
+                    )
+                },
+                variant = GlassButtonVariant.PRIMARY,
+                size = GlassButtonSize.COMPACT,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    ) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(MjuSpacing.md)
+        ) {
+            GlassSegmentedControl(
+                items = listOf(
+                    GlassSegmentItem("临时调课"),
+                    GlassSegmentItem("本次停课")
+                ),
+                selectedIndex = if (cancelled) 1 else 0,
+                onSelect = {
+                    cancelled = it == 1
+                    err = ""
                 }
-                if (err.isNotBlank()) {
-                    Text(err, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+            )
+            if (!cancelled) {
+                GlassTextField(
+                    value = targetDate,
+                    onValueChange = { targetDate = it; err = "" },
+                    label = "新日期 (yyyy-MM-dd)",
+                    isError = err.isNotBlank(),
+                    supportingText = err.takeIf { it.isNotBlank() },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                GlassTextField(
+                    value = location,
+                    onValueChange = { location = it },
+                    label = "新教室",
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    GlassPeriodStepper(
+                        label = "开始节次",
+                        value = startPeriod,
+                        min = 1,
+                        max = maxPeriod,
+                        onChange = { next ->
+                            startPeriod = next
+                            if (endPeriod < next) endPeriod = next
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    GlassPeriodStepper(
+                        label = "结束节次",
+                        value = endPeriod,
+                        min = 1,
+                        max = maxPeriod,
+                        onChange = { next ->
+                            endPeriod = next
+                            if (startPeriod > next) startPeriod = next
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
+            } else if (err.isNotBlank()) {
+                Text(err, style = MaterialTheme.typography.labelSmall, color = semantic.danger)
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                if (!cancelled && ScheduleOccurrences.parseDate(targetDate) == null) {
-                    err = "日期格式应为 yyyy-MM-dd"
-                    return@TextButton
-                }
-                val s = minOf(startPeriod, endPeriod)
-                val e = maxOf(startPeriod, endPeriod)
-                onSave(
-                    LessonOverride(
-                        courseId = course.id,
-                        date = originDateStr,
-                        cancelled = cancelled,
-                        targetDate = if (cancelled) originDateStr else targetDate.trim(),
-                        startPeriod = if (cancelled) null else s,
-                        endPeriod = if (cancelled) null else e,
-                        location = if (cancelled) null else location.trim()
+            if (existing != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    GlassTextButton(
+                        text = "恢复原安排",
+                        onClick = { onReset(originDateStr) }
                     )
-                )
-            }) { Text("保存") }
-        },
-        dismissButton = {
-            Row {
-                if (existing != null) {
-                    TextButton(onClick = { onReset(originDateStr) }) {
-                        Text("恢复原安排", color = LiquidColors.Blue)
-                    }
                 }
-                TextButton(onClick = onDismiss) { Text("取消") }
             }
         }
-    )
+    }
 }
 
 @Composable
@@ -167,115 +191,126 @@ fun DayAdjustmentsDialog(
     var teachingDateText by remember { mutableStateOf("") }
     var noteText by remember { mutableStateOf("") }
     var err by remember { mutableStateOf("") }
+    val semantic = LocalMjuSemanticColors.current
 
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        title = { Text("整天停课 / 调休补课") },
-        text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlassChip(
-                        label = "整天停课",
-                        selected = !isMakeup,
-                        onClick = { isMakeup = false }
-                    )
-                    GlassChip(
-                        label = "调休补课",
-                        selected = isMakeup,
-                        onClick = { isMakeup = true }
-                    )
+        title = "整天停课 / 调休补课",
+        subtitle = "按真实日期覆盖周课表，支持节假日停课与调休补课",
+        icon = Icons.Outlined.EventBusy,
+        actions = {
+            GlassButton(
+                text = "完成",
+                onClick = onDismiss,
+                variant = GlassButtonVariant.SECONDARY,
+                size = GlassButtonSize.COMPACT,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    ) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(MjuSpacing.md)
+        ) {
+            GlassSegmentedControl(
+                items = listOf(
+                    GlassSegmentItem("整天停课"),
+                    GlassSegmentItem("调休补课")
+                ),
+                selectedIndex = if (isMakeup) 1 else 0,
+                onSelect = {
+                    isMakeup = it == 1
+                    err = ""
                 }
-                OutlinedTextField(
-                    value = dateText,
-                    onValueChange = { dateText = it; err = "" },
-                    label = { Text("目标日期 (yyyy-MM-dd)") },
-                    singleLine = true,
+            )
+            GlassTextField(
+                value = dateText,
+                onValueChange = { dateText = it; err = "" },
+                label = "目标日期 (yyyy-MM-dd)",
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (isMakeup) {
+                GlassTextField(
+                    value = teachingDateText,
+                    onValueChange = { teachingDateText = it; err = "" },
+                    label = "改上哪天的课 (yyyy-MM-dd)",
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (isMakeup) {
-                    OutlinedTextField(
-                        value = teachingDateText,
-                        onValueChange = { teachingDateText = it; err = "" },
-                        label = { Text("改上哪天的课 (yyyy-MM-dd)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                OutlinedTextField(
-                    value = noteText,
-                    onValueChange = { noteText = it },
-                    label = { Text("备注（如 国庆放假 / 周六补周三）") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (err.isNotBlank()) {
-                    Text(err, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                }
-                GlassButton(
-                    text = "添加规则",
-                    onClick = {
-                        val d = ScheduleOccurrences.parseDate(dateText)
-                        if (d == null) {
-                            err = "目标日期格式应为 yyyy-MM-dd"
-                            return@GlassButton
-                        }
-                        if (isMakeup && ScheduleOccurrences.parseDate(teachingDateText) == null) {
-                            err = "补课来源日期格式应为 yyyy-MM-dd"
-                            return@GlassButton
-                        }
-                        onAdd(
-                            DayOverride(
-                                date = d.toString(),
-                                teachingDate = if (isMakeup) teachingDateText.trim() else "",
-                                note = noteText.trim()
-                            )
+            }
+            GlassTextField(
+                value = noteText,
+                onValueChange = { noteText = it },
+                label = "备注（如 国庆放假 / 周六补周三）",
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (err.isNotBlank()) {
+                Text(err, style = MaterialTheme.typography.labelSmall, color = semantic.danger)
+            }
+            GlassButton(
+                text = "添加规则",
+                onClick = {
+                    val d = ScheduleOccurrences.parseDate(dateText)
+                    if (d == null) {
+                        err = "目标日期格式应为 yyyy-MM-dd"
+                        return@GlassButton
+                    }
+                    if (isMakeup && ScheduleOccurrences.parseDate(teachingDateText) == null) {
+                        err = "补课来源日期格式应为 yyyy-MM-dd"
+                        return@GlassButton
+                    }
+                    onAdd(
+                        DayOverride(
+                            date = d.toString(),
+                            teachingDate = if (isMakeup) teachingDateText.trim() else "",
+                            note = noteText.trim()
                         )
-                        noteText = ""
-                    },
-                    primary = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                    )
+                    noteText = ""
+                },
+                variant = GlassButtonVariant.PRIMARY,
+                size = GlassButtonSize.COMPACT,
+                modifier = Modifier.fillMaxWidth()
+            )
 
-                if (adjustments.days.isNotEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text("已生效规则", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                    adjustments.days.forEach { rule ->
-                        GlassCard(contentPadding = PaddingValues(10.dp)) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(Modifier.weight(1f)) {
+            if (adjustments.days.isNotEmpty()) {
+                Spacer(Modifier.height(2.dp))
+                GlassSectionLabel("已生效规则 (${adjustments.days.size})")
+                adjustments.days.forEach { rule ->
+                    GlassCard(
+                        level = GlassSurfaceLevel.SUBTLE,
+                        shape = MjuRadius.smShape,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    if (rule.teachingDate.isBlank()) "${rule.date} · 停课"
+                                    else "${rule.date} → 上 ${rule.teachingDate} 课表",
+                                    style = MaterialTheme.typography.bodySmall.tabular(),
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (rule.note.isNotBlank()) {
                                     Text(
-                                        if (rule.teachingDate.isBlank()) "${rule.date} · 停课"
-                                        else "${rule.date} → 上 ${rule.teachingDate} 课表",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Medium
+                                        rule.note,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    if (rule.note.isNotBlank()) {
-                                        Text(
-                                            rule.note,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                                Spacer(Modifier.width(6.dp))
-                                TextButton(onClick = { onDelete(rule.date) }) {
-                                    Text("移除", color = LiquidColors.Red)
                                 }
                             }
+                            Spacer(Modifier.width(6.dp))
+                            GlassTextButton(
+                                text = "移除",
+                                destructive = true,
+                                onClick = { onDelete(rule.date) }
+                            )
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("完成") }
         }
-    )
+    }
 }

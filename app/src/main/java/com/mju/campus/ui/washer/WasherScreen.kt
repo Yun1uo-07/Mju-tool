@@ -38,14 +38,10 @@ import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Wifi
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -84,14 +80,21 @@ import com.mju.campus.feature.washer.LoginMode
 import com.mju.campus.feature.washer.StartChannel
 import com.mju.campus.feature.washer.StartConfirmation
 import com.mju.campus.notify.WasherReminders
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassChip
-import com.mju.campus.ui.theme.GlassDivider
-import com.mju.campus.ui.theme.GlassTextButton
-import com.mju.campus.ui.theme.GlassTextField
-import com.mju.campus.ui.theme.LiquidColors
-import com.mju.campus.ui.theme.LiquidTopBar
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassButtonSize
+import com.mju.design.theme.GlassButtonVariant
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassChip
+import com.mju.design.theme.GlassConfirmDialog
+import com.mju.design.theme.GlassDialog
+import com.mju.design.theme.GlassDivider
+import com.mju.design.theme.GlassSegmentItem
+import com.mju.design.theme.GlassSegmentedControl
+import com.mju.design.theme.GlassTextButton
+import com.mju.design.theme.GlassTextField
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.MjuPageScaffold
+import com.mju.design.theme.MjuSpacing
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -217,61 +220,44 @@ fun WasherScreen(laundry: LaundryFeature, onBack: () -> Unit) {
     }
     LaunchedEffect(captcha) { captchaCode = "" }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            LiquidTopBar(
-                title = "宿舍洗衣机",
-                subtitle = if (platform == "leshuang") {
-                    if (leshuangConfig.isBound) {
-                        listOf(
-                            leshuangConfig.pinnedFloor.ifBlank { "乐爽洗衣" },
-                            String.format(Locale.US, "余额 ¥%.2f", leshuangConfig.totalBalance)
-                        ).joinToString(" · ")
-                    } else {
-                        "乐爽洗衣机 & 烘干机 · 107 台设备实时空闲与余额下单"
-                    }
-                } else if (loggedIn) {
-                    val devLabel = device?.name?.ifBlank { config.deviceName } ?: config.deviceName
-                    if (devLabel.isNotBlank()) "小依 · 设备 $devLabel" else "小依账号已登录"
-                } else {
-                    "支持小依与乐爽双平台洗衣机，查状态与一键启动"
-                },
-                onBack = onBack
-            )
-        }
+    MjuPageScaffold(
+        title = "宿舍洗衣机",
+        subtitle = if (platform == "leshuang") {
+            if (leshuangConfig.isBound) {
+                listOf(
+                    leshuangConfig.pinnedFloor.ifBlank { "乐爽洗衣" },
+                    String.format(Locale.US, "余额 ¥%.2f", leshuangConfig.totalBalance)
+                ).joinToString(" · ")
+            } else {
+                "乐爽洗衣机 & 烘干机 · 107 台设备实时空闲与余额下单"
+            }
+        } else if (loggedIn) {
+            val devLabel = device?.name?.ifBlank { config.deviceName } ?: config.deviceName
+            if (devLabel.isNotBlank()) "小依 · 设备 $devLabel" else "小依账号已登录"
+        } else {
+            "支持小依与乐爽双平台洗衣机，查状态与一键启动"
+        },
+        onBack = onBack
     ) { pad ->
         Column(
             Modifier
                 .padding(pad)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 30.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = MjuSpacing.screenHorizontal)
+                .padding(top = MjuSpacing.xs, bottom = MjuSpacing.bottomSafe),
+            verticalArrangement = Arrangement.spacedBy(MjuSpacing.sectionGap)
         ) {
-            GlassCard(contentPadding = PaddingValues(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    GlassChip(
-                        label = "小依洗衣机",
-                        selected = platform != "leshuang",
-                        accent = LiquidColors.Blue,
-                        modifier = Modifier.weight(1f),
-                        onClick = { laundry.setWasherPlatform("xiaoyi") }
-                    )
-                    GlassChip(
-                        label = "乐爽洗衣 / 烘干",
-                        selected = platform == "leshuang",
-                        accent = LiquidColors.Teal,
-                        modifier = Modifier.weight(1f),
-                        onClick = { laundry.setWasherPlatform("leshuang") }
-                    )
+            GlassSegmentedControl(
+                items = listOf(
+                    GlassSegmentItem("小依洗衣机"),
+                    GlassSegmentItem("乐爽洗衣 / 烘干")
+                ),
+                selectedIndex = if (platform == "leshuang") 1 else 0,
+                onSelect = { idx ->
+                    laundry.setWasherPlatform(if (idx == 1) "leshuang" else "xiaoyi")
                 }
-            }
+            )
 
             if (platform == "leshuang") {
                 LeshuangWasherPanel(laundry = laundry)
@@ -315,13 +301,12 @@ fun WasherScreen(laundry: LaundryFeature, onBack: () -> Unit) {
 
                     if (loginMode == LoginMode.PASSWORD) {
                         Spacer(Modifier.height(10.dp))
-                        OutlinedTextField(
+                        GlassTextField(
                             value = passwordInput,
                             onValueChange = { passwordInput = it },
-                            label = { Text("小依账号密码") },
-                            singleLine = true,
+                            label = "小依账号密码",
+                            keyboardType = KeyboardType.Password,
                             visualTransformation = PasswordVisualTransformation(),
-                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -846,38 +831,39 @@ fun WasherScreen(laundry: LaundryFeature, onBack: () -> Unit) {
 
     // 切换设备编号弹窗
     if (showSwitchDevice) {
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showSwitchDevice = false },
-            title = { Text("切换洗衣机编号") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "输入机身二维码下方的纯数字编号（即小依设备名），即可切换查看状态与控制。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = switchDeviceInput,
-                        onValueChange = { switchDeviceInput = it.trim() },
-                        singleLine = true,
-                        label = { Text("设备编号") }
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
+            title = "切换洗衣机编号",
+            subtitle = "输入机身二维码下方的纯数字编号（即小依设备名）",
+            actions = {
+                GlassButton(
+                    text = "取消",
+                    onClick = { showSwitchDevice = false },
+                    variant = GlassButtonVariant.SECONDARY,
+                    size = GlassButtonSize.COMPACT,
+                    modifier = Modifier.weight(1f)
+                )
+                GlassButton(
+                    text = "切换并查询",
                     enabled = switchDeviceInput.isNotBlank(),
                     onClick = {
                         val target = switchDeviceInput.trim()
                         showSwitchDevice = false
                         session.refresh(target)
-                    }
-                ) { Text("切换并查询") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSwitchDevice = false }) { Text("取消") }
+                    },
+                    variant = GlassButtonVariant.PRIMARY,
+                    size = GlassButtonSize.COMPACT,
+                    modifier = Modifier.weight(1f)
+                )
             }
-        )
+        ) {
+            GlassTextField(
+                value = switchDeviceInput,
+                onValueChange = { switchDeviceInput = it.trim() },
+                label = "设备编号",
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 
     // 启动二次确认弹窗（避免误触扣费）
@@ -886,25 +872,16 @@ fun WasherScreen(laundry: LaundryFeature, onBack: () -> Unit) {
         val modeLabel = WasherDevice.modeLabel(choice.mode)
         val levelLabel = WasherDevice.levelLabel(choice.level)
         val channelLabel = if (choice.channel == StartChannel.ONLINE) "小依云端联网启动" else "云端授信蓝牙近场启动"
-        AlertDialog(
+        GlassConfirmDialog(
             onDismissRequest = { confirmation = null },
-            title = { Text("确认启动洗衣机？") },
-            text = {
-                Text(
-                    "设备：$devName\n模式：$modeLabel · $levelLabel\n方式：$channelLabel\n\n" +
-                        "启动后将按小依账号当前月卡 / 次卡 / 余额规则由官方服务端计费，请确认衣物已放入且门盖已关好。",
-                    style = MaterialTheme.typography.bodySmall
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmation = null
-                    if (choice.channel == StartChannel.ONLINE) session.confirm(choice)
-                    else ensureBlePermissions { session.confirm(choice) }
-                }) { Text("确认启动") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmation = null }) { Text("取消") }
+            title = "确认启动洗衣机？",
+            message = "设备：$devName\n模式：$modeLabel · $levelLabel\n方式：$channelLabel\n\n" +
+                "启动后将按小依账号当前月卡 / 次卡 / 余额规则由官方服务端计费，请确认衣物已放入且门盖已关好。",
+            confirmText = "确认启动",
+            onConfirm = {
+                confirmation = null
+                if (choice.channel == StartChannel.ONLINE) session.confirm(choice)
+                else ensureBlePermissions { session.confirm(choice) }
             }
         )
     }

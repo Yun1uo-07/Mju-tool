@@ -2,7 +2,7 @@ package com.mju.campus.feature.classroom
 
 import com.mju.campus.data.Classroom
 import com.mju.campus.data.TermSpec
-import com.mju.campus.data.jwglxt.AcademicQueryException
+import com.mju.sdk.jwgl.AcademicQueryException
 import com.mju.campus.data.jwglxt.ClassroomClient
 import com.mju.campus.data.jwglxt.ClassroomPage
 import kotlinx.coroutines.CancellationException
@@ -171,8 +171,9 @@ class ClassroomSearch internal constructor(private val source: ClassroomSource) 
 
     private fun complete(query: ClassroomQuery, next: ClassroomPage, previous: ClassroomState.Available? = null) {
         val received = (previous?.received ?: 0) + next.received
-        val more = next.pages?.let { next.number < it } ?: (received < (next.total ?: received))
-        if (next.total != null) check(if (more) received < next.total else received == next.total)
+        val nextTotal = next.total
+        val more = next.pages?.let { next.number < it } ?: (received < (nextTotal ?: received))
+        if (nextTotal != null) check(if (more) received < nextTotal else received == nextTotal)
         current.value = if (received == 0) ClassroomState.Empty(query)
         else ClassroomState.Available(
             query = query, rooms = previous?.rooms.orEmpty() + next.rooms,

@@ -11,6 +11,22 @@
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
 
     <shortcut
+        android:shortcutId="pass_code"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_passcode_short"
+        android:shortcutLongLabel="@string/shortcut_passcode_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.mju.campus"
+            android:targetClass="com.mju.campus.MainActivity">
+            <extra
+                android:name="mju_open"
+                android:value="passcode" />
+        </intent>
+    </shortcut>
+
+    <shortcut
         android:shortcutId="pickup_code"
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"

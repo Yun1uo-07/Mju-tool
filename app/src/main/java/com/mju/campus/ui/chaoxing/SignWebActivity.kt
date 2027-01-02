@@ -42,10 +42,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mju.campus.platform.web.StudySignBrowser
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassIconButton
-import com.mju.campus.ui.theme.LiquidBackground
-import com.mju.campus.ui.theme.LiquidColors
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassIconButton
+import com.mju.design.theme.LiquidBackground
+import com.mju.design.theme.LiquidColors
 import com.mju.campus.ui.theme.MjuCampusTheme
 
 /** 只负责显示网页入口、进度与返回操作。 */

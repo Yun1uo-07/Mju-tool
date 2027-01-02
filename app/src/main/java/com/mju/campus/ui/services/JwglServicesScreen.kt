@@ -32,7 +32,6 @@ import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -43,11 +42,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassDivider
-import com.mju.campus.ui.theme.GlassSectionLabel
-import com.mju.campus.ui.theme.LiquidColors
-import com.mju.campus.ui.theme.LiquidTopBar
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassDivider
+import com.mju.design.theme.GlassSectionLabel
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.MjuPageScaffold
+import com.mju.design.theme.MjuSpacing
 
 private data class JwglWebServiceItem(
     val title: String,
@@ -119,23 +119,18 @@ fun JwglServicesScreen(
         )
     }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        topBar = {
-            LiquidTopBar(
-                title = "教务服务",
-                subtitle = "常用原生查询与低频网页入口",
-                onBack = onBack
-            )
-        }
+    MjuPageScaffold(
+        title = "教务服务",
+        subtitle = "常用原生查询与低频网页入口",
+        onBack = onBack
     ) { pad ->
         Column(
             Modifier
                 .padding(pad)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .padding(horizontal = MjuSpacing.screenHorizontal)
+                .padding(top = MjuSpacing.xs, bottom = MjuSpacing.bottomSafe),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             GlassSectionLabel("原生适配")

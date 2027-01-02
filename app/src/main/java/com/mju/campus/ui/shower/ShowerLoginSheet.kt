@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
@@ -14,10 +15,7 @@ import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,22 +30,27 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import com.mju.campus.data.shower.SavedShowerPassword
 import com.mju.campus.data.shower.ShowerResult
 import com.mju.campus.data.shower.describe
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassChip
-import com.mju.campus.ui.theme.GlassTextField
-import com.mju.campus.ui.theme.LiquidColors
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassButtonSize
+import com.mju.design.theme.GlassButtonVariant
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassIconButton
+import com.mju.design.theme.GlassSegmentItem
+import com.mju.design.theme.GlassSegmentedControl
+import com.mju.design.theme.GlassSurfaceLevel
+import com.mju.design.theme.GlassTextField
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.LocalMjuSemanticColors
+import com.mju.design.theme.MjuRadius
+import com.mju.design.theme.MjuSpacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -66,7 +69,7 @@ fun ShowerLoginCard(
     onLoginSuccess: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val semantic = LocalMjuSemanticColors.current
     var useSmsMode by rememberSaveable { mutableStateOf(true) }
     var phone by rememberSaveable { mutableStateOf(initialPhone) }
     var smsCode by rememberSaveable { mutableStateOf("") }
@@ -78,14 +81,12 @@ fun ShowerLoginCard(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var infoMsg by remember { mutableStateOf<String?>(null) }
 
-    // 异步读取到上次手机号时自动回填，避免 DataStore 首帧未就绪时输入框空白
     LaunchedEffect(initialPhone) {
         if (phone.isBlank() && initialPhone.isNotBlank()) {
             phone = initialPhone
         }
     }
 
-    // 若用户曾主动开启「记住密码」，在 loginCode 过期重登时自动预填，点一下即可续期
     LaunchedEffect(savedPasswordLogin) {
         val saved = savedPasswordLogin ?: return@LaunchedEffect
         if (!appliedSavedCred && saved.isValid()) {
@@ -99,7 +100,6 @@ fun ShowerLoginCard(
         }
     }
 
-    // 按手机号保存冷却截止时间，避免换号时串倒计时
     val cooldownUntilByPhone = remember { mutableStateMapOf<String, Long>() }
     var tick by remember { mutableIntStateOf(0) }
     val normalizedPhone = phone.trim()
@@ -114,8 +114,10 @@ fun ShowerLoginCard(
     }
 
     GlassCard(
+        level = GlassSurfaceLevel.HERO,
+        shape = MjuRadius.lgShape,
         tint = LiquidColors.Blue,
-        contentPadding = PaddingValues(18.dp)
+        contentPadding = PaddingValues(MjuSpacing.cardDefault)
     ) {
         Text(
             "绑定趣智校园账号",
@@ -130,26 +132,17 @@ fun ShowerLoginCard(
         )
         Spacer(Modifier.height(14.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            GlassChip(
-                label = "短信验证码登录",
-                selected = useSmsMode,
-                onClick = {
-                    useSmsMode = true
-                    errorMsg = null
-                },
-                accent = LiquidColors.Blue
-            )
-            GlassChip(
-                label = "密码登录",
-                selected = !useSmsMode,
-                onClick = {
-                    useSmsMode = false
-                    errorMsg = null
-                },
-                accent = LiquidColors.Indigo
-            )
-        }
+        GlassSegmentedControl(
+            items = listOf(
+                GlassSegmentItem("短信验证码", Icons.Outlined.Sms),
+                GlassSegmentItem("密码登录", Icons.Outlined.Lock)
+            ),
+            selectedIndex = if (useSmsMode) 0 else 1,
+            onSelect = { idx ->
+                useSmsMode = idx == 0
+                errorMsg = null
+            }
+        )
         Spacer(Modifier.height(14.dp))
 
         GlassTextField(
@@ -172,6 +165,7 @@ fun ShowerLoginCard(
             },
             label = "手机号（11 位）",
             keyboardType = KeyboardType.Phone,
+            enabled = !busy,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(10.dp))
@@ -189,11 +183,14 @@ fun ShowerLoginCard(
                     },
                     label = "短信验证码",
                     keyboardType = KeyboardType.Number,
+                    enabled = !busy,
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(10.dp))
                 GlassButton(
                     text = if (remainSec > 0) "${remainSec}s" else "获取验证码",
+                    variant = GlassButtonVariant.TONAL,
+                    size = GlassButtonSize.COMPACT,
                     enabled = !busy && remainSec == 0 && normalizedPhone.length == 11,
                     onClick = {
                         val targetPhone = normalizedPhone
@@ -217,35 +214,29 @@ fun ShowerLoginCard(
                 )
             }
         } else {
-            OutlinedTextField(
+            GlassTextField(
                 value = password,
                 onValueChange = {
                     password = it
                     errorMsg = null
                 },
-                label = { Text("趣智校园密码", style = MaterialTheme.typography.labelSmall) },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                textStyle = MaterialTheme.typography.bodyMedium,
+                label = "趣智校园密码",
+                keyboardType = KeyboardType.Password,
+                enabled = !busy,
                 visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 trailingIcon = {
-                    IconButton(onClick = { showPassword = !showPassword }) {
+                    GlassIconButton(
+                        onClick = { showPassword = !showPassword },
+                        contentDescription = if (showPassword) "隐藏密码" else "显示密码"
+                    ) {
                         Icon(
                             if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = "切换密码可见"
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White.copy(alpha = if (dark) 0.12f else 0.52f),
-                    unfocusedContainerColor = Color.White.copy(alpha = if (dark) 0.08f else 0.34f),
-                    focusedBorderColor = LiquidColors.Blue,
-                    unfocusedBorderColor = Color.White.copy(alpha = if (dark) 0.18f else 0.70f),
-                    focusedLabelColor = LiquidColors.Blue,
-                    unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    cursorColor = LiquidColors.Blue
-                ),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(10.dp))
@@ -282,20 +273,21 @@ fun ShowerLoginCard(
 
         if (!infoMsg.isNullOrBlank()) {
             Spacer(Modifier.height(8.dp))
-            Text(infoMsg!!, style = MaterialTheme.typography.bodySmall, color = LiquidColors.Mint)
+            Text(infoMsg!!, style = MaterialTheme.typography.bodySmall, color = semantic.success)
         }
         if (!errorMsg.isNullOrBlank()) {
             Spacer(Modifier.height(8.dp))
-            Text(errorMsg!!, style = MaterialTheme.typography.bodySmall, color = LiquidColors.Red)
+            Text(errorMsg!!, style = MaterialTheme.typography.bodySmall, color = semantic.danger)
         }
 
         Spacer(Modifier.height(16.dp))
         GlassButton(
             text = if (busy) "登录中…" else "登录并绑定",
-            primary = true,
-            enabled = !busy && normalizedPhone.length == 11 &&
+            variant = GlassButtonVariant.PRIMARY,
+            loading = busy,
+            enabled = normalizedPhone.length == 11 &&
                 (if (useSmsMode) smsCode.length >= 4 else password.isNotEmpty()),
-            icon = if (useSmsMode) Icons.Outlined.Sms else Icons.Outlined.Lock,
+            icon = if (busy) null else if (useSmsMode) Icons.Outlined.Sms else Icons.Outlined.Lock,
             modifier = Modifier.fillMaxWidth(),
             onClick = {
                 val targetPhone = normalizedPhone

@@ -14,7 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.mju.campus.data.TermSpec
 import com.mju.campus.platform.web.AcademicPortal
-import com.mju.campus.ui.theme.LiquidBackground
+import com.mju.design.theme.LiquidBackground
 import com.mju.campus.ui.theme.MjuCampusTheme
 
 /** 承载学校官方登录页。读取的学期由调用者指定。 */

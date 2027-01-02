@@ -1,33 +1,31 @@
 package com.mju.campus.ui.common
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.LiquidColors
+import com.mju.design.theme.GlassBadge
+import com.mju.design.theme.GlassBadgeTone
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassButtonSize
+import com.mju.design.theme.GlassButtonVariant
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassSurfaceLevel
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.MjuRadius
+import com.mju.design.theme.MjuSpacing
 
 /**
  * 原生绘制的通知详情页：不用 WebView 渲染正文，用玻璃卡片重排标题 / 正文 / 元信息，
@@ -54,30 +52,22 @@ fun NoticeDetailContent(
         Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp)
-            .padding(bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = MjuSpacing.screenHorizontal)
+            .padding(bottom = MjuSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(MjuSpacing.md)
     ) {
         GlassCard(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
+            level = GlassSurfaceLevel.HERO,
+            shape = MjuRadius.lgShape,
+            contentPadding = PaddingValues(20.dp),
             tint = LiquidColors.Blue
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(LiquidColors.Blue)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    kindLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = LiquidColors.Blue,
-                    fontWeight = FontWeight.Bold
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                GlassBadge(text = kindLabel, tone = GlassBadgeTone.ACCENT)
                 Spacer(Modifier.weight(1f))
                 Text(
                     listOf(sender, time).filter { it.isNotBlank() }.joinToString("  "),
@@ -97,8 +87,8 @@ fun NoticeDetailContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false),
-            shape = RoundedCornerShape(24.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp)
+            shape = MjuRadius.lgShape,
+            contentPadding = PaddingValues(20.dp)
         ) {
             if (content.isBlank()) {
                 Text(
@@ -126,20 +116,27 @@ fun NoticeDetailContent(
             GlassButton(
                 text = if (busy) "处理中…" else "打开网页版",
                 onClick = onOpenWeb,
-                primary = true,
+                variant = GlassButtonVariant.PRIMARY,
+                size = GlassButtonSize.COMPACT,
+                loading = busy,
                 enabled = !busy,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1.25f)
             )
             GlassButton(
                 text = "复制链接",
                 onClick = onCopyLink,
-                enabled = !busy && url.isNotBlank()
+                variant = GlassButtonVariant.SECONDARY,
+                size = GlassButtonSize.COMPACT,
+                enabled = !busy && url.isNotBlank(),
+                modifier = Modifier.weight(0.9f)
             )
         }
         if (onRefresh != null) {
             GlassButton(
                 text = "刷新详情",
                 onClick = onRefresh,
+                variant = GlassButtonVariant.SECONDARY,
+                size = GlassButtonSize.COMPACT,
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -148,6 +145,8 @@ fun NoticeDetailContent(
             GlassButton(
                 text = if (done) "撤销「已完成」标记" else "标记为已完成",
                 onClick = onToggleDone,
+                variant = if (done) GlassButtonVariant.SECONDARY else GlassButtonVariant.TONAL,
+                size = GlassButtonSize.COMPACT,
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
             )

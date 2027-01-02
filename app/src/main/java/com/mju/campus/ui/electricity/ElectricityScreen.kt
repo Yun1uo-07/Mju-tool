@@ -37,14 +37,12 @@ import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Wallet
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -68,17 +66,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mju.campus.data.whq.WhqDayUsage
-import com.mju.campus.data.whq.WhqQueryState
+import com.mju.sdk.electricity.WhqQueryState
 import com.mju.campus.data.whq.WhqRoom
 import com.mju.campus.feature.electricity.ElectricityFeature
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassChip
-import com.mju.campus.ui.theme.GlassDivider
-import com.mju.campus.ui.theme.GlassStat
-import com.mju.campus.ui.theme.GlassTextField
-import com.mju.campus.ui.theme.LiquidColors
-import com.mju.campus.ui.theme.LiquidTopBar
+import com.mju.design.theme.GlassBottomSheet
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassButtonSize
+import com.mju.design.theme.GlassButtonVariant
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassChip
+import com.mju.design.theme.GlassDialog
+import com.mju.design.theme.GlassDivider
+import com.mju.design.theme.GlassStat
+import com.mju.design.theme.GlassSurfaceLevel
+import com.mju.design.theme.GlassTextField
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.MjuPageScaffold
+import com.mju.design.theme.MjuRadius
+import com.mju.design.theme.MjuSpacing
+import com.mju.design.theme.tabular
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -113,28 +119,28 @@ fun ElectricityScreen(electricity: ElectricityFeature, onBack: () -> Unit) {
     val displayCheckedAt = liveReading?.checkedAt ?: config.lastCheck
     val isCachedOnly = liveReading == null && config.lastBalance != null
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        topBar = {
-            LiquidTopBar(
-                title = "宿舍电费",
-                subtitle = if (config.dailyCheck) "每天 08:00 自动检查 · 低于 ${formatNumber(config.threshold)} 度提醒"
-                else "免登录直连查询 · 低电量提醒",
-                onBack = onBack
-            )
-        }
+    MjuPageScaffold(
+        title = "宿舍电费",
+        subtitle = if (config.dailyCheck) "每天 08:00 自动检查 · 低于 ${formatNumber(config.threshold)} 度提醒"
+        else "免登录直连查询 · 低电量提醒",
+        onBack = onBack
     ) { padding ->
         Column(
             Modifier
                 .padding(padding)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 30.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = MjuSpacing.screenHorizontal)
+                .padding(top = MjuSpacing.xs, bottom = MjuSpacing.bottomSafe),
+            verticalArrangement = Arrangement.spacedBy(MjuSpacing.sectionGap)
         ) {
-            // ---------------- 1. 宿舍 + 电量主卡片 ----------------
-            GlassCard(tint = LiquidColors.Blue, contentPadding = PaddingValues(18.dp)) {
+            // ---------------- 1. 宿舍 + 电量 HERO 主卡片 ----------------
+            GlassCard(
+                level = GlassSurfaceLevel.HERO,
+                shape = MjuRadius.lgShape,
+                tint = LiquidColors.Blue,
+                contentPadding = PaddingValues(MjuSpacing.cardDefault)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -555,6 +561,7 @@ private fun StatusPill(text: String, color: Color) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RoomPickerDialog(
     electricity: ElectricityFeature,
@@ -604,18 +611,41 @@ private fun RoomPickerDialog(
         else results.filter { electricity.floor(it) == floor }
     }
 
-    AlertDialog(
+    GlassBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text("选择宿舍房间") },
-        text = {
-            Column {
-                GlassTextField(
-                    value = keyword,
-                    onValueChange = { keyword = it },
-                    label = "搜房号或楼栋，如 1区1 101 / 一区一 101",
-                    modifier = Modifier.fillMaxWidth()
+        title = "选择宿舍房间",
+        subtitle = "内置全校 5614 间宿舍 · 支持楼栋与房号模糊搜索"
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlassTextField(
+                value = keyword,
+                onValueChange = { keyword = it },
+                label = "搜房号或楼栋，如 1区1 101 / 一区一 101",
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                GlassChip(
+                    label = "全部",
+                    selected = selectedArea.isBlank(),
+                    onClick = { selectedArea = ""; selectedBuilding = "" }
                 )
-                Spacer(Modifier.height(10.dp))
+                areas.forEach { area ->
+                    GlassChip(
+                        label = area,
+                        selected = selectedArea == area,
+                        onClick = {
+                            selectedArea = if (selectedArea == area) "" else area
+                            selectedBuilding = ""
+                        }
+                    )
+                }
+            }
+            if (buildings.isNotEmpty()) {
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -623,127 +653,96 @@ private fun RoomPickerDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     GlassChip(
-                        label = "全部",
-                        selected = selectedArea.isBlank(),
-                        onClick = { selectedArea = ""; selectedBuilding = "" }
+                        label = "全部楼栋",
+                        selected = selectedBuilding.isBlank(),
+                        accent = LiquidColors.Teal,
+                        onClick = { selectedBuilding = "" }
                     )
-                    areas.forEach { area ->
+                    buildings.forEach { b ->
                         GlassChip(
-                            label = area,
-                            selected = selectedArea == area,
+                            label = b,
+                            selected = selectedBuilding == b,
+                            accent = LiquidColors.Teal,
                             onClick = {
-                                selectedArea = if (selectedArea == area) "" else area
-                                selectedBuilding = ""
+                                selectedBuilding = if (selectedBuilding == b) "" else b
                             }
                         )
-                    }
-                }
-                if (buildings.isNotEmpty()) {
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        GlassChip(
-                            label = "全部楼栋",
-                            selected = selectedBuilding.isBlank(),
-                            accent = LiquidColors.Teal,
-                            onClick = { selectedBuilding = "" }
-                        )
-                        buildings.forEach { b ->
-                            GlassChip(
-                                label = b,
-                                selected = selectedBuilding == b,
-                                accent = LiquidColors.Teal,
-                                onClick = {
-                                    selectedBuilding = if (selectedBuilding == b) "" else b
-                                }
-                            )
-                        }
-                    }
-                }
-                if (selectedBuilding.isNotBlank() && floors.isNotEmpty()) {
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        GlassChip(
-                            label = "全部楼层",
-                            selected = selectedFloor == null,
-                            accent = LiquidColors.Teal,
-                            onClick = { selectedFloor = null }
-                        )
-                        floors.forEach { floor ->
-                            GlassChip(
-                                label = "${floor}楼",
-                                selected = selectedFloor == floor,
-                                accent = LiquidColors.Teal,
-                                onClick = { selectedFloor = if (selectedFloor == floor) null else floor }
-                            )
-                        }
-                    }
-                    Text(
-                        "共 ${results.size} 间 / ${floors.size} 层",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 6.dp)
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                if (shown.isEmpty()) {
-                    Text(
-                        "没有匹配的房间，试试清空筛选或直接输入房号（如 101）",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 12.dp)
-                    )
-                } else {
-                    LazyColumn(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 320.dp)
-                    ) {
-                        items(
-                            items = shown,
-                            key = { "${it.areaId}-${it.buildingId}-${it.roomId}" }
-                        ) { room ->
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onSelect(room) }
-                                    .padding(vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(room.label, style = MaterialTheme.typography.bodyLarge)
-                                    Text(
-                                        room.areaName,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Text(
-                                    "选择",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = LiquidColors.Blue,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                            GlassDivider(alpha = 0.18f)
-                        }
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
+            if (selectedBuilding.isNotBlank() && floors.isNotEmpty()) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    GlassChip(
+                        label = "全部楼层",
+                        selected = selectedFloor == null,
+                        accent = LiquidColors.Teal,
+                        onClick = { selectedFloor = null }
+                    )
+                    floors.forEach { floor ->
+                        GlassChip(
+                            label = "${floor}楼",
+                            selected = selectedFloor == floor,
+                            accent = LiquidColors.Teal,
+                            onClick = { selectedFloor = if (selectedFloor == floor) null else floor }
+                        )
+                    }
+                }
+                Text(
+                    "共 ${results.size} 间 / ${floors.size} 层",
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (shown.isEmpty()) {
+                Text(
+                    "没有匹配的房间，试试清空筛选或直接输入房号（如 101）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 12.dp)
+                )
+            } else {
+                LazyColumn(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                ) {
+                    items(
+                        items = shown,
+                        key = { "${it.areaId}-${it.buildingId}-${it.roomId}" }
+                    ) { room ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelect(room) }
+                                .padding(vertical = 12.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(room.label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                Text(
+                                    room.areaName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                "选择",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = LiquidColors.Blue,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        GlassDivider(alpha = 0.18f)
+                    }
+                }
+            }
         }
-    )
+    }
 }
 
 @Composable
@@ -753,38 +752,40 @@ private fun ThresholdDialog(
     onDismiss: () -> Unit
 ) {
     var input by remember { mutableStateOf(formatNumber(current)) }
-    AlertDialog(
+    val parsed = input.toDoubleOrNull()
+    val valid = parsed != null && parsed >= 1.0
+    GlassDialog(
         onDismissRequest = onDismiss,
-        title = { Text("自定义提醒阈值") },
-        text = {
-            Column {
-                Text(
-                    "每天 08:00 检查电量，低于该度数时发送提醒通知。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(10.dp))
-                GlassTextField(
-                    value = input,
-                    onValueChange = { input = it.filter { c -> c.isDigit() || c == '.' } },
-                    label = "度数（例如 15 或 25.5）",
-                    keyboardType = KeyboardType.Decimal,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val v = input.toDoubleOrNull()
-                    if (v != null && v >= 1.0) onSave(v)
-                }
-            ) { Text("保存") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+        title = "自定义提醒阈值",
+        subtitle = "每天 08:00 检查电量，低于该度数时发送提醒通知",
+        actions = {
+            GlassButton(
+                text = "取消",
+                onClick = onDismiss,
+                variant = GlassButtonVariant.SECONDARY,
+                size = GlassButtonSize.COMPACT,
+                modifier = Modifier.weight(1f)
+            )
+            GlassButton(
+                text = "保存阈值",
+                enabled = valid,
+                onClick = { parsed?.let(onSave) },
+                variant = GlassButtonVariant.PRIMARY,
+                size = GlassButtonSize.COMPACT,
+                modifier = Modifier.weight(1f)
+            )
         }
-    )
+    ) {
+        GlassTextField(
+            value = input,
+            onValueChange = { input = it.filter { c -> c.isDigit() || c == '.' } },
+            label = "度数（例如 15 或 25.5）",
+            keyboardType = KeyboardType.Decimal,
+            isError = input.isNotBlank() && !valid,
+            supportingText = if (input.isNotBlank() && !valid) "请输入不小于 1 的数值" else null,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 }
 
 private fun formatNumber(value: Double): String =

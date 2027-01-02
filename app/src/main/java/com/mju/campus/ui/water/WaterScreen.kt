@@ -36,7 +36,6 @@ import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,14 +65,18 @@ import com.mju.campus.feature.water.WaterEdit
 import com.mju.campus.feature.water.WaterFeature
 import com.mju.campus.feature.water.WaterState
 import com.mju.campus.feature.water.matches
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassChip
-import com.mju.campus.ui.theme.GlassDivider
-import com.mju.campus.ui.theme.GlassTextButton
-import com.mju.campus.ui.theme.GlassTextField
-import com.mju.campus.ui.theme.LiquidColors
-import com.mju.campus.ui.theme.LiquidTopBar
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassChip
+import com.mju.design.theme.GlassDivider
+import com.mju.design.theme.GlassSurfaceLevel
+import com.mju.design.theme.GlassTextButton
+import com.mju.design.theme.GlassTextField
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.LocalMjuSemanticColors
+import com.mju.design.theme.MjuPageScaffold
+import com.mju.design.theme.MjuRadius
+import com.mju.design.theme.MjuSpacing
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -121,30 +124,32 @@ fun WaterScreen(water: WaterFeature, onBack: () -> Unit) {
     LaunchedEffect(waterConfig) { account.attach(waterConfig) }
     LaunchedEffect(result) { if (result != null) searchExpanded = false }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        topBar = {
-            LiquidTopBar(
-                title = "直饮水余额",
-                subtitle = if (waterConfig.isBound) "已绑定 ${waterConfig.displayTitle} · 余额与消费流水"
-                else "绑定本人直饮水账号，随时查余额与用水明细",
-                onBack = onBack
-            )
-        }
+    val semantic = LocalMjuSemanticColors.current
+
+    MjuPageScaffold(
+        title = "直饮水余额",
+        subtitle = if (waterConfig.isBound) "已绑定 ${waterConfig.displayTitle} · 余额与消费流水"
+        else "绑定本人直饮水账号，随时查余额与用水明细",
+        onBack = onBack
     ) { padding ->
         Column(
             Modifier
                 .padding(padding)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 30.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = MjuSpacing.screenHorizontal)
+                .padding(top = MjuSpacing.xs, bottom = MjuSpacing.bottomSafe),
+            verticalArrangement = Arrangement.spacedBy(MjuSpacing.sectionGap)
         ) {
-            // ---------------- 1. 余额与水卡主卡片 ----------------
+            // ---------------- 1. 余额与水卡 HERO 主卡片 ----------------
             val current = result
             if (current != null || waterConfig.isBound) {
-                GlassCard(tint = LiquidColors.Teal, contentPadding = PaddingValues(18.dp)) {
+                GlassCard(
+                    level = GlassSurfaceLevel.HERO,
+                    shape = MjuRadius.lgShape,
+                    tint = LiquidColors.Teal,
+                    contentPadding = PaddingValues(MjuSpacing.cardDefault)
+                ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier
@@ -204,7 +209,7 @@ fun WaterScreen(water: WaterFeature, onBack: () -> Unit) {
                             Text(
                                 formatMoney(displayBalance),
                                 style = MaterialTheme.typography.displayLarge.copy(fontSize = 44.sp),
-                                color = if (isLow) LiquidColors.Red else MaterialTheme.colorScheme.onSurface
+                                color = if (isLow) semantic.danger else MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(

@@ -50,7 +50,8 @@ enum class CampusWidgetKind(
     TODAY_VERTICAL("今日课表 · 竖版", "2×4", 150, 290, TodayVerticalWidgetReceiver::class.java),
     TODAY_TOMORROW("今明课表", "4×3", 300, 200, TodayTomorrowWidgetReceiver::class.java),
     WEEK_SCHEDULE("本周课表 · 5天", "4×4", 310, 290, WeekScheduleWidgetReceiver::class.java),
-    WEEK7_SCHEDULE("七天周课表", "4×4", 320, 290, Week7ScheduleWidgetReceiver::class.java)
+    WEEK7_SCHEDULE("七天周课表", "4×4", 320, 290, Week7ScheduleWidgetReceiver::class.java),
+    PASS_CODE("校园通行码", "2×1", 156, 72, PassCodeWidgetReceiver::class.java)
 }
 
 enum class PinWidgetStatus {
@@ -521,10 +522,11 @@ class NextClassWidget : AppWidgetProvider() {
             val todayTomorrowIds = mgr.getAppWidgetIds(ComponentName(context, TodayTomorrowWidgetReceiver::class.java))
             val weekIds = mgr.getAppWidgetIds(ComponentName(context, WeekScheduleWidgetReceiver::class.java))
             val week7Ids = mgr.getAppWidgetIds(ComponentName(context, Week7ScheduleWidgetReceiver::class.java))
+            val passCodeIds = mgr.getAppWidgetIds(ComponentName(context, PassCodeWidgetReceiver::class.java))
 
             if (nextIds.isEmpty() && compactIds.isEmpty() && todayIds.isEmpty() &&
                 verticalIds.isEmpty() && todayTomorrowIds.isEmpty() && weekIds.isEmpty() &&
-                week7Ids.isEmpty()
+                week7Ids.isEmpty() && passCodeIds.isEmpty()
             ) {
                 WidgetScheduler.cancel(context)
                 return
@@ -552,6 +554,9 @@ class NextClassWidget : AppWidgetProvider() {
             week7Ids.forEach { id ->
                 renderWeek7Schedule(context, mgr, id, loaded.snapshot, loaded.styles.resolve(id))
             }
+            passCodeIds.forEach { id ->
+                renderPassCode(context, mgr, id, loaded.snapshot, loaded.styles.resolve(id))
+            }
 
             WidgetScheduler.scheduleNextBoundary(context)
         }
@@ -569,6 +574,7 @@ class NextClassWidget : AppWidgetProvider() {
                 CampusWidgetKind.TODAY_TOMORROW -> renderTodayTomorrow(context, mgr, widgetId, loaded.snapshot, style)
                 CampusWidgetKind.WEEK_SCHEDULE -> renderWeekSchedule(context, mgr, widgetId, loaded.snapshot, style)
                 CampusWidgetKind.WEEK7_SCHEDULE -> renderWeek7Schedule(context, mgr, widgetId, loaded.snapshot, style)
+                CampusWidgetKind.PASS_CODE -> renderPassCode(context, mgr, widgetId, loaded.snapshot, style)
             }
             WidgetScheduler.scheduleNextBoundary(context)
         }
@@ -1684,6 +1690,61 @@ class NextClassWidget : AppWidgetProvider() {
                 }
             }
             return views
+        }
+
+        private fun renderPassCode(
+            context: Context,
+            mgr: AppWidgetManager,
+            widgetId: Int,
+            snapshot: CampusWidgetSnapshot,
+            style: WidgetStyleConfig
+        ) = renderWithFallback(context, mgr, widgetId, snapshot, openToday = false) {
+            buildPassCodeViews(context, mgr, widgetId, style)
+        }
+
+        private fun buildPassCodeViews(
+            context: Context,
+            mgr: AppWidgetManager,
+            widgetId: Int,
+            style: WidgetStyleConfig
+        ): RemoteViews {
+            val views = RemoteViews(context.packageName, R.layout.widget_pass_code)
+            val palette = applyGlassBackdrop(
+                context = context,
+                mgr = mgr,
+                widgetId = widgetId,
+                kind = CampusWidgetKind.PASS_CODE,
+                style = style,
+                views = views,
+                bgImageId = R.id.pass_bg_image
+            )
+            views.setOnClickPendingIntent(R.id.pass_root, launchPassCodeIntent(context))
+            val opts = runCatching { mgr.getAppWidgetOptions(widgetId) }.getOrNull()
+            val minW = opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 156) ?: 156
+            val miniMode = minW in 1..114
+            views.setViewVisibility(R.id.pass_wide_box, if (miniMode) View.GONE else View.VISIBLE)
+            views.setViewVisibility(R.id.pass_mini_box, if (miniMode) View.VISIBLE else View.GONE)
+
+            val scale = style.textScale
+            views.setTextColor(R.id.pass_wide_title, palette.primaryText)
+            setScaledTextSize(views, R.id.pass_wide_title, 13f, scale)
+            views.setTextColor(R.id.pass_wide_sub, 0xFF35AE81.toInt())
+            setScaledTextSize(views, R.id.pass_wide_sub, 10f, scale)
+            views.setTextColor(R.id.pass_mini_title, palette.primaryText)
+            setScaledTextSize(views, R.id.pass_mini_title, 10f, scale)
+            return views
+        }
+
+        private fun launchPassCodeIntent(context: Context): PendingIntent {
+            val intent = Intent(context, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_OPEN, "passcode")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            return PendingIntent.getActivity(
+                context,
+                7430,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
         }
 
         private fun pillText(info: NextClassInfo): String =

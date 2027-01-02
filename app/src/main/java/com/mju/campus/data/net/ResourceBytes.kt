@@ -1,17 +1,7 @@
 package com.mju.campus.data.net
 
-import java.io.ByteArrayOutputStream
+import com.mju.sdk.core.readResource as sdkReadResource
 import java.io.InputStream
 
-/** 不依赖 Content-Length，分块和解压后的资源同样受限。 */
-internal fun InputStream.readResource(limit: Int): ByteArray? {
-    require(limit > 0)
-    val output = ByteArrayOutputStream(minOf(DEFAULT_BUFFER_SIZE, limit))
-    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-    while (true) {
-        val count = read(buffer)
-        if (count < 0) return output.toByteArray()
-        if (count > limit - output.size()) return null
-        output.write(buffer, 0, count)
-    }
-}
+/** 已下沉至 `:sdk:core`，此处保留包内委派以兼容既有调用与测试。 */
+internal fun InputStream.readResource(limit: Int): ByteArray? = sdkReadResource(limit)

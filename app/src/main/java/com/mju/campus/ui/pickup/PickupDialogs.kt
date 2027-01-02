@@ -7,7 +7,6 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
-import android.webkit.WebView
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -26,25 +26,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.OpenInBrowser
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,16 +72,30 @@ import com.mju.campus.data.pickup.taobao.TbAccountOption
 import com.mju.campus.platform.web.PickupVerification
 import com.mju.campus.platform.web.PickupVerificationBrowser
 import com.mju.campus.platform.web.TaobaoVerificationBrowser
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassDivider
-import com.mju.campus.ui.theme.GlassTextButton
-import com.mju.campus.ui.theme.GlassTextField
-import com.mju.campus.ui.theme.LiquidColors
+import com.mju.design.theme.GlassBadge
+import com.mju.design.theme.GlassBadgeTone
+import com.mju.design.theme.GlassBottomSheet
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassButtonSize
+import com.mju.design.theme.GlassButtonVariant
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassDialog
+import com.mju.design.theme.GlassDivider
+import com.mju.design.theme.GlassIconButton
+import com.mju.design.theme.GlassSurfaceLevel
+import com.mju.design.theme.GlassTextButton
+import com.mju.design.theme.GlassTextField
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.LocalAppAppearance
+import com.mju.design.theme.LocalMjuSemanticColors
+import com.mju.design.theme.MjuRadius
+import com.mju.design.theme.MjuSpacing
+import com.mju.design.theme.tabular
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 全屏高亮亮码弹窗（方便驿站高拍仪/扫码枪识别） */
+/** 全屏高亮亮码弹窗（纯白高对比保证驿站高拍仪/扫码枪一秒识别） */
 @Composable
 fun PickupFullscreenCodeDialog(
     code: IdentityCode,
@@ -102,7 +112,7 @@ fun PickupFullscreenCodeDialog(
                 .fillMaxSize()
                 .background(Color.White)
                 .clickable { onDismiss() }
-                .padding(horizontal = 20.dp, vertical = 32.dp),
+                .padding(horizontal = MjuSpacing.screenHorizontal, vertical = 32.dp),
             contentAlignment = Alignment.Center
         ) {
             Column(
@@ -122,14 +132,14 @@ fun PickupFullscreenCodeDialog(
                     )
                     Text(
                         "${code.platform.shortName()} 身份码",
-                        fontSize = 18.sp,
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF16181D)
                     )
                     if (remainingSec != null) {
                         Text(
                             "${remainingSec}s 后自动刷新",
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium.tabular(),
                             color = Color(0xFF60646C)
                         )
                     }
@@ -176,20 +186,24 @@ fun PickupFullscreenCodeDialog(
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    TextButton(onClick = onRefresh) {
-                        Text("立即刷新", color = LiquidColors.Blue, fontWeight = FontWeight.SemiBold)
-                    }
-                    TextButton(onClick = onDismiss) {
-                        Text("轻触任意处退出", color = Color(0xFF60646C))
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    GlassTextButton(
+                        text = "立即刷新",
+                        color = LiquidColors.Blue,
+                        onClick = onRefresh
+                    )
+                    GlassTextButton(
+                        text = "轻触任意处退出",
+                        color = Color(0xFF60646C),
+                        onClick = onDismiss
+                    )
                 }
             }
         }
     }
 }
 
-/** 拼多多扫码登录 + 二次验证（短信 / 原生知识题）底部弹窗 */
+/** 拼多多扫码登录 + 二次验证（短信 / 原生知识题）强液态玻璃抽屉 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PickupPddQrSheet(
@@ -198,57 +212,39 @@ fun PickupPddQrSheet(
     onAnswerQuiz: (List<String>) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val theme = LocalAppAppearance.current
+    val semantic = LocalMjuSemanticColors.current
     var smsCode by remember { mutableStateOf("") }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    GlassBottomSheet(
+        onDismissRequest = onDismiss,
+        title = "拼多多 · 扫码登录",
+        subtitle = state.pddQrHint?.takeIf { it.isNotBlank() } ?: "保存二维码后打开拼多多 App 扫一扫确认"
+    ) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(MjuSpacing.md)
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("拼多多 · 扫码登录", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Outlined.Close, contentDescription = "关闭")
-                }
-            }
-
-            if (!state.pddQrHint.isNullOrBlank()) {
-                Text(
-                    state.pddQrHint,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            Spacer(Modifier.height(14.dp))
-
             if (!state.pddSmsVerifySent && state.pddQuiz == null) {
                 val qrContent = state.pddQrContent
                 if (qrContent != null) {
                     Box(
                         Modifier
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(MjuRadius.smShape)
                             .background(Color.White)
                             .padding(12.dp)
                     ) {
                         PickupQrImage(content = qrContent, size = 560, modifier = Modifier.size(220.dp))
                     }
-                    Spacer(Modifier.height(14.dp))
                     GlassButton(
                         text = "保存二维码到相册",
                         icon = Icons.Outlined.Download,
-                        primary = true,
+                        variant = GlassButtonVariant.PRIMARY,
                         onClick = {
                             scope.launch {
                                 val bmp = withContext(Dispatchers.Default) {
@@ -266,14 +262,12 @@ fun PickupPddQrSheet(
                         modifier = Modifier.fillMaxWidth()
                     )
                 } else {
-                    CircularProgressIndicator(Modifier.size(32.dp), strokeWidth = 2.5.dp)
-                    Spacer(Modifier.height(8.dp))
+                    CircularProgressIndicator(Modifier.size(32.dp), strokeWidth = 2.5.dp, color = theme.accent)
                     Text("正在生成登录二维码…", style = MaterialTheme.typography.bodySmall)
                 }
             }
 
             if (state.pddSmsVerifySent) {
-                Spacer(Modifier.height(8.dp))
                 GlassTextField(
                     value = smsCode,
                     onValueChange = { smsCode = it.filter(Char::isDigit).take(6) },
@@ -281,11 +275,11 @@ fun PickupPddQrSheet(
                     keyboardType = KeyboardType.NumberPassword,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(10.dp))
                 GlassButton(
                     text = if (state.busy) "验证中…" else "验证并登录",
-                    primary = true,
-                    enabled = smsCode.isNotBlank() && !state.busy,
+                    variant = GlassButtonVariant.PRIMARY,
+                    loading = state.busy,
+                    enabled = smsCode.isNotBlank(),
                     onClick = { onVerifySms(smsCode) },
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -295,7 +289,6 @@ fun PickupPddQrSheet(
                 val multi = q.correctAnswerCnt > 1
                 var single by remember(q.questionId) { mutableStateOf<String?>(null) }
                 var multiSet by remember(q.questionId) { mutableStateOf(setOf<String>()) }
-                Spacer(Modifier.height(8.dp))
                 Text(
                     q.desc.ifBlank { "请选择正确答案" } + if (multi) "（需选 ${q.correctAnswerCnt} 项）" else "（单选）",
                     style = MaterialTheme.typography.titleSmall,
@@ -303,15 +296,13 @@ fun PickupPddQrSheet(
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (!state.pddQuizMsg.isNullOrBlank()) {
-                    Spacer(Modifier.height(4.dp))
                     Text(
                         state.pddQuizMsg,
-                        color = LiquidColors.Red,
+                        color = semantic.danger,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-                Spacer(Modifier.height(10.dp))
                 val selected = if (multi) multiSet.toList() else listOfNotNull(single)
                 val canSubmit = selected.isNotEmpty() && (!multi || selected.size == q.correctAnswerCnt) && !state.busy
                 val allImages = q.options.values.all { it.startsWith("http") }
@@ -325,11 +316,11 @@ fun PickupPddQrSheet(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(MjuRadius.xsShape)
                                         .border(
                                             width = if (checked) 2.dp else 1.dp,
-                                            color = if (checked) LiquidColors.Blue else MaterialTheme.colorScheme.outlineVariant,
-                                            shape = RoundedCornerShape(10.dp)
+                                            color = if (checked) theme.accent else MaterialTheme.colorScheme.outlineVariant,
+                                            shape = MjuRadius.xsShape
                                         )
                                         .clickable {
                                             if (multi) {
@@ -351,7 +342,7 @@ fun PickupPddQrSheet(
                                                 .padding(4.dp)
                                                 .size(20.dp)
                                                 .clip(CircleShape)
-                                                .background(LiquidColors.Blue),
+                                                .background(theme.accent),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(Icons.Outlined.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
@@ -361,7 +352,6 @@ fun PickupPddQrSheet(
                             }
                             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                         }
-                        Spacer(Modifier.height(8.dp))
                     }
                 } else {
                     q.options.forEach { (key, text) ->
@@ -370,7 +360,7 @@ fun PickupPddQrSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(MjuRadius.xsShape)
                                 .clickable {
                                     if (multi) {
                                         multiSet = if (key in multiSet) multiSet - key
@@ -395,10 +385,10 @@ fun PickupPddQrSheet(
                         }
                     }
                 }
-                Spacer(Modifier.height(10.dp))
                 GlassButton(
                     text = if (state.busy) "提交中…" else if (multi) "提交答案（${selected.size}/${q.correctAnswerCnt}）" else "提交答案",
-                    primary = true,
+                    variant = GlassButtonVariant.PRIMARY,
+                    loading = state.busy,
                     enabled = canSubmit,
                     onClick = { onAnswerQuiz(selected) },
                     modifier = Modifier.fillMaxWidth()
@@ -408,7 +398,7 @@ fun PickupPddQrSheet(
     }
 }
 
-/** 拼多多 WebView 二次验证兜底弹窗 */
+/** 拼多多 WebView 二次验证兜底强液态玻璃抽屉 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PickupPddVerifyWebSheet(
@@ -417,34 +407,35 @@ fun PickupPddVerifyWebSheet(
     onManualFinish: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
     val browser = remember(verifyUrl, controller) { PickupVerification(verifyUrl, controller) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+    GlassBottomSheet(
+        onDismissRequest = onDismiss,
+        title = "拼多多 · 安全验证",
+        subtitle = "完成页面验证后点击下方收尾登录",
+        trailing = {
+            GlassIconButton(
+                onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(verifyUrl))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                },
+                contentDescription = "在系统浏览器打开"
             ) {
-                Text("拼多多 · 安全验证", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Row {
-                    IconButton(onClick = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(verifyUrl))
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        }
-                    }) {
-                        Icon(Icons.Outlined.OpenInBrowser, contentDescription = "系统浏览器打开")
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Outlined.Close, contentDescription = "关闭")
-                    }
-                }
+                Icon(
+                    Icons.Outlined.OpenInBrowser,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(18.dp)
+                )
             }
+        }
+    ) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -455,9 +446,8 @@ fun PickupPddVerifyWebSheet(
                 )
                 GlassTextButton(text = "已通过验证？点此收尾登录", onClick = onManualFinish)
             }
-            Spacer(Modifier.height(6.dp))
             PickupVerificationBrowser(
-                browser, Modifier.fillMaxWidth().height(480.dp).clip(RoundedCornerShape(14.dp))
+                browser, Modifier.fillMaxWidth().height(480.dp).clip(MjuRadius.smShape)
             )
         }
     }
@@ -470,25 +460,32 @@ fun PickupTaobaoAccountDialog(
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        title = { Text("选择淘宝账号") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    "该手机号绑定了多个账号，请选择用于菜鸟取件的账号：",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(4.dp))
-                accounts.forEach { acc ->
+        title = "选择淘宝账号",
+        subtitle = "该手机号绑定了多个账号，请选择用于菜鸟取件的账号",
+        icon = Icons.Outlined.PersonOutline,
+        actions = {
+            GlassButton(
+                text = "取消",
+                onClick = onDismiss,
+                variant = GlassButtonVariant.SECONDARY,
+                size = GlassButtonSize.COMPACT,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            accounts.forEach { acc ->
+                GlassCard(
+                    level = GlassSurfaceLevel.SUBTLE,
+                    shape = MjuRadius.smShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    haptic = true,
+                    onClick = { onSelect(acc.uniqId) }
+                ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                            .clickable { onSelect(acc.uniqId) }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -498,16 +495,19 @@ fun PickupTaobaoAccountDialog(
                             modifier = Modifier.weight(1f)
                         )
                         if (acc.mostFrequent) {
-                            Text("最常用", style = MaterialTheme.typography.labelSmall, color = LiquidColors.Blue)
+                            GlassBadge(text = "最常用", tone = GlassBadgeTone.ACCENT)
                         } else if (acc.lastActiveTime.isNotBlank()) {
-                            Text(acc.lastActiveTime, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                acc.lastActiveTime,
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("取消") } }
-    )
+        }
+    }
 }
 
 /** 淘宝风控核验 WebView 弹窗 */
@@ -517,16 +517,25 @@ fun PickupTaobaoRiskDialog(
     controller: PickupController,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        title = { Text("淘宝安全验证") },
-        text = {
-            TaobaoVerificationBrowser(
-                controller, riskUrl, Modifier.fillMaxWidth().height(420.dp).clip(RoundedCornerShape(12.dp))
+        title = "淘宝安全验证",
+        subtitle = "完成验证后将自动继续登录",
+        icon = Icons.Outlined.VerifiedUser,
+        actions = {
+            GlassButton(
+                text = "关闭",
+                onClick = onDismiss,
+                variant = GlassButtonVariant.SECONDARY,
+                size = GlassButtonSize.COMPACT,
+                modifier = Modifier.fillMaxWidth()
             )
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } }
-    )
+        }
+    ) {
+        TaobaoVerificationBrowser(
+            controller, riskUrl, Modifier.fillMaxWidth().height(420.dp).clip(MjuRadius.smShape)
+        )
+    }
 }
 
 /** 菜鸟档案激活引导弹窗 */
@@ -535,21 +544,36 @@ fun PickupCainiaoActivateDialog(
     onDismiss: () -> Unit,
     onNeverShow: () -> Unit
 ) {
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        title = { Text("激活菜鸟身份码") },
-        text = {
-            Text(
-                "检测到你的淘宝账号尚未在菜鸟驿站建立取件档案。\n\n请先打开「淘宝 App → 我的快递 → 身份码」点击一次开通，完成后回来刷新即可一秒亮码。",
-                style = MaterialTheme.typography.bodyMedium
+        title = "激活菜鸟身份码",
+        icon = Icons.Outlined.QrCode2,
+        actions = {
+            GlassButton(
+                text = "不再提示",
+                onClick = onNeverShow,
+                variant = GlassButtonVariant.SECONDARY,
+                size = GlassButtonSize.COMPACT,
+                modifier = Modifier.weight(1f)
             )
-        },
-        dismissButton = { TextButton(onClick = onNeverShow) { Text("不再提示") } },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("知道了") } }
-    )
+            GlassButton(
+                text = "知道了",
+                onClick = onDismiss,
+                variant = GlassButtonVariant.PRIMARY,
+                size = GlassButtonSize.COMPACT,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    ) {
+        Text(
+            "检测到你的淘宝账号尚未在菜鸟驿站建立取件档案。\n\n请先打开「淘宝 App → 我的快递 → 身份码」点击一次开通，完成后回来刷新即可一秒亮码。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }
 
-/** 包裹详情与物流轨迹时间线弹窗 */
+/** 包裹详情与物流轨迹时间线强液态玻璃抽屉 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PickupExpressDetailSheet(
@@ -560,51 +584,38 @@ fun PickupExpressDetailSheet(
     onMarkPicked: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    val theme = LocalAppAppearance.current
+    val semantic = LocalMjuSemanticColors.current
+    val sub = buildList {
+        add(item.platform.shortName())
+        detail?.courier?.takeIf { it.isNotBlank() }?.let { add(it) }
+        item.trackingNo?.takeIf { it.isNotBlank() }?.let { add(it) }
+    }.joinToString(" · ")
+
+    GlassBottomSheet(
+        onDismissRequest = onDismiss,
+        title = item.station.ifBlank { "快递包裹" },
+        subtitle = sub
+    ) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(MjuSpacing.md)
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        item.station.ifBlank { "快递包裹" },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    val sub = buildList {
-                        add(item.platform.shortName())
-                        detail?.courier?.takeIf { it.isNotBlank() }?.let { add(it) }
-                        item.trackingNo?.takeIf { it.isNotBlank() }?.let { add(it) }
-                    }.joinToString(" · ")
-                    Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, contentDescription = "关闭") }
-            }
-
             if (!item.pickupCode.isNullOrBlank()) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(item.platform.accentColor().copy(alpha = 0.12f))
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                GlassCard(
+                    level = GlassSurfaceLevel.HERO,
+                    shape = MjuRadius.mdShape,
+                    tint = item.platform.accentColor(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
                 ) {
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("取件码", style = MaterialTheme.typography.labelSmall, color = item.platform.accentColor())
                             Text(
                                 item.pickupCode,
@@ -617,7 +628,8 @@ fun PickupExpressDetailSheet(
                         if (item.status == ExpressStatus.WAIT_PICKUP) {
                             GlassButton(
                                 text = "标记已取",
-                                primary = true,
+                                variant = GlassButtonVariant.PRIMARY,
+                                size = GlassButtonSize.COMPACT,
                                 onClick = {
                                     onMarkPicked()
                                     onDismiss()
@@ -645,13 +657,13 @@ fun PickupExpressDetailSheet(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = theme.accent)
                         Spacer(Modifier.width(10.dp))
                         Text("正在加载物流轨迹…", style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 !error.isNullOrBlank() -> {
-                    Text(error, style = MaterialTheme.typography.bodySmall, color = LiquidColors.Red)
+                    Text(error, style = MaterialTheme.typography.bodySmall, color = semantic.danger)
                 }
                 detail == null || detail.tracks.isEmpty() -> {
                     Text("暂无更多物流节点", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -669,9 +681,9 @@ fun PickupExpressDetailSheet(
                                         .padding(top = 5.dp)
                                         .size(8.dp)
                                         .clip(CircleShape)
-                                        .background(if (idx == 0) LiquidColors.Blue else MaterialTheme.colorScheme.outline)
+                                        .background(if (idx == 0) theme.accent else MaterialTheme.colorScheme.outline)
                                 )
-                                Column(Modifier.weight(1f)) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     if (!pt.opName.isNullOrBlank()) {
                                         Text(
                                             pt.opName,
@@ -689,7 +701,7 @@ fun PickupExpressDetailSheet(
                                     if (!pt.opTime.isNullOrBlank()) {
                                         Text(
                                             pt.opTime,
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.labelSmall.tabular(),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }

@@ -5,7 +5,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,10 +22,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,7 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -53,10 +51,24 @@ import com.mju.campus.data.CxWork
 import com.mju.campus.feature.study.AnswerFeature
 import com.mju.campus.feature.study.QuestionBank
 import com.mju.campus.feature.study.StudyFeature
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassChip
-import com.mju.campus.ui.theme.LiquidColors
-import com.mju.campus.ui.theme.LiquidTopBar
+import com.mju.design.theme.GlassBadge
+import com.mju.design.theme.GlassBadgeTone
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassButtonSize
+import com.mju.design.theme.GlassButtonVariant
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassChip
+import com.mju.design.theme.GlassSegmentItem
+import com.mju.design.theme.GlassSegmentedControl
+import com.mju.design.theme.GlassTextButton
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.LocalAppAppearance
+import com.mju.design.theme.LocalMjuBottomBarInset
+import com.mju.design.theme.LocalMjuSemanticColors
+import com.mju.design.theme.MjuPageScaffold
+import com.mju.design.theme.MjuRadius
+import com.mju.design.theme.MjuSpacing
+import com.mju.design.theme.tabular
 import kotlinx.coroutines.delay
 
 private fun kindAccent(kind: String): Color = when (kind) {
@@ -74,6 +86,8 @@ fun ChaoxingScreen(
     questionBank: QuestionBank
 ) {
     val loggedIn by learning.hasSession.collectAsState()
+    val theme = LocalAppAppearance.current
+    val semantic = LocalMjuSemanticColors.current
 
     var loading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
@@ -133,41 +147,46 @@ fun ChaoxingScreen(
         }
     }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            LiquidTopBar(
-                title = "通知",
-                subtitle = if (loggedIn) "学习通已连接" else "学习通未登录"
-            )
-        }
+    val segmentItems = remember {
+        listOf(
+            GlassSegmentItem("待办"),
+            GlassSegmentItem("作业"),
+            GlassSegmentItem("考试"),
+            GlassSegmentItem("错题")
+        )
+    }
+
+    MjuPageScaffold(
+        title = "通知",
+        subtitle = if (loggedIn) "学习通已连接" else "学习通未登录"
     ) { pad ->
         Column(
             Modifier
                 .padding(pad)
                 .fillMaxSize()
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = MjuSpacing.screenHorizontal),
+            verticalArrangement = Arrangement.spacedBy(MjuSpacing.md)
         ) {
             // 1. 紧凑账号状态条
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                refractBlobs = false
+                shape = MjuRadius.mdShape,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Box(
                         Modifier
                             .size(8.dp)
                             .clip(CircleShape)
                             .background(
-                                if (loggedIn) LiquidColors.Mint
+                                if (loggedIn) semantic.success
                                 else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
                             )
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(
                             if (loggedIn) "学习通" else "学习通 · 未登录",
                             style = MaterialTheme.typography.titleSmall,
@@ -182,16 +201,19 @@ fun ChaoxingScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    GlassChip(
-                        label = if (loading) "同步中" else "同步",
-                        selected = false,
-                        onClick = { if (!loading) syncStudy() }
+                    GlassButton(
+                        text = if (loading) "同步中" else "同步",
+                        onClick = { if (!loading) syncStudy() },
+                        variant = GlassButtonVariant.TONAL,
+                        size = GlassButtonSize.COMPACT,
+                        loading = loading,
+                        icon = if (loading) null else Icons.Outlined.Refresh
                     )
-                    Spacer(Modifier.width(6.dp))
-                    GlassChip(
-                        label = if (!loggedIn) "登录" else "重登",
-                        selected = false,
-                        onClick = { showLoginSheet = true }
+                    GlassButton(
+                        text = if (!loggedIn) "登录" else "重登",
+                        onClick = { showLoginSheet = true },
+                        variant = if (!loggedIn) GlassButtonVariant.PRIMARY else GlassButtonVariant.SECONDARY,
+                        size = GlassButtonSize.COMPACT
                     )
                 }
                 AnimatedVisibility(
@@ -200,14 +222,14 @@ fun ChaoxingScreen(
                     exit = fadeOut()
                 ) {
                     Row(
-                        Modifier.padding(top = 6.dp),
+                        Modifier.padding(top = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (loading) {
                             CircularProgressIndicator(
                                 Modifier.size(12.dp),
                                 strokeWidth = 2.dp,
-                                color = LiquidColors.Blue
+                                color = theme.accent
                             )
                             Spacer(Modifier.width(7.dp))
                         }
@@ -215,30 +237,24 @@ fun ChaoxingScreen(
                             if (loading) "同步中…" else status,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (loading) MaterialTheme.colorScheme.onSurfaceVariant
-                            else if (ok) LiquidColors.Mint else LiquidColors.Orange,
+                            else if (ok) semantic.success else semantic.warning,
                             maxLines = 2
                         )
                     }
                 }
             }
 
-            // 2. 签到条（独立隔离，仅订阅 signTasks，不触发下方列表重组）
+            // 2. 签到条（独立隔离，仅订阅 signTasks）
             SignPanel(learning)
 
-            // 3. 四分段切换（不提前拉取另外 3 个分段的列表统计，做到真正的按需加载）
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                GlassChip(label = "待办", selected = segment == 0, onClick = { segment = 0 })
-                GlassChip(label = "作业", selected = segment == 1, onClick = { segment = 1 })
-                GlassChip(label = "考试", selected = segment == 2, onClick = { segment = 2 })
-                GlassChip(label = "错题", selected = segment == 3, onClick = { segment = 3 })
-            }
+            // 3. 四分段液态玻璃滑块切换（按需加载）
+            GlassSegmentedControl(
+                items = segmentItems,
+                selectedIndex = segment,
+                onSelect = { segment = it }
+            )
 
-            // 4. 按需挂载当前选中分段的独立虚拟化列表（其余 3 个分段完全不订阅、不计算、不渲染）
+            // 4. 按需挂载当前选中分段的虚拟化列表
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (segment) {
                     0 -> NoticesTabContent(learning)
@@ -303,6 +319,7 @@ private fun NoticesTabContent(
 ) {
     val notices by learning.cxNotices.collectAsState()
     val context = LocalContext.current
+    val theme = LocalAppAppearance.current
     var filter by remember { mutableStateOf("all") }
 
     val kinds = remember {
@@ -328,9 +345,10 @@ private fun NoticesTabContent(
         context.startActivity(intent)
     }
 
+    val bottomBarInset = LocalMjuBottomBarInset.current
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 28.dp),
+        contentPadding = PaddingValues(bottom = MjuSpacing.bottomSafe + bottomBarInset),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item(key = "notice_filters") {
@@ -357,15 +375,14 @@ private fun NoticesTabContent(
                             label = if (n > 0) "$label $n" else label,
                             selected = filter == k,
                             onClick = { filter = k },
-                            accent = if (k == "all") LiquidColors.Blue else kindAccent(k)
+                            accent = if (k == "all") theme.accent else kindAccent(k)
                         )
                     }
                 }
                 if (unreadTotal > 0) {
                     Spacer(Modifier.width(8.dp))
-                    GlassChip(
-                        label = "全标已读",
-                        selected = false,
+                    GlassTextButton(
+                        text = "全标已读",
                         onClick = { learning.markAllNoticesRead() }
                     )
                 }
@@ -399,9 +416,10 @@ private fun WorksTabContent(
     onReview: (CxWork) -> Unit
 ) {
     val works by learning.cxWorks.collectAsState()
+    val bottomBarInset = LocalMjuBottomBarInset.current
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 28.dp),
+        contentPadding = PaddingValues(bottom = MjuSpacing.bottomSafe + bottomBarInset),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         cxWorksItems(works = works, onOpen = onOpen, onReview = onReview)
@@ -416,9 +434,10 @@ private fun ExamsTabContent(
     onReview: (CxExam) -> Unit
 ) {
     val examItems by learning.examItems.collectAsState()
+    val bottomBarInset = LocalMjuBottomBarInset.current
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 28.dp),
+        contentPadding = PaddingValues(bottom = MjuSpacing.bottomSafe + bottomBarInset),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         cxExamsItems(exams = examItems, onOpen = onOpen, onReview = onReview)
@@ -447,9 +466,10 @@ private fun WrongBookTabContent(
             solver.batchSolveQuestionsWithAi(targets, onProgress, onDone)
         }
     )
+    val bottomBarInset = LocalMjuBottomBarInset.current
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 28.dp),
+        contentPadding = PaddingValues(bottom = MjuSpacing.bottomSafe + bottomBarInset),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         wrongBookItems(
@@ -462,14 +482,15 @@ private fun WrongBookTabContent(
 
 @Composable
 private fun NoticeCard(n: ChaoxingNotice, onClick: () -> Unit, onToggleDone: () -> Unit) {
+    val semantic = LocalMjuSemanticColors.current
     val accent = kindAccent(n.kind)
     val dim = n.read || n.done
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        contentPadding = PaddingValues(16.dp),
+        shape = MjuRadius.mdShape,
+        contentPadding = PaddingValues(MjuSpacing.lg),
         tint = accent,
-        refractBlobs = false,
+        haptic = true,
         onClick = onClick
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -488,15 +509,15 @@ private fun NoticeCard(n: ChaoxingNotice, onClick: () -> Unit, onToggleDone: () 
             )
             if (n.done) {
                 Spacer(Modifier.width(6.dp))
-                StatusPill("已完成", LiquidColors.Mint)
+                GlassBadge(text = "已完成", tone = GlassBadgeTone.SUCCESS)
             } else if (n.read) {
                 Spacer(Modifier.width(6.dp))
-                StatusPill("已读", MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
+                GlassBadge(text = "已读", tone = GlassBadgeTone.NEUTRAL)
             }
             Spacer(Modifier.weight(1f))
             Text(
                 listOf(n.sender, n.time).filter { it.isNotBlank() }.joinToString("  "),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.tabular(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -522,7 +543,7 @@ private fun NoticeCard(n: ChaoxingNotice, onClick: () -> Unit, onToggleDone: () 
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "查看详情 ›",
@@ -532,31 +553,13 @@ private fun NoticeCard(n: ChaoxingNotice, onClick: () -> Unit, onToggleDone: () 
             )
             Spacer(Modifier.weight(1f))
             if (n.kind == "work" || n.kind == "exam") {
-                StatusPill(
+                GlassTextButton(
                     text = if (n.done) "撤销完成" else "标记完成",
-                    color = if (n.done) MaterialTheme.colorScheme.onSurfaceVariant else LiquidColors.Mint,
+                    icon = if (n.done) null else Icons.Outlined.CheckCircle,
+                    color = if (n.done) MaterialTheme.colorScheme.onSurfaceVariant else semantic.success,
                     onClick = onToggleDone
                 )
             }
         }
     }
 }
-
-@Composable
-private fun StatusPill(text: String, color: Color, onClick: (() -> Unit)? = null) {
-    val base = Modifier
-        .clip(RoundedCornerShape(8.dp))
-        .background(color.copy(alpha = 0.14f))
-        .padding(horizontal = 8.dp, vertical = 3.dp)
-    Box(if (onClick != null) base.then(Modifier.clickable(onClick = onClick)) else base) {
-        Text(
-            text,
-            style = MaterialTheme.typography.labelSmall,
-            color = color,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
-}
-
-@Suppress("unused")
-private val UnusedGradient = Brush.linearGradient(listOf(LiquidColors.Blue, LiquidColors.Indigo))

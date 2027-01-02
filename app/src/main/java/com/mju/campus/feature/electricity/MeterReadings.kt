@@ -2,9 +2,9 @@ package com.mju.campus.feature.electricity
 
 import com.mju.campus.data.whq.WhqConfig
 import com.mju.campus.data.whq.WhqDayUsage
-import com.mju.campus.data.whq.WhqQueryState
 import com.mju.campus.data.whq.WhqReading
 import com.mju.campus.data.whq.WhqRoom
+import com.mju.sdk.electricity.WhqQueryState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job

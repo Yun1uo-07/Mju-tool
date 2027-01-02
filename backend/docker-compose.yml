@@ -40,7 +40,7 @@ services:
       - GOMEMLIMIT=88MiB
       - REDIS_ADDR=redis:6379
       - PY_WORKER_URL=http://py-worker:8000
-      - MJU_APK_VERSION=v0.21.7
+      - MJU_APK_VERSION=v0.22.0
       - QINIU_APK_URL=${QINIU_APK_URL:-}
       - PORT=8080
       - ADMIN_SECRET=${ADMIN_SECRET:-}

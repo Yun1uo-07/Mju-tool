@@ -38,7 +38,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,14 +58,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mju.campus.data.reserve.ReserveRecord
 import com.mju.campus.data.reserve.ReserveController
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassChip
-import com.mju.campus.ui.theme.GlassIconButton
-import com.mju.campus.ui.theme.GlassSectionLabel
-import com.mju.campus.ui.theme.GlassTextButton
-import com.mju.campus.ui.theme.LiquidColors
-import com.mju.campus.ui.theme.LiquidTopBar
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassChip
+import com.mju.design.theme.GlassIconButton
+import com.mju.design.theme.GlassSectionLabel
+import com.mju.design.theme.GlassTextButton
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.LiquidTopBar
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -391,7 +390,8 @@ fun ReserveRecordsScreen(
                 pendingSeqBegin = null
             },
             confirmButton = {
-                TextButton(
+                GlassTextButton(
+                    text = if (mode == "begin_seq") "下一步：选结束日期" else "确定",
                     onClick = {
                         val ms = pickerState.selectedDateMillis
                         if (ms != null) {
@@ -423,19 +423,17 @@ fun ReserveRecordsScreen(
                             pickerMode = null
                         }
                     }
-                ) {
-                    Text(if (mode == "begin_seq") "下一步：选结束日期" else "确定")
-                }
+                )
             },
             dismissButton = {
-                TextButton(
+                GlassTextButton(
+                    text = "取消",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     onClick = {
                         pickerMode = null
                         pendingSeqBegin = null
                     }
-                ) {
-                    Text("取消")
-                }
+                )
             }
         ) {
             DatePicker(

@@ -1,6 +1,6 @@
 package com.mju.campus.feature.academic
 
-import com.mju.campus.data.jwglxt.AcademicQueryException
+import com.mju.sdk.jwgl.AcademicQueryException
 import com.mju.campus.data.jwglxt.JwglxtClient
 import org.junit.Assert.*
 import org.junit.Test

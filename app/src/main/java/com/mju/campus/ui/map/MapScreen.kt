@@ -52,7 +52,7 @@ import com.mju.campus.data.AppSettings
 import com.mju.campus.data.Course
 import com.mju.campus.data.Weeks
 import com.mju.campus.platform.web.prepareMapAssets
-import com.mju.campus.ui.theme.GlassIconButton
+import com.mju.design.theme.GlassIconButton
 import kotlin.coroutines.resume
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine

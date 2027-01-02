@@ -35,12 +35,10 @@ import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -82,16 +80,24 @@ import com.mju.campus.data.pickup.model.IdentityCode
 import com.mju.campus.data.pickup.model.Platform
 import com.mju.campus.data.pickup.model.PlatformLoginState
 import com.mju.campus.platform.web.PickupCaptchaLauncher
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassChip
-import com.mju.campus.ui.theme.GlassDivider
-import com.mju.campus.ui.theme.GlassIconButton
-import com.mju.campus.ui.theme.GlassSectionLabel
-import com.mju.campus.ui.theme.GlassTextButton
-import com.mju.campus.ui.theme.GlassTextField
-import com.mju.campus.ui.theme.LiquidColors
-import com.mju.campus.ui.theme.LiquidTopBar
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassButtonSize
+import com.mju.design.theme.GlassButtonVariant
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassChip
+import com.mju.design.theme.GlassDialog
+import com.mju.design.theme.GlassDivider
+import com.mju.design.theme.GlassIconButton
+import com.mju.design.theme.GlassSectionLabel
+import com.mju.design.theme.GlassSegmentItem
+import com.mju.design.theme.GlassSegmentedControl
+import com.mju.design.theme.GlassSurfaceLevel
+import com.mju.design.theme.GlassTextButton
+import com.mju.design.theme.GlassTextField
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.LiquidTopBar
+import com.mju.design.theme.MjuRadius
+import com.mju.design.theme.MjuSpacing
 
 /**
  * 驿站取件主页面（完整移植 MaShangQu-APP 五平台直连，液态玻璃风格）：
@@ -169,12 +175,17 @@ fun PickupScreen(
             subtitle = "五平台身份码聚合 · 纯本地直连",
             onBack = onBack,
             trailing = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlassIconButton(onClick = onOpenExpressGuide) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    GlassIconButton(
+                        onClick = onOpenExpressGuide,
+                        contentDescription = "校内快递位置",
+                        tint = LiquidColors.Orange
+                    ) {
                         Icon(
                             Icons.Outlined.LocationOn,
-                            contentDescription = "校内快递位置",
-                            tint = LiquidColors.Orange
+                            contentDescription = null,
+                            tint = LiquidColors.Orange,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     GlassIconButton(
@@ -184,44 +195,33 @@ fun PickupScreen(
                                 1 -> controller.refreshExpress(force = true)
                                 else -> controller.refreshLoginStates(force = true)
                             }
-                        }
+                        },
+                        contentDescription = "刷新当前页"
                     ) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = "刷新", tint = MaterialTheme.colorScheme.onSurface)
+                        Icon(
+                            Icons.Outlined.Refresh,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
         )
 
-        // 三段液态玻璃胶囊 Tab
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val waitCount = expressState.stations.sumOf { it.items.size }
-            val loggedCount = loginState.loginStates.values.count { it.loggedIn }
-            GlassChip(
-                label = "身份码",
-                selected = tab == 0,
-                onClick = { tab = 0 },
-                modifier = Modifier.weight(1f)
-            )
-            GlassChip(
-                label = if (waitCount > 0) "快递 ($waitCount)" else "快递",
-                selected = tab == 1,
-                onClick = { tab = 1 },
-                modifier = Modifier.weight(1f),
-                accent = LiquidColors.Orange
-            )
-            GlassChip(
-                label = if (loggedCount > 0) "账号 ($loggedCount/5)" else "账号",
-                selected = tab == 2,
-                onClick = { tab = 2 },
-                modifier = Modifier.weight(1f),
-                accent = LiquidColors.Indigo
-            )
-        }
+        // 三段强液态玻璃滑块 Tab
+        val waitCount = expressState.stations.sumOf { it.items.size }
+        val loggedCount = loginState.loginStates.values.count { it.loggedIn }
+        GlassSegmentedControl(
+            items = listOf(
+                GlassSegmentItem("身份码"),
+                GlassSegmentItem("快递", badge = waitCount.takeIf { it > 0 }?.toString()),
+                GlassSegmentItem("账号", badge = loggedCount.takeIf { it > 0 }?.let { "$it/5" })
+            ),
+            selectedIndex = tab,
+            onSelect = { tab = it },
+            modifier = Modifier.padding(horizontal = MjuSpacing.screenHorizontal, vertical = 4.dp)
+        )
 
         Spacer(Modifier.height(6.dp))
 
@@ -280,33 +280,36 @@ fun PickupScreen(
 
     expressState.needSuffixFor?.let { waybill ->
         var suffix by remember(waybill) { mutableStateOf("") }
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = controller::dismissSuffix,
-            title = { Text("输入手机号后 4 位") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "运单 $waybill 需要收/寄件人手机号后 4 位进行查件验证。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    GlassTextField(
-                        value = suffix,
-                        onValueChange = { suffix = it.filter(Char::isDigit).take(4) },
-                        label = "手机号后 4 位",
-                        keyboardType = KeyboardType.Number,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            dismissButton = { TextButton(onClick = controller::dismissSuffix) { Text("取消") } },
-            confirmButton = {
-                TextButton(
+            title = "输入手机号后 4 位",
+            subtitle = "运单 $waybill 需要收/寄件人手机号后 4 位进行查件验证",
+            actions = {
+                GlassButton(
+                    text = "取消",
+                    onClick = controller::dismissSuffix,
+                    variant = GlassButtonVariant.SECONDARY,
+                    size = GlassButtonSize.COMPACT,
+                    modifier = Modifier.weight(1f)
+                )
+                GlassButton(
+                    text = "查询",
                     enabled = suffix.length == 4,
-                    onClick = { controller.lookupWithSuffix(suffix) }
-                ) { Text("查询") }
+                    onClick = { controller.lookupWithSuffix(suffix) },
+                    variant = GlassButtonVariant.PRIMARY,
+                    size = GlassButtonSize.COMPACT,
+                    modifier = Modifier.weight(1f)
+                )
             }
-        )
+        ) {
+            GlassTextField(
+                value = suffix,
+                onValueChange = { suffix = it.filter(Char::isDigit).take(4) },
+                label = "手机号后 4 位",
+                keyboardType = KeyboardType.Number,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 
     if (loginState.tbAccounts.isNotEmpty()) {
@@ -418,8 +421,13 @@ private fun IdCodeTab(
             }
         }
 
-        // 主亮码卡片（内嵌纯白高对比扫码区，保证高拍仪秒扫）
-        GlassCard(modifier = Modifier.fillMaxWidth(), tint = selected.accentColor()) {
+        // 主亮码 HERO 折射大卡（内嵌纯白高对比扫码区，保证高拍仪秒扫）
+        GlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            level = GlassSurfaceLevel.HERO,
+            shape = MjuRadius.lgShape,
+            tint = selected.accentColor()
+        ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,

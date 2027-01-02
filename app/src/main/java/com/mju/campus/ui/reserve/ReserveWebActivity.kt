@@ -13,45 +13,21 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.mju.campus.data.net.MjuLinks
 import com.mju.campus.platform.web.CampusPageClient
 import com.mju.campus.platform.web.ReservePortal
-import com.mju.campus.ui.theme.GlassIconButton
-import com.mju.campus.ui.theme.LiquidBackground
-import com.mju.campus.ui.theme.LiquidColors
-import com.mju.campus.ui.theme.LiquidTopBar
+import com.mju.design.components.CampusWebShell
+import com.mju.design.theme.LiquidBackground
+import com.mju.design.theme.LiquidColors
 import com.mju.campus.ui.theme.MjuCampusTheme
 
 /**
@@ -134,129 +110,67 @@ private fun ReserveWebContent(
     onOpenFileChooser: (ValueCallback<Array<Uri>>) -> Unit,
     onSessionCaptured: (String) -> Unit
 ) {
-    var webView by remember { mutableStateOf<WebView?>(null) }
     var progress by remember { mutableIntStateOf(0) }
     var loadError by remember { mutableStateOf<String?>(null) }
     val portal = remember(loginOnly) { ReservePortal(loginOnly, onSessionCaptured) }
 
-    DisposableEffect(portal) {
-        onDispose {
-            portal.close()
-            webView?.stopLoading()
-            webView?.destroy()
-        }
-    }
+    CampusWebShell(
+        title = if (loginOnly) "统一身份认证登录" else "图书馆预约（官方页）",
+        subtitle = if (loginOnly) "登录完成后自动同步加密令牌并返回" else "支持座位平面图与研讨/特色空间申请表上传",
+        progress = progress,
+        loadError = loadError,
+        progressColor = LiquidColors.Blue,
+        onBack = onBack,
+        onReloadClearError = { loadError = null },
+        onDisposeExtra = { portal.close() }
+    ) { ctx ->
+        WebView(ctx).apply {
+            portal.configure(this)
+            webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    progress = newProgress
+                }
 
-    BackHandler(enabled = webView?.canGoBack() == true) {
-        webView?.goBack()
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .navigationBarsPadding()
-    ) {
-        LiquidTopBar(
-            title = if (loginOnly) "统一身份认证登录" else "图书馆预约（官方页）",
-            subtitle = if (loginOnly) "登录完成后自动同步加密令牌并返回" else "支持座位平面图与研讨/特色空间申请表上传",
-            onBack = onBack,
-            trailing = {
-                GlassIconButton(onClick = {
-                    loadError = null
-                    webView?.reload()
-                }) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = "刷新", tint = MaterialTheme.colorScheme.onSurface)
+                override fun onShowFileChooser(
+                    webView: WebView?,
+                    filePathCallback: ValueCallback<Array<Uri>>,
+                    fileChooserParams: FileChooserParams?
+                ): Boolean {
+                    onOpenFileChooser(filePathCallback)
+                    return true
                 }
             }
-        )
+            webViewClient = object : CampusPageClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest): Boolean =
+                    !MjuLinks.allowedReserve(request.url.toString())
 
-        if (progress in 1..99) {
-            LinearProgressIndicator(
-                progress = { progress / 100f },
-                modifier = Modifier.fillMaxWidth().height(2.dp),
-                color = LiquidColors.Blue
-            )
-        }
-
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    WebView(ctx).apply {
-                        portal.configure(this)
-                        webChromeClient = object : WebChromeClient() {
-                            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                progress = newProgress
-                            }
-
-                            override fun onShowFileChooser(
-                                webView: WebView?,
-                                filePathCallback: ValueCallback<Array<Uri>>,
-                                fileChooserParams: FileChooserParams?
-                            ): Boolean {
-                                onOpenFileChooser(filePathCallback)
-                                return true
-                            }
-                        }
-
-                        webViewClient = object : CampusPageClient() {
-                            override fun shouldOverrideUrlLoading(
-                                view: WebView?,
-                                request: WebResourceRequest
-                            ): Boolean {
-                                val u = request.url.toString()
-                                return !MjuLinks.allowedReserve(u)
-                            }
-
-                            override fun shouldInterceptRequest(
-                                view: WebView?,
-                                request: WebResourceRequest
-                            ): WebResourceResponse? {
-                                val u = request.url.toString()
-                                if (request.isForMainFrame && !MjuLinks.allowedReserve(u)) {
-                                    return MjuLinks.forbiddenResponse()
-                                }
-                                return null
-                            }
-
-                            override fun loading(view: WebView, url: String?) {
-                                loadError = null
-                                portal.cancelPending()
-                            }
-
-                            override fun pageReady(view: WebView, url: String) {
-                                portal.pageFinished(view, url)
-                            }
-
-                            override fun unavailable(view: WebView, status: Int?) {
-                                portal.cancelPending()
-                                loadError = when (status) {
-                                    403 -> "图书馆预约系统拒绝了本次访问"
-                                    else -> "无法打开图书馆预约页，请确认已连接校园网或校内 VPN"
-                                }
-                            }
-                        }
-
-                        loadUrl(portal.startUrl)
-                        webView = this
+                override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest): WebResourceResponse? {
+                    val u = request.url.toString()
+                    return if (request.isForMainFrame && !MjuLinks.allowedReserve(u)) {
+                        MjuLinks.forbiddenResponse()
+                    } else {
+                        null
                     }
-                },
-                update = { webView = it }
-            )
+                }
 
-            loadError?.let { msg ->
-                Box(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(16.dp)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(LiquidColors.Red.copy(alpha = 0.92f))
-                        .padding(14.dp)
-                ) {
-                    Text(msg, color = Color.White, style = MaterialTheme.typography.bodySmall)
+                override fun loading(view: WebView, url: String?) {
+                    loadError = null
+                    portal.cancelPending()
+                }
+
+                override fun pageReady(view: WebView, url: String) {
+                    portal.pageFinished(view, url)
+                }
+
+                override fun unavailable(view: WebView, status: Int?) {
+                    portal.cancelPending()
+                    loadError = when (status) {
+                        403 -> "图书馆预约系统拒绝了本次访问"
+                        else -> "无法打开图书馆预约页，请确认已连接校园网或校内 VPN"
+                    }
                 }
             }
+            loadUrl(portal.startUrl)
         }
     }
 }

@@ -17,41 +17,30 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mju.campus.platform.web.CxWebView
 import com.mju.campus.studyForActivity
 import com.mju.campus.ui.common.NoticeDetailContent
-import com.mju.campus.ui.theme.GlassChip
-import com.mju.campus.ui.theme.GlassIconButton
-import com.mju.campus.ui.theme.LiquidBackground
-import com.mju.campus.ui.theme.LiquidColors
+import com.mju.design.theme.GlassChip
+import com.mju.design.theme.LiquidBackground
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.LiquidTopBar
+import com.mju.design.theme.LocalMjuReducedMotion
 import com.mju.campus.ui.theme.MjuCampusTheme
 
 /**
@@ -86,56 +75,36 @@ class ChaoxingDetailActivity : ComponentActivity() {
                     var webMode by remember { mutableStateOf(false) }
                     var status by remember { mutableStateOf("") }
                     var done by remember { mutableStateOf(initialDone) }
+                    val reducedMotion = LocalMjuReducedMotion.current
 
                     BackHandler {
                         if (webMode) webMode = false else finish()
                     }
 
                     Column(Modifier.fillMaxSize()) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .statusBarsPadding()
-                                .padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            GlassIconButton(onClick = {
+                        LiquidTopBar(
+                            title = if (webMode) "网页版" else "${kindLabel}详情",
+                            subtitle = if (!webMode) title else "",
+                            onBack = {
                                 if (webMode) webMode = false else finish()
-                            }) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "返回",
-                                    tint = MaterialTheme.colorScheme.onSurface
+                            },
+                            trailing = {
+                                GlassChip(
+                                    label = if (webMode) "原生" else "网页",
+                                    selected = webMode,
+                                    onClick = { webMode = !webMode }
                                 )
                             }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    if (webMode) "网页版" else kindLabel + "详情",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                if (!webMode && title.isNotBlank()) {
-                                    Text(
-                                        title,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                            GlassChip(
-                                label = if (webMode) "原生" else "网页",
-                                selected = false,
-                                onClick = { webMode = !webMode }
-                            )
-                        }
+                        )
 
                         AnimatedContent(
                             targetState = webMode,
                             transitionSpec = {
-                                (fadeIn(tween(220))).togetherWith(fadeOut(tween(160)))
+                                if (reducedMotion) {
+                                    fadeIn(tween(1)).togetherWith(fadeOut(tween(1)))
+                                } else {
+                                    fadeIn(tween(220)).togetherWith(fadeOut(tween(160)))
+                                }
                             },
                             label = "detail-mode"
                         ) { isWeb ->

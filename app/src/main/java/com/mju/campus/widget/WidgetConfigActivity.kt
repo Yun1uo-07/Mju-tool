@@ -16,7 +16,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import com.mju.campus.data.AppRepository
 import com.mju.campus.data.WidgetStyleStore
-import com.mju.campus.ui.theme.LiquidBackground
+import com.mju.design.theme.LiquidBackground
 import com.mju.campus.ui.theme.MjuCampusTheme
 import com.mju.campus.ui.widget.WidgetStudioEditor
 import kotlinx.coroutines.Dispatchers

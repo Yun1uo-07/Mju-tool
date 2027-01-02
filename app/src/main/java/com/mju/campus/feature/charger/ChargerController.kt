@@ -1,6 +1,7 @@
 package com.mju.campus.feature.charger
 
 import com.mju.campus.data.charger.*
+import com.mju.sdk.charger.ChargerApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job

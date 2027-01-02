@@ -10,7 +10,7 @@ import com.mju.campus.data.TermSpec
 import com.mju.campus.data.jwglxt.JwglSessionManager
 import com.mju.campus.data.jwglxt.JwglxtClient
 import com.mju.campus.data.jwglxt.JwglxtStudyClient
-import com.mju.campus.data.jwglxt.MjuCasClient
+import com.mju.sdk.cas.MjuCasClient
 import com.mju.campus.notify.ClassReminders
 import com.mju.campus.widget.WidgetRefresher
 import kotlinx.coroutines.CancellationException

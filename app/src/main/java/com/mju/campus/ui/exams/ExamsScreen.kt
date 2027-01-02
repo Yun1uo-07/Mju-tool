@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,12 +48,17 @@ import com.mju.campus.feature.academic.ExamState
 import com.mju.campus.feature.academic.daysUntilExam
 import com.mju.campus.ui.academic.AcademicTermPicker
 import com.mju.campus.ui.rememberForegroundClock
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassDivider
-import com.mju.campus.ui.theme.GlassIconButton
-import com.mju.campus.ui.theme.LiquidColors
-import com.mju.campus.ui.theme.LiquidTopBar
+import com.mju.design.theme.GlassBadge
+import com.mju.design.theme.GlassBadgeTone
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassDivider
+import com.mju.design.theme.GlassIconButton
+import com.mju.design.theme.GlassSurfaceLevel
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.MjuPageScaffold
+import com.mju.design.theme.MjuSpacing
+import com.mju.design.theme.tabular
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.awaitCancellation
@@ -111,28 +115,22 @@ internal fun ExamsContent(
         exams.groupBy { it.date.ifBlank { "待定日期" } }
     }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        topBar = {
-            LiquidTopBar(
-                title = "考试安排",
-                subtitle = state.term.label,
-                onBack = onBack,
-                trailing = {
-                    GlassIconButton(onClick = doSync) {
-                        if (loading) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(
-                                Icons.Filled.Refresh,
-                                contentDescription = "同步考试安排",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
+    MjuPageScaffold(
+        title = "考试安排",
+        subtitle = state.term.label,
+        onBack = onBack,
+        trailing = {
+            GlassIconButton(onClick = doSync, contentDescription = "同步考试安排") {
+                if (loading) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(
+                        Icons.Filled.Refresh,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
                 }
-            )
+            }
         }
     ) { pad ->
         Column(
@@ -140,9 +138,9 @@ internal fun ExamsContent(
                 .padding(pad)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = MjuSpacing.screenHorizontal)
+                .padding(top = MjuSpacing.xs, bottom = MjuSpacing.bottomSafe),
+            verticalArrangement = Arrangement.spacedBy(MjuSpacing.md)
         ) {
             AcademicTermPicker(state.term, onSelect = onSelect)
             val summary = when {
@@ -168,7 +166,11 @@ internal fun ExamsContent(
             if (nextExam != null) {
                 val days = daysUntilExam(nextExam, today)
                 val badge = countdownBadge(days)
-                GlassCard(tint = LiquidColors.Orange, contentPadding = PaddingValues(16.dp)) {
+                GlassCard(
+                    level = GlassSurfaceLevel.HERO,
+                    tint = LiquidColors.Orange,
+                    contentPadding = PaddingValues(16.dp)
+                ) {
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -181,19 +183,14 @@ internal fun ExamsContent(
                             fontWeight = FontWeight.SemiBold
                         )
                         if (badge != null) {
-                            Box(
-                                Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(badge.second.copy(alpha = 0.16f))
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    badge.first,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = badge.second,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            GlassBadge(
+                                text = badge.first,
+                                tone = when {
+                                    days != null && days <= 0L -> GlassBadgeTone.DANGER
+                                    days != null && days <= 3L -> GlassBadgeTone.WARNING
+                                    else -> GlassBadgeTone.ACCENT
+                                }
+                            )
                         }
                     }
                     Spacer(Modifier.height(6.dp))
@@ -327,19 +324,10 @@ private fun ExamRow(exam: Exam) {
         }
         if (exam.seat.isNotBlank()) {
             Spacer(Modifier.width(10.dp))
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(LiquidColors.Blue.copy(alpha = 0.12f))
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
-            ) {
-                Text(
-                    "${exam.seat} 座",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = LiquidColors.Blue,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+            GlassBadge(
+                text = "${exam.seat} 座",
+                tone = GlassBadgeTone.ACCENT
+            )
         }
     }
 }

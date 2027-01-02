@@ -1,4 +1,4 @@
-﻿package com.mju.campus.ui.grades
+package com.mju.campus.ui.grades
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,18 +26,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -65,14 +58,24 @@ import com.mju.campus.data.name
 import com.mju.campus.feature.academic.AcademicRecords
 import com.mju.campus.feature.schedule.ScheduleFeature
 import com.mju.campus.ui.academic.AcademicTermPicker
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassChip
-import com.mju.campus.ui.theme.GlassDivider
-import com.mju.campus.ui.theme.GlassIconButton
-import com.mju.campus.ui.theme.GlassStat
-import com.mju.campus.ui.theme.LiquidColors
-import com.mju.campus.ui.theme.LiquidTopBar
+import com.mju.design.theme.GlassBottomSheet
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassButtonSize
+import com.mju.design.theme.GlassButtonVariant
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassDialog
+import com.mju.design.theme.GlassDivider
+import com.mju.design.theme.GlassIconButton
+import com.mju.design.theme.GlassSegmentItem
+import com.mju.design.theme.GlassSegmentedControl
+import com.mju.design.theme.GlassStat
+import com.mju.design.theme.GlassSurfaceLevel
+import com.mju.design.theme.GlassTextField
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.LocalMjuReducedMotion
+import com.mju.design.theme.MjuPageScaffold
+import com.mju.design.theme.MjuSpacing
+import com.mju.design.theme.tabular
 import java.util.Calendar
 import java.util.Locale
 
@@ -154,40 +157,39 @@ fun GradesScreen(
         }
     }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        topBar = {
-            LiquidTopBar(
-                title = "成绩与学业",
-                subtitle = if (activeTab == 0) formula.displayName else "课程类别学分完成进度",
-                onBack = onBack,
-                trailing = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (activeTab == 0) {
-                            GlassIconButton(onClick = { showSyncParams = !showSyncParams }) {
-                                Icon(
-                                    Icons.Filled.Tune,
-                                    contentDescription = "调整查询参数",
-                                    tint = if (showSyncParams) LiquidColors.Blue else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                        GlassIconButton(onClick = {
-                            if (activeTab == 0) syncCurrent(true) else syncProgress()
-                        }) {
-                            if (loading) {
-                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            } else {
-                                Icon(
-                                    Icons.Filled.Refresh,
-                                    contentDescription = "刷新",
-                                    tint = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
+    MjuPageScaffold(
+        title = "成绩与学业",
+        subtitle = if (activeTab == 0) formula.displayName else "课程类别学分完成进度",
+        onBack = onBack,
+        trailing = {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (activeTab == 0) {
+                    GlassIconButton(
+                        onClick = { showSyncParams = !showSyncParams },
+                        contentDescription = "调整查询参数"
+                    ) {
+                        Icon(
+                            Icons.Filled.Tune,
+                            contentDescription = null,
+                            tint = if (showSyncParams) LiquidColors.Blue else MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
-            )
+                GlassIconButton(
+                    onClick = { if (activeTab == 0) syncCurrent(true) else syncProgress() },
+                    contentDescription = "刷新"
+                ) {
+                    if (loading) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(
+                            Icons.Filled.Refresh,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
         }
     ) { pad ->
         Column(
@@ -195,23 +197,22 @@ fun GradesScreen(
                 .padding(pad)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = MjuSpacing.screenHorizontal)
+                .padding(top = MjuSpacing.xs, bottom = MjuSpacing.bottomSafe),
+            verticalArrangement = Arrangement.spacedBy(MjuSpacing.md)
         ) {
-            // 紧凑分段切换：课程成绩 | 学业进度
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassChip(
-                    label = if (grades.isEmpty()) "课程成绩" else "课程成绩 (${grades.size})",
-                    selected = activeTab == 0,
-                    onClick = { activeTab = 0 }
-                )
-                GlassChip(
-                    label = "学业进度",
-                    selected = activeTab == 1,
-                    onClick = { activeTab = 1 }
-                )
-            }
+            // GPU 滑块分段切换：课程成绩 | 学业进度
+            GlassSegmentedControl(
+                items = listOf(
+                    GlassSegmentItem(
+                        label = "课程成绩",
+                        badge = grades.size.takeIf { it > 0 }?.toString()
+                    ),
+                    GlassSegmentItem(label = "学业进度")
+                ),
+                selectedIndex = activeTab,
+                onSelect = { activeTab = it }
+            )
 
             if (status.isNotBlank()) {
                 Text(
@@ -232,13 +233,16 @@ fun GradesScreen(
                             GlassButton(
                                 text = "查所选学期",
                                 onClick = { syncCurrent(false) },
-                                primary = true,
+                                variant = GlassButtonVariant.PRIMARY,
+                                size = GlassButtonSize.COMPACT,
                                 enabled = !loading,
                                 modifier = Modifier.weight(1f)
                             )
                             GlassButton(
                                 text = "查四学年",
                                 onClick = { syncCurrent(true) },
+                                variant = GlassButtonVariant.SECONDARY,
+                                size = GlassButtonSize.COMPACT,
                                 enabled = !loading,
                                 modifier = Modifier.weight(1f)
                             )
@@ -246,8 +250,12 @@ fun GradesScreen(
                     }
                 }
 
-                // 绩点总览卡（紧凑排版）
-                GlassCard(tint = LiquidColors.Blue, contentPadding = PaddingValues(18.dp)) {
+                // 绩点总览 HERO 卡
+                GlassCard(
+                    level = GlassSurfaceLevel.HERO,
+                    tint = LiquidColors.Blue,
+                    contentPadding = PaddingValues(18.dp)
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -259,12 +267,12 @@ fun GradesScreen(
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text(
                                     String.format(Locale.CHINA, "%.2f", summary.weightedGpa),
-                                    style = MaterialTheme.typography.displayLarge,
+                                    style = MaterialTheme.typography.displayLarge.tabular(),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     " / ${String.format(Locale.CHINA, "%.1f", formula.maxPoint)}",
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.titleMedium.tabular(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(bottom = 8.dp)
                                 )
@@ -291,24 +299,39 @@ fun GradesScreen(
                         GlassStat("不及格", "${summary.failedCount}")
                     }
                     Spacer(Modifier.height(12.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         GlassButton(
-                            text = if (loading) "同步中…" else "同步四学年",
-                            onClick = { syncCurrent(true) },
-                            primary = grades.isEmpty(),
+                            text = if (loading) "正在同步成绩…" else "同步四学年成绩",
+                            icon = Icons.Filled.Refresh,
+                            variant = if (grades.isEmpty()) GlassButtonVariant.PRIMARY else GlassButtonVariant.TONAL,
+                            size = GlassButtonSize.COMPACT,
+                            loading = loading,
                             enabled = !loading,
-                            modifier = Modifier.weight(1f)
+                            onClick = { syncCurrent(true) },
+                            modifier = Modifier.fillMaxWidth()
                         )
-                        GlassButton(
-                            text = "绩点公式",
-                            onClick = { showFormula = true },
-                            modifier = Modifier.weight(1f)
-                        )
-                        GlassButton(
-                            text = "手动录入",
-                            onClick = { showManual = true },
-                            modifier = Modifier.weight(1f)
-                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            GlassButton(
+                                text = "绩点公式",
+                                variant = GlassButtonVariant.SECONDARY,
+                                size = GlassButtonSize.COMPACT,
+                                onClick = { showFormula = true },
+                                modifier = Modifier.weight(1f)
+                            )
+                            GlassButton(
+                                text = "手动录入",
+                                variant = GlassButtonVariant.SECONDARY,
+                                size = GlassButtonSize.COMPACT,
+                                onClick = { showManual = true },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
 
@@ -429,7 +452,11 @@ private fun AcademicProgressSection(
         return
     }
 
-    GlassCard(tint = LiquidColors.Mint, contentPadding = PaddingValues(18.dp)) {
+    GlassCard(
+        level = GlassSurfaceLevel.HERO,
+        tint = LiquidColors.Mint,
+        contentPadding = PaddingValues(18.dp)
+    ) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -512,20 +539,15 @@ private fun GradeDetailSheet(
     detail: GradeDetail?,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(
+    GlassBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface
+        title = grade.courseName,
+        subtitle = grade.termLabel.takeIf { it.isNotBlank() }
     ) {
         Column(
-            Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
+            Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(grade.courseName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             GlassCard(tint = LiquidColors.Blue, contentPadding = PaddingValues(16.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     GradeMetaRow("总评成绩", detail?.total?.ifBlank { grade.scoreText } ?: grade.scoreText.ifBlank { "—" })
@@ -566,7 +588,7 @@ private fun GradeDetailSheet(
 private fun GradeMetaRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        Text(value, style = MaterialTheme.typography.bodyMedium.tabular(), fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -579,65 +601,65 @@ private fun GpaFormulaDialog(
     onDismiss: () -> Unit,
     onPick: (GpaFormula) -> Unit
 ) {
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        title = { Text("绩点换算公式") },
-        text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    "选择和本校/学院一致的公式即可，GPA 会立刻重算。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(4.dp))
-                GpaFormula.PRESETS.forEach { f ->
-                    val selected = f.id == current.id
-                    Row(
+        title = "绩点换算公式",
+        subtitle = "选择和本校/学院一致的公式，GPA 将立刻重算",
+        actions = {
+            GlassButton(
+                text = "关闭",
+                variant = GlassButtonVariant.SECONDARY,
+                size = GlassButtonSize.COMPACT,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onDismiss
+            )
+        }
+    ) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            GpaFormula.PRESETS.forEach { f ->
+                val selected = f.id == current.id
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            if (selected) LiquidColors.Blue.copy(alpha = 0.14f)
+                            else MaterialTheme.colorScheme.surface.copy(alpha = 0.40f)
+                        )
+                        .clickable { onPick(f) }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
                         Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .size(16.dp)
+                            .clip(CircleShape)
                             .background(
-                                if (selected) LiquidColors.Blue.copy(alpha = 0.14f)
-                                else Color.White.copy(alpha = 0.22f)
-                            )
-                            .clickable { onPick(f) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                                if (selected) LiquidColors.Blue
+                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            Modifier
-                                .size(16.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (selected) LiquidColors.Blue
-                                    else Color.White.copy(alpha = 0.6f)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (selected) {
-                                Text("✓", style = MaterialTheme.typography.labelSmall, color = Color.White)
-                            }
+                        if (selected) {
+                            Text("✓", style = MaterialTheme.typography.labelSmall, color = Color.White)
                         }
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(f.name, style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                f.formulaText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(f.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Text(
+                            f.formulaText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
         }
-    )
+    }
 }
 
 @Composable
@@ -649,73 +671,89 @@ private fun ManualGradeDialog(
     var credit by remember { mutableStateOf("") }
     var score by remember { mutableStateOf("") }
     var term by remember { mutableStateOf("") }
+    val canSave = name.trim().isNotBlank() && score.toDoubleOrNull() != null
 
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        title = { Text("手动录入成绩") },
-        text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = name, onValueChange = { name = it },
-                    label = { Text("课程名") }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = credit, onValueChange = { credit = it.filter { c -> c.isDigit() || c == '.' } },
-                        label = { Text("学分") }, singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = score, onValueChange = { score = it.filter { c -> c.isDigit() || c == '.' } },
-                        label = { Text("成绩") }, singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
+        title = "手动录入成绩",
+        actions = {
+            GlassButton(
+                text = "取消",
+                variant = GlassButtonVariant.SECONDARY,
+                size = GlassButtonSize.COMPACT,
+                modifier = Modifier.weight(1f),
+                onClick = onDismiss
+            )
+            GlassButton(
+                text = "保存",
+                variant = GlassButtonVariant.PRIMARY,
+                size = GlassButtonSize.COMPACT,
+                enabled = canSave,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    val n = name.trim()
+                    val c = credit.toDoubleOrNull() ?: 0.0
+                    val s = score.toDoubleOrNull()
+                    if (n.isNotBlank() && s != null) {
+                        onSave(
+                            Grade(
+                                courseName = n,
+                                credit = c,
+                                scoreText = score.trim(),
+                                scoreValue = s,
+                                passed = s >= 60.0,
+                                includeInGpa = true,
+                                courseType = "手动录入",
+                                xnm = "",
+                                xqm = "",
+                                source = "manual"
+                            )
+                        )
+                    }
                 }
-                OutlinedTextField(
-                    value = term, onValueChange = { term = it },
-                    label = { Text("学期（如 2026-2027 第一学期）") }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+            )
+        }
+    ) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            GlassTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = "课程名",
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassTextField(
+                    value = credit,
+                    onValueChange = { credit = it.filter { c -> c.isDigit() || c == '.' } },
+                    label = "学分",
+                    modifier = Modifier.weight(1f)
+                )
+                GlassTextField(
+                    value = score,
+                    onValueChange = { score = it.filter { c -> c.isDigit() || c == '.' } },
+                    label = "成绩",
+                    modifier = Modifier.weight(1f)
                 )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val n = name.trim()
-                val c = credit.toDoubleOrNull() ?: 0.0
-                val s = score.toDoubleOrNull()
-                if (n.isNotBlank() && s != null) {
-                    onSave(
-                        Grade(
-                            courseName = n,
-                            credit = c,
-                            scoreText = score.trim(),
-                            scoreValue = s,
-                            passed = s >= 60.0,
-                            includeInGpa = true,
-                            courseType = "手动录入",
-                            xnm = "",
-                            xqm = "",
-                            source = "manual"
-                        )
-                    )
-                }
-            }) { Text("保存") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            GlassTextField(
+                value = term,
+                onValueChange = { term = it },
+                label = "学期（如 2026-2027 第一学期）",
+                modifier = Modifier.fillMaxWidth()
+            )
         }
-    )
+    }
 }
 
 @Composable
 private fun GpaRing(progress: Float, maxPoint: Double, modifier: Modifier = Modifier) {
+    val reducedMotion = LocalMjuReducedMotion.current
     val animated by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = tween(900, easing = FastOutSlowInEasing),
+        animationSpec = tween(if (reducedMotion) 1 else 900, easing = FastOutSlowInEasing),
         label = "gpa-ring"
     )
     Box(modifier, contentAlignment = Alignment.Center) {

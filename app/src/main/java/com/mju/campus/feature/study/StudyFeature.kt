@@ -8,7 +8,7 @@ import com.mju.campus.data.SecureStore
 import com.mju.campus.data.SignTask
 import com.mju.campus.data.chaoxing.ChaoxingClient
 import com.mju.campus.data.chaoxing.ChaoxingLoginClient
-import com.mju.campus.data.chaoxing.ChaoxingLoginResult
+import com.mju.sdk.chaoxing.ChaoxingLoginResult
 import com.mju.campus.data.chaoxing.ChaoxingStudyClient
 import com.mju.campus.data.chaoxing.CxExamMerge
 import com.mju.campus.data.chaoxing.SavedChaoxingPassword

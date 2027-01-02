@@ -1,4 +1,4 @@
-﻿package com.mju.campus.ui.notes
+package com.mju.campus.ui.notes
 
 import android.Manifest
 import android.app.DatePickerDialog
@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,10 +24,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextDecoration
@@ -36,12 +33,8 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -50,19 +43,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mju.campus.data.Note
 import com.mju.campus.data.NoteType
 import com.mju.campus.feature.schedule.ScheduleFeature
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassIconButton
-import com.mju.campus.ui.theme.LiquidColors
-import com.mju.campus.ui.theme.LiquidTopBar
+import com.mju.design.theme.GlassBadge
+import com.mju.design.theme.GlassBadgeTone
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassButtonSize
+import com.mju.design.theme.GlassButtonVariant
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassDialog
+import com.mju.design.theme.GlassIconButton
+import com.mju.design.theme.GlassSegmentItem
+import com.mju.design.theme.GlassSegmentedControl
+import com.mju.design.theme.GlassStateCard
+import com.mju.design.theme.GlassTextButton
+import com.mju.design.theme.GlassTextField
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.MjuPageScaffold
+import com.mju.design.theme.MjuRadius
+import com.mju.design.theme.MjuSpacing
 
 private fun typeLabel(t: NoteType): String = when (t) {
     NoteType.HOMEWORK -> "作业"
@@ -70,7 +73,6 @@ private fun typeLabel(t: NoteType): String = when (t) {
     NoteType.EXAM -> "考点"
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotesScreen(
     schedule: ScheduleFeature,
@@ -80,48 +82,52 @@ fun NotesScreen(
     var showAdd by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Note?>(null) }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            LiquidTopBar(
-                title = "笔记",
-                subtitle = if (notes.isEmpty()) "作业 · 课堂笔记 · 考点" else "共 ${notes.size} 条",
-                onBack = onBack,
-                trailing = {
-                    GlassIconButton(onClick = { showAdd = true }) {
-                        Icon(
-                            Icons.Filled.Add,
-                            contentDescription = "新建笔记",
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            )
+    MjuPageScaffold(
+        title = "笔记",
+        subtitle = if (notes.isEmpty()) "作业 · 课堂笔记 · 考点" else "共 ${notes.size} 条",
+        onBack = onBack,
+        trailing = {
+            GlassIconButton(onClick = { showAdd = true }, contentDescription = "新建笔记") {
+                Icon(
+                    Icons.Filled.Add,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+            }
         }
     ) { pad ->
         if (notes.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("还没有笔记", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "点右上角 + 记录作业、课堂笔记或考点",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(pad)
+                    .padding(horizontal = MjuSpacing.screenHorizontal),
+                contentAlignment = Alignment.Center
+            ) {
+                GlassStateCard(
+                    title = "还没有笔记",
+                    message = "点右上角 + 记录作业、课堂笔记或考点，并可绑定定时提醒",
+                    icon = Icons.Outlined.EditNote,
+                    tone = GlassBadgeTone.ACCENT,
+                    actionText = "新建笔记",
+                    onAction = { showAdd = true }
+                )
             }
         } else {
             LazyColumn(
                 Modifier.fillMaxSize().padding(pad),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(
+                    start = MjuSpacing.screenHorizontal,
+                    end = MjuSpacing.screenHorizontal,
+                    top = MjuSpacing.xs,
+                    bottom = MjuSpacing.bottomSafe
+                ),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(notes.sortedWith(compareBy<Note> { it.done }.thenByDescending { it.createdAt }), key = { it.id }) { n ->
                     GlassCard(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(22.dp),
+                        shape = MjuRadius.mdShape,
                         contentPadding = PaddingValues(16.dp),
                         onClick = { editing = n }
                     ) {
@@ -132,19 +138,14 @@ fun NotesScreen(
                                 modifier = Modifier.size(22.dp)
                             )
                             Spacer(Modifier.width(8.dp))
-                            Box(
-                                Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(LiquidColors.Blue.copy(alpha = 0.16f))
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                            ) {
-                                Text(
-                                    typeLabel(n.type),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = LiquidColors.Blue,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
+                            GlassBadge(
+                                text = typeLabel(n.type),
+                                tone = when (n.type) {
+                                    NoteType.EXAM -> GlassBadgeTone.DANGER
+                                    NoteType.HOMEWORK -> GlassBadgeTone.WARNING
+                                    NoteType.NOTE -> GlassBadgeTone.ACCENT
+                                }
+                            )
                             if (n.courseName.isNotBlank()) {
                                 Spacer(Modifier.width(8.dp))
                                 Text(
@@ -160,9 +161,10 @@ fun NotesScreen(
                                 Spacer(Modifier.width(8.dp))
                                 val fmt = SimpleDateFormat("M/d HH:mm", Locale.CHINA).format(Date(at))
                                 Text(
-                                    "⏰ $fmt",
+                                    fmt,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = LiquidColors.Purple
+                                    color = LiquidColors.Purple,
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                         }
@@ -205,7 +207,6 @@ fun NotesScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NoteEditDialog(
     initial: Note?,
@@ -256,76 +257,111 @@ fun NoteEditDialog(
         ).show()
     }
 
-    AlertDialog(
+    val typeEntries = NoteType.entries
+    val canSave = title.isNotBlank() || content.isNotBlank()
+
+    GlassDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial != null) "编辑笔记" else "新建笔记") },
-        text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+        title = if (initial != null) "编辑笔记" else "新建笔记",
+        icon = Icons.Outlined.EditNote,
+        actions = {
+            if (onDelete != null) {
+                GlassButton(
+                    text = "删除",
+                    variant = GlassButtonVariant.DESTRUCTIVE,
+                    size = GlassButtonSize.COMPACT,
+                    modifier = Modifier.weight(0.85f),
+                    onClick = onDelete
+                )
+            }
+            GlassButton(
+                text = "取消",
+                variant = GlassButtonVariant.SECONDARY,
+                size = GlassButtonSize.COMPACT,
+                modifier = Modifier.weight(0.85f),
+                onClick = onDismiss
+            )
+            GlassButton(
+                text = "保存",
+                variant = GlassButtonVariant.PRIMARY,
+                size = GlassButtonSize.COMPACT,
+                enabled = canSave,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    if (canSave) {
+                        onSave(
+                            Note(
+                                id = initial?.id ?: java.util.UUID.randomUUID().toString(),
+                                title = title.trim(),
+                                content = content.trim(),
+                                type = type,
+                                courseName = courseName.trim(),
+                                createdAt = initial?.createdAt ?: System.currentTimeMillis(),
+                                remindAt = remindAt,
+                                done = done
+                            )
+                        )
+                    }
+                }
+            )
+        }
+    ) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            GlassSegmentedControl(
+                items = typeEntries.map { GlassSegmentItem(typeLabel(it)) },
+                selectedIndex = typeEntries.indexOf(type).coerceAtLeast(0),
+                onSelect = { idx -> type = typeEntries[idx] }
+            )
+            GlassTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = "标题",
+                modifier = Modifier.fillMaxWidth()
+            )
+            GlassTextField(
+                value = courseName,
+                onValueChange = { courseName = it },
+                label = "关联课程（可选）",
+                modifier = Modifier.fillMaxWidth()
+            )
+            GlassTextField(
+                value = content,
+                onValueChange = { content = it },
+                label = "内容",
+                singleLine = false,
+                minLines = 3,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    NoteType.entries.forEach { t ->
-                        FilterChip(selected = type == t, onClick = { type = t }, label = { Text(typeLabel(t)) })
+                val label = remindAt?.let {
+                    "提醒：" + SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(it))
+                } ?: "未设置提醒时间"
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (remindAt != null) LiquidColors.Purple else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (remindAt != null) {
+                        GlassTextButton(text = "清除", color = LiquidColors.Red, onClick = { remindAt = null })
                     }
-                }
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("标题") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = courseName, onValueChange = { courseName = it }, label = { Text("关联课程（可选）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text("内容") }, minLines = 4, modifier = Modifier.fillMaxWidth())
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    val label = remindAt?.let {
-                        "提醒：" + SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(it))
-                    } ?: "未设置提醒时间"
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (remindAt != null) LiquidColors.Purple else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Row {
-                        if (remindAt != null) {
-                            TextButton(onClick = { remindAt = null }) { Text("清除") }
-                        }
-                        TextButton(onClick = { pickRemindTime() }) { Text("设提醒") }
-                    }
-                }
-                if (initial != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = done, onCheckedChange = { done = it })
-                        Text("已完成", style = MaterialTheme.typography.bodyMedium)
-                    }
+                    GlassTextButton(text = "设提醒", onClick = { pickRemindTime() })
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                if (title.isNotBlank() || content.isNotBlank()) {
-                    onSave(
-                        Note(
-                            id = initial?.id ?: java.util.UUID.randomUUID().toString(),
-                            title = title.trim(),
-                            content = content.trim(),
-                            type = type,
-                            courseName = courseName.trim(),
-                            createdAt = initial?.createdAt ?: System.currentTimeMillis(),
-                            remindAt = remindAt,
-                            done = done
-                        )
-                    )
+            if (initial != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = done, onCheckedChange = { done = it })
+                    Text("已完成", style = MaterialTheme.typography.bodyMedium)
                 }
-            }) { Text("保存") }
-        },
-        dismissButton = {
-            Row {
-                if (onDelete != null) {
-                    TextButton(onClick = onDelete) { Text("删除") }
-                }
-                TextButton(onClick = onDismiss) { Text("取消") }
             }
         }
-    )
+    }
 }

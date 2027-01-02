@@ -19,7 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mju.campus.data.TermCalculator
 import com.mju.campus.data.TermSpec
-import com.mju.campus.ui.theme.GlassButton
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassButtonSize
+import com.mju.design.theme.GlassButtonVariant
 
 /** Only semester names are shown. The numeric wire code is a property of TermSpec. */
 @Composable
@@ -53,8 +55,13 @@ private fun TermDropdown(
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
         GlassButton(
-            text = label, onClick = { expanded = true },
-            enabled = enabled, icon = Icons.Filled.ArrowDropDown, modifier = Modifier.fillMaxWidth()
+            text = label,
+            onClick = { expanded = true },
+            enabled = enabled,
+            variant = GlassButtonVariant.SECONDARY,
+            size = GlassButtonSize.COMPACT,
+            icon = Icons.Filled.ArrowDropDown,
+            modifier = Modifier.fillMaxWidth()
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             choices.forEachIndexed { index, value ->

@@ -48,13 +48,11 @@ import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.StopCircle
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -93,13 +91,22 @@ import com.mju.campus.notify.LeshuangWatchState
 import com.mju.campus.notify.ReminderAlarms
 import com.mju.campus.notify.WasherReminders
 import com.mju.campus.ui.common.QrScanActivity
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassChip
-import com.mju.campus.ui.theme.GlassDivider
-import com.mju.campus.ui.theme.GlassSectionLabel
-import com.mju.campus.ui.theme.GlassTextField
-import com.mju.campus.ui.theme.LiquidColors
+import com.mju.design.theme.GlassBottomSheet
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassButtonSize
+import com.mju.design.theme.GlassButtonVariant
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassChip
+import com.mju.design.theme.GlassConfirmDialog
+import com.mju.design.theme.GlassDialog
+import com.mju.design.theme.GlassDivider
+import com.mju.design.theme.GlassIconButton
+import com.mju.design.theme.GlassSectionLabel
+import com.mju.design.theme.GlassSurfaceLevel
+import com.mju.design.theme.GlassTextButton
+import com.mju.design.theme.GlassTextField
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.tabular
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -114,6 +121,7 @@ private data class WeChatQrAction(
 )
 
 /** 设备列表、账号和订单由 LaundryFeature 持有。页面仅保留弹窗、输入与系统权限交互。 */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LeshuangWasherPanel(laundry: LaundryFeature) {
     val context = LocalContext.current
@@ -268,7 +276,11 @@ fun LeshuangWasherPanel(laundry: LaundryFeature) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // ==================== 1. 顶部状态 / 余额卡 ====================
         if (config.isBound) {
-            GlassCard(tint = LiquidColors.Teal, contentPadding = PaddingValues(18.dp)) {
+            GlassCard(
+                level = GlassSurfaceLevel.HERO,
+                tint = LiquidColors.Teal,
+                contentPadding = PaddingValues(18.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -283,7 +295,7 @@ fun LeshuangWasherPanel(laundry: LaundryFeature) {
                         Spacer(Modifier.height(4.dp))
                         Text(
                             String.format(Locale.US, "¥%.2f", config.totalBalance),
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = MaterialTheme.typography.headlineMedium.tabular(),
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(Modifier.height(4.dp))
@@ -293,27 +305,34 @@ fun LeshuangWasherPanel(laundry: LaundryFeature) {
                         }
                         Text(
                             detailParts.joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.tabular(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        GlassIconButton(
                             enabled = !refreshingProfile,
+                            contentDescription = "刷新余额",
                             onClick = feature::refreshBalance
                         ) {
                             if (refreshingProfile) {
                                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             } else {
-                                Icon(Icons.Outlined.Refresh, contentDescription = "刷新余额", tint = LiquidColors.Blue)
+                                Icon(Icons.Outlined.Refresh, contentDescription = null, tint = LiquidColors.Blue)
                             }
                         }
-                        IconButton(onClick = { showUnbindConfirm = true }) {
+                        GlassIconButton(
+                            contentDescription = "解绑个人账号",
+                            onClick = { showUnbindConfirm = true }
+                        ) {
                             Icon(
                                 Icons.AutoMirrored.Outlined.Logout,
-                                contentDescription = "解绑个人账号",
+                                contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -329,7 +348,11 @@ fun LeshuangWasherPanel(laundry: LaundryFeature) {
                 )
             }
         } else if (config.hasSharedQueryCred) {
-            GlassCard(tint = LiquidColors.Teal, contentPadding = PaddingValues(16.dp)) {
+            GlassCard(
+                level = GlassSurfaceLevel.HERO,
+                tint = LiquidColors.Teal,
+                contentPadding = PaddingValues(16.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -356,14 +379,15 @@ fun LeshuangWasherPanel(laundry: LaundryFeature) {
                             )
                         }
                     }
-                    IconButton(
+                    GlassIconButton(
                         enabled = !syncingConfig,
+                        contentDescription = "重新同步 GitHub 配置",
                         onClick = { feature.syncConfig(force = true) }
                     ) {
                         if (syncingConfig) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                         } else {
-                            Icon(Icons.Outlined.Refresh, contentDescription = "重新同步 GitHub 配置", tint = LiquidColors.Blue)
+                            Icon(Icons.Outlined.Refresh, contentDescription = null, tint = LiquidColors.Blue)
                         }
                     }
                 }
@@ -725,132 +749,145 @@ fun LeshuangWasherPanel(laundry: LaundryFeature) {
     // 微信直达二维码 + 复制唤起微信 + 一键预约取衣提醒弹窗
     weChatQrDialog?.let { action ->
         val qrBitmap = remember(action.url) { generateQrBitmap(action.url, 520) }
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { weChatQrDialog = null },
-            title = { Text(action.title) },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        action.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                    if (qrBitmap != null) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Color.White)
-                                .padding(12.dp)
-                        ) {
-                            Image(
-                                bitmap = qrBitmap,
-                                contentDescription = action.url,
-                                modifier = Modifier.size(196.dp)
-                            )
-                        }
+            title = action.title,
+            subtitle = action.subtitle,
+            icon = Icons.Outlined.QrCode2,
+            actions = {
+                GlassButton(
+                    text = "关闭",
+                    variant = GlassButtonVariant.SECONDARY,
+                    size = GlassButtonSize.COMPACT,
+                    modifier = Modifier.weight(0.85f),
+                    onClick = { weChatQrDialog = null }
+                )
+                GlassButton(
+                    text = "复制并打开微信",
+                    icon = Icons.Outlined.ContentCopy,
+                    variant = GlassButtonVariant.PRIMARY,
+                    size = GlassButtonSize.COMPACT,
+                    modifier = Modifier.weight(1.4f),
+                    onClick = {
+                        val u = action.url
+                        weChatQrDialog = null
+                        copyAndOpenWeChat(u, "链接已复制，在微信发给「文件传输助手」点开即可进入官方小程序")
                     }
-                    Text(
-                        action.url,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = LiquidColors.Blue,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                )
+            }
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (qrBitmap != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.White)
+                            .padding(12.dp)
+                    ) {
+                        Image(
+                            bitmap = qrBitmap,
+                            contentDescription = action.url,
+                            modifier = Modifier.size(196.dp)
+                        )
+                    }
+                }
+                Text(
+                    action.url,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LiquidColors.Blue,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    action.tip,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                if (action.machine != null) {
+                    GlassButton(
+                        text = "盯紧这台机器 · 结束/空闲自动提醒",
+                        primary = true,
+                        icon = Icons.Outlined.NotificationsActive,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            startWatchMachine(action.machine)
+                        }
                     )
+                }
+                if (action.reminderMinutes != null && !action.reminderLabel.isNullOrBlank()) {
+                    GlassButton(
+                        text = "设 ${action.reminderMinutes} 分钟倒计时（点此可自定义）",
+                        icon = Icons.Outlined.NotificationsActive,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            if (action.machine != null) {
+                                weChatQrDialog = null
+                                customMinutesInput = action.reminderMinutes.toString()
+                                customTimerMachine = action.machine
+                            } else {
+                                scheduleCustomTimer(action.reminderLabel, action.reminderMinutes)
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    // 单机扫码/手输详情底部抽屉
+    singleMachine?.let { m ->
+        GlassBottomSheet(
+            onDismissRequest = { feature.dismissSingle() },
+            title = "${m.address} · #${m.sn}",
+            subtitle = "${m.typeName} · ${m.stateLabel}" +
+                if (m.remainingMinutes > 0) "（剩 ${m.remainingMinutes} 分钟）" else ""
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    if (m.isIdle) "当前空闲，点选下方洗涤档位或直接去微信付款："
+                    else "当前${m.stateLabel}，可开启盯防或设倒计时提醒：",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (m.isIdle) LiquidColors.Mint else LiquidColors.Orange,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (m.prices.isEmpty()) {
                     Text(
-                        action.tip,
+                        "未获取到价格档位",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    if (action.machine != null) {
-                        GlassButton(
-                            text = "盯紧这台机器 · 结束/空闲自动提醒",
-                            primary = true,
-                            icon = Icons.Outlined.NotificationsActive,
+                } else {
+                    m.prices.forEach { tier ->
+                        GlassCard(
                             modifier = Modifier.fillMaxWidth(),
-                            onClick = {
-                                startWatchMachine(action.machine)
-                            }
-                        )
-                    }
-                    if (action.reminderMinutes != null && !action.reminderLabel.isNullOrBlank()) {
-                        GlassButton(
-                            text = "设 ${action.reminderMinutes} 分钟倒计时（点此可自定义）",
-                            icon = Icons.Outlined.NotificationsActive,
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = {
-                                if (action.machine != null) {
-                                    weChatQrDialog = null
-                                    customMinutesInput = action.reminderMinutes.toString()
-                                    customTimerMachine = action.machine
-                                } else {
-                                    scheduleCustomTimer(action.reminderLabel, action.reminderMinutes)
+                            level = GlassSurfaceLevel.SUBTLE,
+                            enabled = m.isIdle,
+                            onClick = if (m.isIdle) {
+                                {
+                                    feature.dismissSingle()
+                                    handlePickTier(m, tier)
                                 }
-                            }
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val u = action.url
-                    weChatQrDialog = null
-                    copyAndOpenWeChat(u, "链接已复制，在微信发给「文件传输助手」点开即可进入官方小程序")
-                }) {
-                    Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("复制并打开微信")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { weChatQrDialog = null }) { Text("关闭") }
-            }
-        )
-    }
-
-    // 单机扫码/手输详情弹窗
-    singleMachine?.let { m ->
-        AlertDialog(
-            onDismissRequest = { feature.dismissSingle() },
-            title = { Text("${m.address} · ${m.sn}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "${m.typeName} · ${m.stateLabel}" +
-                            if (m.remainingMinutes > 0) "（剩 ${m.remainingMinutes} 分钟）" else "",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (m.isIdle) LiquidColors.Mint else LiquidColors.Orange,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    if (m.prices.isEmpty()) {
-                        Text("未获取到价格档位", style = MaterialTheme.typography.bodySmall)
-                    } else {
-                        m.prices.forEach { tier ->
+                            } else null,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color.White.copy(alpha = 0.08f))
-                                    .clickable(enabled = m.isIdle) {
-                                        feature.dismissSingle()
-                                        handlePickTier(m, tier)
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     "${tier.name}（${tier.times} 分钟）",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium
                                 )
                                 Text(
                                     String.format(Locale.US, "¥%.2f", tier.effectivePrice),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodyMedium.tabular(),
                                     fontWeight = FontWeight.Bold,
                                     color = if (m.isIdle) LiquidColors.Blue else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -858,296 +895,349 @@ fun LeshuangWasherPanel(laundry: LaundryFeature) {
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val target = m
-                    feature.dismissSingle()
-                    openMachinePayDialog(target)
-                }) { Text("去微信付款") }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = {
+                Spacer(Modifier.height(2.dp))
+                GlassButton(
+                    text = "去微信付款",
+                    icon = Icons.Outlined.QrCode2,
+                    primary = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
                         val target = m
                         feature.dismissSingle()
-                        startWatchMachine(target)
-                    }) { Text("盯紧结束") }
-                    TextButton(onClick = {
-                        val target = m
-                        feature.dismissSingle()
-                        customMinutesInput = (target.remainingMinutes.takeIf { it > 0 } ?: 35).toString()
-                        customTimerMachine = target
-                    }) { Text("设倒计时") }
-                    TextButton(onClick = { feature.dismissSingle() }) { Text("关闭") }
+                        openMachinePayDialog(target)
+                    }
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    GlassButton(
+                        text = "盯紧结束",
+                        icon = Icons.Outlined.NotificationsActive,
+                        variant = GlassButtonVariant.SECONDARY,
+                        size = GlassButtonSize.COMPACT,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            val target = m
+                            feature.dismissSingle()
+                            startWatchMachine(target)
+                        }
+                    )
+                    GlassButton(
+                        text = "设倒计时",
+                        variant = GlassButtonVariant.SECONDARY,
+                        size = GlassButtonSize.COMPACT,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            val target = m
+                            feature.dismissSingle()
+                            customMinutesInput = (target.remainingMinutes.takeIf { it > 0 } ?: 35).toString()
+                            customTimerMachine = target
+                        }
+                    )
                 }
             }
-        )
+        }
     }
 
     // 自定义倒计时 / 自动盯防双模式弹窗（解决不确定各档位准确时长的问题）
     customTimerMachine?.let { m ->
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { customTimerMachine = null },
-            title = { Text("洗衣结束提醒 · #${m.sn}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "${m.address} · ${m.typeName}（当前${m.stateLabel}）",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        "不确定这档要洗多久？推荐直接开启「状态盯防」，检测到机器停止运行/空闲会立刻响铃！也可选择下方倒计时：",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(25 to "25分", 35 to "35分(标准)", 45 to "45分", 60 to "60分").forEach { (mins, label) ->
-                            GlassChip(
-                                label = label,
-                                selected = customMinutesInput == mins.toString(),
-                                accent = LiquidColors.Blue,
-                                onClick = { customMinutesInput = mins.toString() }
-                            )
+            title = "洗衣结束提醒 · #${m.sn}",
+            subtitle = "${m.address} · ${m.typeName}（当前${m.stateLabel}）",
+            icon = Icons.Outlined.NotificationsActive,
+            actions = {
+                GlassButton(
+                    text = "取消",
+                    variant = GlassButtonVariant.SECONDARY,
+                    size = GlassButtonSize.COMPACT,
+                    modifier = Modifier.weight(0.85f),
+                    onClick = { customTimerMachine = null }
+                )
+                GlassButton(
+                    text = "设倒计时闹钟",
+                    variant = GlassButtonVariant.PRIMARY,
+                    size = GlassButtonSize.COMPACT,
+                    modifier = Modifier.weight(1.3f),
+                    onClick = {
+                        val mins = customMinutesInput.toIntOrNull()?.coerceIn(1, 240)
+                        if (mins == null) {
+                            Toast.makeText(context, "请输入 1 到 240 之间的分钟数", Toast.LENGTH_SHORT).show()
+                            return@GlassButton
                         }
+                        val label = "乐爽 ${m.address} #${m.sn}"
+                        customTimerMachine = null
+                        scheduleCustomTimer(label, mins)
                     }
-                    GlassTextField(
-                        value = customMinutesInput,
-                        onValueChange = { s -> customMinutesInput = s.filter { it.isDigit() }.take(3) },
-                        label = "自定义分钟数（1–240）",
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    GlassButton(
-                        text = "盯紧这台机器 · 变空闲自动响铃（推荐）",
-                        primary = true,
-                        icon = Icons.Outlined.NotificationsActive,
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            val target = m
-                            customTimerMachine = null
-                            startWatchMachine(target)
-                        }
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val mins = customMinutesInput.toIntOrNull()?.coerceIn(1, 240)
-                    if (mins == null) {
-                        Toast.makeText(context, "请输入 1 到 240 之间的分钟数", Toast.LENGTH_SHORT).show()
-                        return@TextButton
-                    }
-                    val label = "乐爽 ${m.address} #${m.sn}"
-                    customTimerMachine = null
-                    scheduleCustomTimer(label, mins)
-                }) { Text("设倒计时闹钟") }
-            },
-            dismissButton = {
-                TextButton(onClick = { customTimerMachine = null }) { Text("取消") }
+                )
             }
-        )
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "不确定这档要洗多久？推荐直接开启「状态盯防」，检测到机器停止运行/空闲会立刻响铃！也可选择下方倒计时：",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(25 to "25分", 35 to "35分(标准)", 45 to "45分", 60 to "60分").forEach { (mins, label) ->
+                        GlassChip(
+                            label = label,
+                            selected = customMinutesInput == mins.toString(),
+                            accent = LiquidColors.Blue,
+                            onClick = { customMinutesInput = mins.toString() }
+                        )
+                    }
+                }
+                GlassTextField(
+                    value = customMinutesInput,
+                    onValueChange = { s -> customMinutesInput = s.filter { it.isDigit() }.take(3) },
+                    label = "自定义分钟数（1–240）",
+                    modifier = Modifier.fillMaxWidth()
+                )
+                GlassButton(
+                    text = "盯紧这台机器 · 变空闲自动响铃（推荐）",
+                    primary = true,
+                    icon = Icons.Outlined.NotificationsActive,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        val target = m
+                        customTimerMachine = null
+                        startWatchMachine(target)
+                    }
+                )
+            }
+        }
     }
 
-    // 已绑定个人账号时的双轨确认弹窗（余额直付 + 微信付款）
+    // 已绑定个人账号时的双轨确认弹窗（余额直付 + 微信付款，严格保留防连点锁与核对说明）
     state.confirm?.let { selection ->
         val (machine, tier) = selection
         val enoughBalance = config.totalBalance + 1e-6 >= tier.effectivePrice
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { if (!ordering) feature.dismissPayment() },
-            title = { Text(if (enoughBalance) "选择付款方式并启动" else "余额不足，建议微信付款") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("设备：${machine.address} · ${machine.sn}（${machine.typeName}）")
-                    Text("模式：${tier.name}（约 ${tier.times} 分钟）")
-                    Text(
-                        String.format(Locale.US, "费用：¥%.2f（当前余额 ¥%.2f）", tier.effectivePrice, config.totalBalance),
-                        fontWeight = FontWeight.Bold,
-                        color = if (enoughBalance) LiquidColors.Blue else LiquidColors.Orange
-                    )
-                    Text(
-                        if (enoughBalance) {
-                            "可直接扣除个人乐爽钱包余额立即启动（并自动预约取衣提醒），也可切去微信官方付款。"
-                        } else {
-                            "当前余额不足以直接扣款。点击下方「去微信付款 / 充值」将展示该台机器专属二维码并一键唤起微信。"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            },
-            confirmButton = {
+            title = if (enoughBalance) "选择付款方式并启动" else "余额不足，建议微信付款",
+            icon = Icons.Outlined.AccountBalanceWallet,
+            iconTint = if (enoughBalance) LiquidColors.Blue else LiquidColors.Orange,
+            actions = {
+                GlassButton(
+                    text = "取消",
+                    variant = GlassButtonVariant.SECONDARY,
+                    size = GlassButtonSize.COMPACT,
+                    enabled = !ordering,
+                    modifier = Modifier.weight(0.85f),
+                    onClick = { feature.dismissPayment() }
+                )
                 if (enoughBalance) {
-                    TextButton(
+                    GlassButton(
+                        text = if (ordering) "启动中…" else "余额直接启动",
+                        variant = GlassButtonVariant.PRIMARY,
+                        size = GlassButtonSize.COMPACT,
                         enabled = !ordering,
+                        loading = ordering,
+                        modifier = Modifier.weight(1.35f),
                         onClick = { feature.confirmPayment(selection) }
-                    ) { Text(if (ordering) "启动中…" else "余额直接启动") }
+                    )
                 } else {
-                    TextButton(onClick = {
-                        feature.dismissPayment()
-                        openMachinePayDialog(machine, tier)
-                    }) { Text("去微信付款 / 充值") }
-                }
-            },
-            dismissButton = {
-                Row {
-                    if (enoughBalance) {
-                        TextButton(
-                            enabled = !ordering,
-                            onClick = {
-                                feature.dismissPayment()
-                                openMachinePayDialog(machine, tier)
-                            }
-                        ) { Text("去微信付") }
-                    }
-                    TextButton(enabled = !ordering, onClick = { feature.dismissPayment() }) { Text("取消") }
+                    GlassButton(
+                        text = "去微信付款 / 充值",
+                        variant = GlassButtonVariant.PRIMARY,
+                        size = GlassButtonSize.COMPACT,
+                        modifier = Modifier.weight(1.35f),
+                        onClick = {
+                            feature.dismissPayment()
+                            openMachinePayDialog(machine, tier)
+                        }
+                    )
                 }
             }
-        )
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "设备：${machine.address} · ${machine.sn}（${machine.typeName}）",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    "模式：${tier.name}（约 ${tier.times} 分钟）",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    String.format(Locale.US, "费用：¥%.2f（当前余额 ¥%.2f）", tier.effectivePrice, config.totalBalance),
+                    style = MaterialTheme.typography.bodyMedium.tabular(),
+                    fontWeight = FontWeight.Bold,
+                    color = if (enoughBalance) LiquidColors.Blue else LiquidColors.Orange
+                )
+                Text(
+                    if (enoughBalance) {
+                        "可直接扣除个人乐爽钱包余额立即启动（并自动预约取衣提醒），也可切去微信官方付款。"
+                    } else {
+                        "当前余额不足以直接扣款。点击下方「去微信付款 / 充值」将展示该台机器专属二维码并一键唤起微信。"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (enoughBalance) {
+                    GlassButton(
+                        text = "改去微信官方付款",
+                        icon = Icons.Outlined.QrCode2,
+                        variant = GlassButtonVariant.TONAL,
+                        size = GlassButtonSize.COMPACT,
+                        enabled = !ordering,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            feature.dismissPayment()
+                            openMachinePayDialog(machine, tier)
+                        }
+                    )
+                }
+            }
+        }
     }
 
     // 停止运行确认弹窗
     state.stopTarget?.let { active ->
-        AlertDialog(
+        GlassConfirmDialog(
             onDismissRequest = { if (!stopping) feature.prepareStop(null) },
-            title = { Text("确认结束运行？") },
-            text = {
-                Text("将向乐爽发送停止指令（设备 ${active.sn}）。若机器已经洗完，点击后也会同步清理本地运行记录。")
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !stopping,
-                    onClick = { feature.confirmStop(active) }
-                ) { Text(if (stopping) "停止中…" else "确认停止", color = LiquidColors.Red) }
-            },
-            dismissButton = {
-                TextButton(enabled = !stopping, onClick = { feature.prepareStop(null) }) { Text("取消") }
-            }
+            title = "确认结束运行？",
+            message = "将向乐爽发送停止指令（设备 ${active.sn}）。若机器已经洗完，点击后也会同步清理本地运行记录。",
+            confirmText = if (stopping) "停止中…" else "确认停止",
+            onConfirm = { feature.confirmStop(active) },
+            icon = Icons.Outlined.StopCircle,
+            destructive = true,
+            confirmLoading = stopping,
+            confirmEnabled = !stopping
         )
     }
 
     // 手输 6 位设备号弹窗
     if (showManualSnDialog) {
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showManualSnDialog = false },
-            title = { Text("输入乐爽设备编号") },
-            text = {
-                GlassTextField(
-                    value = manualSnInput,
-                    onValueChange = { manualSnInput = it },
-                    label = "6 位编号（如 801699）或二维码链接",
-                    modifier = Modifier.fillMaxWidth()
+            title = "输入乐爽设备编号",
+            icon = Icons.Outlined.Edit,
+            actions = {
+                GlassButton(
+                    text = "取消",
+                    variant = GlassButtonVariant.SECONDARY,
+                    size = GlassButtonSize.COMPACT,
+                    modifier = Modifier.weight(1f),
+                    onClick = { showManualSnDialog = false }
                 )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val raw = manualSnInput.trim()
-                    showManualSnDialog = false
-                    manualSnInput = ""
-                    feature.find(raw)
-                }) { Text("查询") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showManualSnDialog = false }) { Text("取消") }
+                GlassButton(
+                    text = "查询",
+                    variant = GlassButtonVariant.PRIMARY,
+                    size = GlassButtonSize.COMPACT,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        val raw = manualSnInput.trim()
+                        showManualSnDialog = false
+                        manualSnInput = ""
+                        feature.find(raw)
+                    }
+                )
             }
-        )
+        ) {
+            GlassTextField(
+                value = manualSnInput,
+                onValueChange = { manualSnInput = it },
+                label = "6 位编号（如 801699）或二维码链接",
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 
-    // 常驻楼层选择弹窗
+    // 常驻楼层选择抽屉
     if (showFloorPicker) {
         val floors = LeshuangCatalog.floorsForDistrict(floorPickerDistrict)
-        AlertDialog(
+        GlassBottomSheet(
             onDismissRequest = { showFloorPicker = false },
-            title = { Text("选择常驻宿舍楼层") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf("1区", "2区", "烘干/其他").forEach { d ->
-                            GlassChip(
-                                label = d,
-                                selected = floorPickerDistrict == d,
-                                onClick = { floorPickerDistrict = d }
+            title = "选择常驻宿舍楼层",
+            subtitle = "选定后首页优先展示该楼层实时空闲状态"
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("1区", "2区", "烘干/其他").forEach { d ->
+                        GlassChip(
+                            label = d,
+                            selected = floorPickerDistrict == d,
+                            onClick = { floorPickerDistrict = d }
+                        )
+                    }
+                }
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(300.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(floors.size) { idx ->
+                        val floor = floors[idx]
+                        val count = LeshuangCatalog.BY_FLOOR[floor]?.size ?: 0
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    showFloorPicker = false
+                                    feature.selectFloor(floor)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                floor,
+                                fontWeight = if (floor == config.pinnedFloor) FontWeight.Bold else FontWeight.Normal,
+                                color = if (floor == config.pinnedFloor) LiquidColors.Blue else MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                "$count 台",
+                                style = MaterialTheme.typography.bodySmall.tabular(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(280.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        items(floors.size) { idx ->
-                            val floor = floors[idx]
-                            val count = LeshuangCatalog.BY_FLOOR[floor]?.size ?: 0
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        showFloorPicker = false
-                                        feature.selectFloor(floor)
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    floor,
-                                    fontWeight = if (floor == config.pinnedFloor) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (floor == config.pinnedFloor) LiquidColors.Blue else MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    "$count 台",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showFloorPicker = false }) { Text("关闭") }
             }
-        )
+        }
     }
 
+    // 不确定订单本地记录清除二次核对弹窗
     dismissTarget?.let { target ->
-        AlertDialog(
+        GlassConfirmDialog(
             onDismissRequest = { dismissTarget = null },
-            title = { Text("清除这条本地记录？") },
-            text = { Text("请先在乐爽官方页面核对 ${target.sn} 的订单、扣款和运行状态。清除本地记录不会退款或关停设备。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    feature.dismissOrder(target)
-                    dismissTarget = null
-                }) { Text("已核对，清除记录") }
+            title = "清除这条本地记录？",
+            message = "请先在乐爽官方页面核对 ${target.sn} 的订单、扣款和运行状态。清除本地记录不会退款或关停设备。",
+            confirmText = "已核对，清除记录",
+            onConfirm = {
+                feature.dismissOrder(target)
+                dismissTarget = null
             },
-            dismissButton = { TextButton(onClick = { dismissTarget = null }) { Text("取消") } }
+            destructive = true
         )
     }
 
     // 解绑个人账号确认弹窗
     if (showUnbindConfirm) {
-        AlertDialog(
+        GlassConfirmDialog(
             onDismissRequest = { showUnbindConfirm = false },
-            title = { Text("解绑个人乐爽账号") },
-            text = { Text("解绑仅清除本机加密保存的个人 userId，保留常驻楼层并退回免登录查空闲模式。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    showUnbindConfirm = false
-                    feature.bind(null)
-                }) { Text("确认解绑", color = LiquidColors.Red) }
+            title = "解绑个人乐爽账号",
+            message = "解绑仅清除本机加密保存的个人 userId，保留常驻楼层并退回免登录查空闲模式。",
+            confirmText = "确认解绑",
+            onConfirm = {
+                showUnbindConfirm = false
+                feature.bind(null)
             },
-            dismissButton = {
-                TextButton(onClick = { showUnbindConfirm = false }) { Text("取消") }
-            }
+            icon = Icons.AutoMirrored.Outlined.Logout,
+            destructive = true
         )
     }
 }
@@ -1162,12 +1252,24 @@ private fun LeshuangActiveOrderCard(
     onDismissLocal: () -> Unit
 ) {
     if (order.stage != OrderStage.RUNNING) {
-        GlassCard(tint = LiquidColors.Orange, contentPadding = PaddingValues(16.dp)) {
-            Text("${order.address} ${order.sn} · " + if (working) "正在处理" else "订单状态待核对",
-                fontWeight = FontWeight.Bold)
+        GlassCard(
+            level = GlassSurfaceLevel.HERO,
+            tint = LiquidColors.Orange,
+            contentPadding = PaddingValues(16.dp)
+        ) {
+            Text(
+                "${order.address} ${order.sn} · " + if (working) "正在处理" else "订单状态待核对",
+                fontWeight = FontWeight.Bold
+            )
             if (!working) {
-                Text("请到乐爽官方页面核对订单与扣款，避免重复支付。", style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = onDismissLocal) { Text("清除本地记录") }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "请到乐爽官方页面核对订单与扣款，避免重复支付。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(6.dp))
+                GlassTextButton(text = "清除本地记录", color = LiquidColors.Orange, onClick = onDismissLocal)
             }
         }
         return
@@ -1175,7 +1277,11 @@ private fun LeshuangActiveOrderCard(
     val elapsedMin = ((System.currentTimeMillis() - order.startedAtMillis) / 60_000L).toInt().coerceAtLeast(0)
     val remainMin = (order.durationMinutes - elapsedMin).coerceAtLeast(0)
 
-    GlassCard(tint = LiquidColors.Blue, contentPadding = PaddingValues(16.dp)) {
+    GlassCard(
+        level = GlassSurfaceLevel.HERO,
+        tint = LiquidColors.Blue,
+        contentPadding = PaddingValues(16.dp)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1194,11 +1300,13 @@ private fun LeshuangActiveOrderCard(
                         "%s（¥%.2f）· 预计剩余 %d 分钟",
                         order.priceName, order.money, remainMin
                     ),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.tabular(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            TextButton(enabled = !working, onClick = onDismissLocal) { Text("清除卡片") }
+            if (!working) {
+                GlassTextButton(text = "清除卡片", onClick = onDismissLocal)
+            }
         }
         Spacer(Modifier.height(10.dp))
         Row(
@@ -1215,8 +1323,9 @@ private fun LeshuangActiveOrderCard(
             }
             GlassButton(
                 text = if (stopping) "停止中…" else "结束运行",
-                primary = true,
+                variant = GlassButtonVariant.DESTRUCTIVE,
                 enabled = !stopping,
+                loading = stopping,
                 icon = Icons.Outlined.StopCircle,
                 modifier = Modifier.weight(1f),
                 onClick = onStopClick
@@ -1326,15 +1435,23 @@ private fun LeshuangFloorCard(
                     color = if (idleCount > 0) LiquidColors.Mint else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onChangePin) {
-                    Text(if (isPinned) "换楼层" else "设为常驻", style = MaterialTheme.typography.labelSmall)
-                }
-                IconButton(onClick = onRefresh, enabled = !loading) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                GlassTextButton(
+                    text = if (isPinned) "换楼层" else "设为常驻",
+                    onClick = onChangePin
+                )
+                GlassIconButton(
+                    onClick = onRefresh,
+                    enabled = !loading,
+                    contentDescription = "刷新楼层设备状态"
+                ) {
                     if (loading) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                     } else {
-                        Icon(Icons.Outlined.Refresh, contentDescription = "刷新", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                 }
             }

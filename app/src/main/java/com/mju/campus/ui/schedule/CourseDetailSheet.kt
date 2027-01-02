@@ -1,35 +1,28 @@
 package com.mju.campus.ui.schedule
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.EventRepeat
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.NearMe
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,10 +31,22 @@ import com.mju.campus.data.Course
 import com.mju.campus.data.Note
 import com.mju.campus.data.NoteType
 import com.mju.campus.data.Semester
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassDivider
-import com.mju.campus.ui.theme.LiquidColors
+import com.mju.design.theme.GlassBadge
+import com.mju.design.theme.GlassBadgeTone
+import com.mju.design.theme.GlassBottomSheet
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassButtonSize
+import com.mju.design.theme.GlassButtonVariant
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassDialog
+import com.mju.design.theme.GlassDivider
+import com.mju.design.theme.GlassSurfaceLevel
+import com.mju.design.theme.GlassTextButton
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.LocalAppAppearance
+import com.mju.design.theme.MjuRadius
+import com.mju.design.theme.MjuSpacing
+import com.mju.design.theme.tabular
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -54,8 +59,15 @@ private fun noteTypeLabel(t: NoteType): String = when (t) {
     NoteType.EXAM -> "考点"
 }
 
+private fun noteTypeTone(t: NoteType): GlassBadgeTone = when (t) {
+    NoteType.HOMEWORK -> GlassBadgeTone.WARNING
+    NoteType.NOTE -> GlassBadgeTone.ACCENT
+    NoteType.EXAM -> GlassBadgeTone.DANGER
+}
+
 /**
- * 课程只读详情底部面板：展示课程信息、操作按钮（编辑 / 导航 / 加笔记）以及按课程名聚合的笔记列表。
+ * 课程详情强液态玻璃底部抽屉：展示课程信息、语义化操作按钮（编辑 / 停调课 / 加笔记 / 导航）
+ * 以及按课程名聚合的关联笔记列表。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,7 +83,7 @@ fun CourseDetailSheet(
     onToggleNoteDone: (Note) -> Unit,
     onNavigateToRoom: ((String) -> Unit)? = null
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val theme = LocalAppAppearance.current
     val startClock = periodTimes.getOrNull(course.startPeriod - 1)?.first.orEmpty()
     val endClock = periodTimes.getOrNull(course.endPeriod - 1)?.second.orEmpty()
     val periodText = if (course.startPeriod == course.endPeriod) {
@@ -94,38 +106,31 @@ fun CourseDetailSheet(
         it.courseName.trim().equals(course.name.trim(), ignoreCase = true)
     }.sortedByDescending { it.createdAt }
 
-    ModalBottomSheet(
+    GlassBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        title = course.name,
+        subtitle = timeText
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(MjuSpacing.md)
         ) {
-            Text(
-                course.name,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-
             GlassCard(
-                tint = LiquidColors.Blue,
-                contentPadding = PaddingValues(16.dp)
+                level = GlassSurfaceLevel.HERO,
+                shape = MjuRadius.mdShape,
+                tint = theme.accent,
+                contentPadding = PaddingValues(MjuSpacing.lg)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DetailRow("时间", timeText)
-                    DetailRow("周次", course.weekText.ifBlank { course.weeks })
+                    DetailRow("时间", timeText, tabularValue = true)
+                    DetailRow("周次", course.weekText.ifBlank { course.weeks }, tabularValue = true)
                     if (course.location.isNotBlank()) DetailRow("地点", course.location)
                     if (course.teacher.isNotBlank()) DetailRow("教师", course.teacher)
                     if (course.campus.isNotBlank()) DetailRow("校区", course.campus)
                     if (course.className.isNotBlank()) DetailRow("教学班", course.className)
-                    if (course.credit.isNotBlank()) DetailRow("学分", course.credit)
+                    if (course.credit.isNotBlank()) DetailRow("学分", course.credit, tabularValue = true)
                 }
             }
 
@@ -134,21 +139,29 @@ fun CourseDetailSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 GlassButton(
-                    text = "编辑课程",
+                    text = "编辑",
                     onClick = onEdit,
+                    variant = GlassButtonVariant.SECONDARY,
+                    size = GlassButtonSize.COMPACT,
+                    icon = Icons.Outlined.Edit,
                     modifier = Modifier.weight(1f)
                 )
                 if (onAdjustLesson != null) {
                     GlassButton(
                         text = if (isLessonAdjusted) "已调课" else "停/调课",
                         onClick = onAdjustLesson,
+                        variant = GlassButtonVariant.TONAL,
+                        size = GlassButtonSize.COMPACT,
+                        icon = Icons.Outlined.EventRepeat,
                         modifier = Modifier.weight(1f)
                     )
                 }
                 GlassButton(
                     text = "加笔记",
                     onClick = onAddNote,
-                    primary = true,
+                    variant = GlassButtonVariant.PRIMARY,
+                    size = GlassButtonSize.COMPACT,
+                    icon = Icons.Outlined.Add,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -157,11 +170,14 @@ fun CourseDetailSheet(
                 GlassButton(
                     text = "地图导航到「${course.location}」",
                     onClick = { onNavigateToRoom(course.location) },
+                    variant = GlassButtonVariant.TONAL,
+                    size = GlassButtonSize.COMPACT,
+                    icon = Icons.Outlined.NearMe,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
 
-            GlassDivider(alpha = 0.5f)
+            GlassDivider(alpha = 0.24f)
 
             Row(
                 Modifier.fillMaxWidth(),
@@ -170,12 +186,14 @@ fun CourseDetailSheet(
             ) {
                 Text(
                     "课程笔记 (${courseNotes.size})",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.tabular(),
                     fontWeight = FontWeight.SemiBold
                 )
-                TextButton(onClick = onAddNote) {
-                    Text("+ 记一条")
-                }
+                GlassTextButton(
+                    text = "记一条",
+                    icon = Icons.Outlined.Add,
+                    onClick = onAddNote
+                )
             }
 
             if (courseNotes.isEmpty()) {
@@ -188,32 +206,25 @@ fun CourseDetailSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     courseNotes.forEach { note ->
                         GlassCard(
-                            shape = RoundedCornerShape(16.dp),
+                            level = GlassSurfaceLevel.SUBTLE,
+                            shape = MjuRadius.smShape,
                             contentPadding = PaddingValues(12.dp),
+                            haptic = true,
                             onClick = { onToggleNoteDone(note) }
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 Checkbox(
                                     checked = note.done,
-                                    onCheckedChange = { onToggleNoteDone(note) },
-                                    modifier = Modifier.size(22.dp)
+                                    onCheckedChange = { onToggleNoteDone(note) }
                                 )
-                                Spacer(Modifier.width(8.dp))
-                                Box(
-                                    Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(LiquidColors.Blue.copy(alpha = 0.14f))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        noteTypeLabel(note.type),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = LiquidColors.Blue,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                Column(Modifier.weight(1f)) {
+                                GlassBadge(
+                                    text = noteTypeLabel(note.type),
+                                    tone = noteTypeTone(note.type)
+                                )
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     val heading = note.title.ifBlank { note.content.lineSequence().firstOrNull().orEmpty() }
                                     Text(
                                         heading,
@@ -238,7 +249,7 @@ fun CourseDetailSheet(
                                         val fmt = SimpleDateFormat("M/d HH:mm", Locale.CHINA).format(Date(at))
                                         Text(
                                             "提醒：$fmt",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.labelSmall.tabular(),
                                             color = LiquidColors.Purple
                                         )
                                     }
@@ -253,7 +264,7 @@ fun CourseDetailSheet(
 }
 
 @Composable
-private fun DetailRow(label: String, value: String) {
+private fun DetailRow(label: String, value: String, tabularValue: Boolean = false) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Text(
             label,
@@ -263,7 +274,7 @@ private fun DetailRow(label: String, value: String) {
         )
         Text(
             value,
-            style = MaterialTheme.typography.bodyMedium,
+            style = if (tabularValue) MaterialTheme.typography.bodyMedium.tabular() else MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
         )
@@ -276,38 +287,54 @@ fun ConflictCoursePickerDialog(
     onPick: (Course) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        title = { Text("该时段有 ${courses.size} 门课程") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                courses.forEach { c ->
-                    GlassCard(
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onPick(c) }
-                    ) {
-                        Column {
-                            Text(c.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            val meta = listOf(
-                                c.weekText.ifBlank { c.weeks },
-                                c.location,
-                                c.teacher
-                            ).filter { it.isNotBlank() }.joinToString(" · ")
-                            if (meta.isNotBlank()) {
-                                Spacer(Modifier.height(2.dp))
-                                Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+        title = "该时段有 ${courses.size} 门课程",
+        subtitle = "点选对应课程查看详情或单独调课",
+        icon = Icons.Outlined.Layers,
+        actions = {
+            GlassButton(
+                text = "关闭",
+                onClick = onDismiss,
+                variant = GlassButtonVariant.SECONDARY,
+                size = GlassButtonSize.COMPACT,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            courses.forEach { c ->
+                GlassCard(
+                    level = GlassSurfaceLevel.SUBTLE,
+                    shape = MjuRadius.smShape,
+                    contentPadding = PaddingValues(12.dp),
+                    haptic = true,
+                    onClick = { onPick(c) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            c.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val meta = listOf(
+                            c.weekText.ifBlank { c.weeks },
+                            c.location,
+                            c.teacher
+                        ).filter { it.isNotBlank() }.joinToString(" · ")
+                        if (meta.isNotBlank()) {
+                            Text(
+                                meta,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
         }
-    )
+    }
 }

@@ -28,7 +28,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,11 +56,13 @@ import com.mju.campus.feature.academic.LoginState
 import com.mju.campus.feature.schedule.ScheduleFeature
 import com.mju.campus.platform.web.AcademicBrowser
 import com.mju.campus.ui.academic.AcademicTermPicker
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassTextField
-import com.mju.campus.ui.theme.LiquidColors
-import com.mju.campus.ui.theme.LiquidTopBar
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassSurfaceLevel
+import com.mju.design.theme.GlassTextField
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.MjuPageScaffold
+import com.mju.design.theme.MjuSpacing
 
 private class LoginEntry(academic: AcademicSync) : ViewModel() {
     val login = academic.newLogin(viewModelScope)
@@ -114,23 +115,18 @@ internal fun JiaowuContent(
         is LoginState.Finished -> state.message
     }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        topBar = {
-            LiquidTopBar(
-                title = "教务同步",
-                subtitle = if (courseCount == 0) "正方教务 · 课表 / 成绩" else "已导入 $courseCount 个课块",
-                onBack = onBack
-            )
-        }
+    MjuPageScaffold(
+        title = "教务同步",
+        subtitle = if (courseCount == 0) "正方教务 · 课表 / 成绩" else "已导入 $courseCount 个课块",
+        onBack = onBack
     ) { pad ->
         Column(
             Modifier
                 .padding(pad)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 30.dp),
+                .padding(horizontal = MjuSpacing.screenHorizontal)
+                .padding(top = MjuSpacing.xs, bottom = MjuSpacing.bottomSafe),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             GlassCard(contentPadding = PaddingValues(16.dp)) {
@@ -139,8 +135,12 @@ internal fun JiaowuContent(
                 AcademicTermPicker(term, enabled = !loading) { term = it }
             }
 
-            // 推荐方式
-            GlassCard(tint = LiquidColors.Blue, contentPadding = PaddingValues(18.dp)) {
+            // 推荐方式 HERO 卡
+            GlassCard(
+                level = GlassSurfaceLevel.HERO,
+                tint = LiquidColors.Blue,
+                contentPadding = PaddingValues(18.dp)
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         Modifier
@@ -254,7 +254,7 @@ internal fun JiaowuContent(
                 }
                 Spacer(Modifier.height(12.dp))
                 GlassButton(
-                    text = "登录并同步",
+                    text = if (loading) "登录并同步中…" else "登录并同步",
                     onClick = {
                         onSubmit(
                             LoginForm(
@@ -265,6 +265,7 @@ internal fun JiaowuContent(
                             )
                         )
                     },
+                    loading = loading,
                     enabled = !loading,
                     modifier = Modifier.fillMaxWidth()
                 )

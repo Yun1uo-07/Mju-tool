@@ -45,6 +45,21 @@ sealed class ShowerResult<out T> {
     fun valueOrNull(): T? = (this as? Ok)?.value
 }
 
+/** 将非 [ShowerResult.Ok] 失败结果类型安全地转换到任意目标类型（避免 unchecked cast 警告）。 */
+fun <R> ShowerResult<*>.asFailure(): ShowerResult<R> = when (this) {
+    is ShowerResult.Ok -> error("Expected failure ShowerResult, got Ok")
+    ShowerResult.SessionExpired -> ShowerResult.SessionExpired
+    is ShowerResult.NoProjectAccess -> this
+    ShowerResult.AccountLocked -> ShowerResult.AccountLocked
+    ShowerResult.BadCredentials -> ShowerResult.BadCredentials
+    ShowerResult.SmsCodeExpired -> ShowerResult.SmsCodeExpired
+    is ShowerResult.DeviceOffline -> this
+    is ShowerResult.DeviceBusy -> this
+    is ShowerResult.DeviceNotFound -> this
+    is ShowerResult.Remote -> this
+    is ShowerResult.Network -> this
+}
+
 class ShowerApiException(
     val code: Int,
     override val message: String,

@@ -67,15 +67,16 @@ object ClassReminderPlanner {
             val day = startDate.plusDays(dayOffset.toLong())
             val candidates = ArrayList<PlannedClassReminder>()
 
-            // 当天课程的「15 分钟前」和「准点」提醒
+            // 当天课程的「课前提前」和「准点」提醒
             if (settings.remindBeforeClass || settings.remindAtClassStart) {
+                val leadMinutes = settings.resolvedRemindBeforeMinutes.toLong()
                 for (course in coursesOnDay(courses, settings, day, zone, adjustments)) {
                     val startText = periodTimes.getOrNull(course.startPeriod - 1)?.first.orEmpty()
                     val startTime = parseTime(startText) ?: continue
                     val classStartDt = LocalDateTime.of(day, startTime)
                     val classStartMillis = classStartDt.atZone(zone).toInstant().toEpochMilli()
                     if (settings.remindBeforeClass) {
-                        val beforeMillis = classStartDt.minusMinutes(15).atZone(zone).toInstant().toEpochMilli()
+                        val beforeMillis = classStartDt.minusMinutes(leadMinutes).atZone(zone).toInstant().toEpochMilli()
                         if (beforeMillis > nowMillis) {
                             candidates.add(
                                 PlannedClassReminder(
@@ -358,7 +359,7 @@ object ClassReminders {
             context = context,
             baseId = CHANNEL_BASE_ID,
             baseName = "上课提醒",
-            desc = "课前 15 分钟、准点上课及前晚早八提醒",
+            desc = "课前提前提醒、准点上课及前晚早八提醒",
             style = style
         )
 

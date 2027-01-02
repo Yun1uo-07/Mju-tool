@@ -47,9 +47,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.mju.campus.data.net.MjuLinks
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassIconButton
-import com.mju.campus.ui.theme.LiquidColors
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassIconButton
+import com.mju.design.theme.LiquidColors
 
 private const val UA =
     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +

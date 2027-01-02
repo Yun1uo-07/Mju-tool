@@ -1,8 +1,10 @@
 package com.mju.campus.data.reserve
 
+import com.mju.sdk.library.ReserveApi
+
 import com.mju.campus.data.AppRepository
 import com.mju.campus.data.SecureStore
-import com.mju.campus.data.jwglxt.MjuCasClient
+import com.mju.sdk.cas.MjuCasClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -21,6 +23,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * 图书馆预约业务控制器：
@@ -39,6 +42,7 @@ class ReserveController(
     private var loaded = false
     @Volatile private var userLoggedOutManually = false
     @Volatile private var autoLoginCooldownUntil = 0L
+    private val seatQueryRevision = AtomicLong(0L)
 
     private val _state = MutableStateFlow(ReserveUiState())
     val state: StateFlow<ReserveUiState> = _state.asStateFlow()
@@ -324,6 +328,7 @@ class ReserveController(
     // ── 选座预约流（阅览室 / 微学习空间 / 5D 影院） ──
 
     fun openSeatBooking(venue: ReserveVenue) {
+        seatQueryRevision.incrementAndGet()
         _state.value = _state.value.copy(
             activeVenue = venue,
             pageData = null,
@@ -331,6 +336,9 @@ class ReserveController(
             selectedDate = "",
             selectedPeriods = emptyList(),
             seatAvailability = emptyMap(),
+            seatAvailabilityLoaded = false,
+            seatAvailabilityError = null,
+            seatsLoading = false,
             selectedSeatId = null
         )
         scope.launch(Dispatchers.IO) {
@@ -342,7 +350,10 @@ class ReserveController(
                     pageLoading = false,
                     pageData = page,
                     selectedDate = firstDate,
-                    selectedPeriods = defaultPeriods
+                    selectedPeriods = defaultPeriods,
+                    seatAvailability = emptyMap(),
+                    seatAvailabilityLoaded = false,
+                    seatAvailabilityError = null
                 )
                 if (firstDate.isNotBlank() && defaultPeriods.isNotEmpty()) {
                     querySeatAvailability(page, venue.roomType, firstDate, defaultPeriods)
@@ -361,11 +372,15 @@ class ReserveController(
     }
 
     fun closeSeatBooking() {
+        seatQueryRevision.incrementAndGet()
         _state.value = _state.value.copy(
             activeVenue = null,
             pageData = null,
             selectedPeriods = emptyList(),
             seatAvailability = emptyMap(),
+            seatAvailabilityLoaded = false,
+            seatAvailabilityError = null,
+            seatsLoading = false,
             selectedSeatId = null,
             bookingBusy = false
         )
@@ -375,11 +390,15 @@ class ReserveController(
         val page = _state.value.pageData ?: return
         val venue = _state.value.activeVenue ?: return
         val defaultPeriods = periodsForDate(page, date).take(1)
+        seatQueryRevision.incrementAndGet()
         _state.value = _state.value.copy(
             selectedDate = date,
             selectedPeriods = defaultPeriods,
             selectedSeatId = null,
-            seatAvailability = emptyMap()
+            seatAvailability = emptyMap(),
+            seatAvailabilityLoaded = false,
+            seatAvailabilityError = null,
+            seatsLoading = false
         )
         if (defaultPeriods.isNotEmpty()) {
             scope.launch(Dispatchers.IO) {
@@ -415,14 +434,36 @@ class ReserveController(
                 all.subList(minIdx, maxIdx + 1)
             }
         }
-        _state.value = _state.value.copy(selectedPeriods = next, selectedSeatId = null)
+        seatQueryRevision.incrementAndGet()
+        _state.value = _state.value.copy(
+            selectedPeriods = next,
+            selectedSeatId = null,
+            seatAvailability = emptyMap(),
+            seatAvailabilityLoaded = false,
+            seatAvailabilityError = null
+        )
         scope.launch(Dispatchers.IO) {
             querySeatAvailability(page, venue.roomType, _state.value.selectedDate, next)
         }
     }
 
+    fun retrySeatAvailability() {
+        val st = _state.value
+        val page = st.pageData ?: return
+        val venue = st.activeVenue ?: return
+        if (st.selectedDate.isBlank() || st.selectedPeriods.isEmpty()) return
+        scope.launch(Dispatchers.IO) {
+            querySeatAvailability(page, venue.roomType, st.selectedDate, st.selectedPeriods)
+        }
+    }
+
     fun selectSeat(seatId: String) {
-        _state.value = _state.value.copy(selectedSeatId = seatId)
+        val st = _state.value
+        if (!st.seatAvailabilityLoaded || st.seatsLoading) return
+        val seat = st.pageData?.seatList?.firstOrNull { it.id == seatId }
+        if (seat != null && seat.status != 0) return
+        if (st.seatAvailability[seatId] != true) return
+        _state.value = st.copy(selectedSeatId = seatId)
     }
 
     fun submitSeatBooking() {
@@ -1009,7 +1050,32 @@ class ReserveController(
         date: String,
         periods: List<String>
     ) {
-        _state.value = _state.value.copy(seatsLoading = true)
+        val rev = seatQueryRevision.incrementAndGet()
+        val querySeatIds = page.seatList
+            .filter { it.status == 0 }
+            .map { it.id }
+            .ifEmpty {
+                page.seatMap?.cells
+                    ?.filter { it.kind == ReserveMapCellKind.SEAT && !it.seatId.isNullOrBlank() }
+                    ?.mapNotNull { it.seatId }
+                    .orEmpty()
+            }
+            .distinct()
+        if (querySeatIds.isEmpty()) {
+            if (seatQueryRevision.get() == rev) {
+                _state.value = _state.value.copy(
+                    seatsLoading = false,
+                    seatAvailability = emptyMap(),
+                    seatAvailabilityLoaded = true,
+                    seatAvailabilityError = null
+                )
+            }
+            return
+        }
+        _state.value = _state.value.copy(
+            seatsLoading = true,
+            seatAvailabilityError = null
+        )
         try {
             val map = withValidToken { tok ->
                 api.getAvailableInfoBySeat(
@@ -1019,12 +1085,31 @@ class ReserveController(
                     selectDate = date,
                     selectPeriod = periods.joinToString(","),
                     roomType = roomType,
-                    seatIds = page.seatList.map { it.id }
+                    seatIds = querySeatIds
                 )
             }
-            _state.value = _state.value.copy(seatsLoading = false, seatAvailability = map)
-        } catch (_: Exception) {
-            _state.value = _state.value.copy(seatsLoading = false)
+            if (seatQueryRevision.get() != rev) return
+            val keepSelected = _state.value.selectedSeatId?.takeIf { map[it] == true }
+            _state.value = _state.value.copy(
+                seatsLoading = false,
+                seatAvailability = map,
+                seatAvailabilityLoaded = true,
+                seatAvailabilityError = null,
+                selectedSeatId = keepSelected
+            )
+        } catch (e: ReserveApi.UnauthorizedException) {
+            if (seatQueryRevision.get() != rev) return
+            closeSeatBooking()
+            handleExpiredSession()
+        } catch (e: Exception) {
+            if (seatQueryRevision.get() != rev) return
+            _state.value = _state.value.copy(
+                seatsLoading = false,
+                seatAvailability = emptyMap(),
+                seatAvailabilityLoaded = false,
+                seatAvailabilityError = friendlyNetworkError(e),
+                selectedSeatId = null
+            )
         }
     }
 

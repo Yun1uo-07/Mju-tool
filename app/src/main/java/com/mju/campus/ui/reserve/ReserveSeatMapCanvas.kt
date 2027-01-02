@@ -7,28 +7,24 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.EventSeat
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +41,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -59,29 +56,61 @@ import com.mju.campus.data.reserve.ReserveMapCell
 import com.mju.campus.data.reserve.ReserveMapCellKind
 import com.mju.campus.data.reserve.ReserveSeat
 import com.mju.campus.data.reserve.ReserveSeatMap
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.LiquidColors
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassIconButton
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.LocalAppAppearance
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
+/** 单个座位的视觉与可交互状态。 */
+internal enum class SeatVisualState {
+    /** 当前用户已选定 */
+    SELECTED,
+    /** 实时核验空闲可选 */
+    AVAILABLE,
+    /** 当前时段已被他人预约（不可选） */
+    OCCUPIED,
+    /** 座位停用 / 维护中（不可选） */
+    DISABLED,
+    /** 正在查询实时状态或尚未完成核验（中性态，暂不可选） */
+    PENDING
+}
+
+internal fun resolveSeatVisualState(
+    seatId: String?,
+    seatStatus: Int?,
+    seatAvailability: Map<String, Boolean>,
+    availabilityLoaded: Boolean,
+    seatsLoading: Boolean,
+    selectedSeatId: String?
+): SeatVisualState {
+    if (seatId.isNullOrBlank()) return SeatVisualState.DISABLED
+    if (seatStatus != null && seatStatus != 0) return SeatVisualState.DISABLED
+    if (seatsLoading || !availabilityLoaded) return SeatVisualState.PENDING
+    if (seatId == selectedSeatId && seatAvailability[seatId] == true) return SeatVisualState.SELECTED
+    return if (seatAvailability[seatId] == true) SeatVisualState.AVAILABLE else SeatVisualState.OCCUPIED
+}
+
 /**
  * 图书馆可视化交互选座平面图：
  * - 基于 `enterReservePage` 的 `visualData` 实时绘制桌子、座位与过道；
- * - 支持双指捏合缩放 + 平移拖拽 + 一键缩放/重置按钮；
- * - 每个座位清晰绘制编号（过长时格内自动精简，放大可看完整名）；
- * - 点击任意座位（含已占用或名字超长的座位）立即在下方信息卡完整展示座位全称、行列位置与状态。
+ * - 严格按 `getAvailableInfoBySeat` 实时结果区分可选（翠绿）、已选（高亮蓝）、已占不可选（灰底 + 对角斜线禁用纹 + 红橙占位点）与查询中（中性灰）；
+ * - 不可选座位禁用点选提交，点击仅在下方详情卡显示完整座位名与不可选原因。
  */
 @Composable
 fun ReserveSeatMapView(
     seatMap: ReserveSeatMap,
     seatList: List<ReserveSeat>,
     seatAvailability: Map<String, Boolean>,
+    availabilityLoaded: Boolean,
+    seatsLoading: Boolean,
     selectedSeatId: String?,
     onSelectSeat: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val dark = isSystemInDarkTheme()
+    val dark = LocalAppAppearance.current.isDark
     val seatById = remember(seatList) { seatList.associateBy { it.id } }
     val cellIndex = remember(seatMap) {
         seatMap.cells.associateBy { it.row to it.col }
@@ -92,7 +121,6 @@ fun ReserveSeatMapView(
     var pan by remember(seatMap) { mutableStateOf(Offset.Zero) }
     var inspectedCell by remember(seatMap) { mutableStateOf<ReserveMapCell?>(null) }
 
-    // 若外部选中了某个座位，同步更新下方详情条
     LaunchedEffect(selectedSeatId, seatMap) {
         if (!selectedSeatId.isNullOrBlank()) {
             seatMap.cells.firstOrNull { it.seatId == selectedSeatId }?.let {
@@ -101,14 +129,17 @@ fun ReserveSeatMapView(
         }
     }
 
-    fun isCellAvailable(cell: ReserveMapCell): Boolean {
-        val sid = cell.seatId ?: return false
-        if (cell.kind != ReserveMapCellKind.SEAT) return false
-        return if (seatAvailability.isEmpty()) {
-            seatById[sid]?.status == 0
-        } else {
-            seatAvailability[sid] == true
-        }
+    fun seatStateOf(cell: ReserveMapCell): SeatVisualState {
+        if (cell.kind != ReserveMapCellKind.SEAT) return SeatVisualState.DISABLED
+        val sid = cell.seatId
+        return resolveSeatVisualState(
+            seatId = sid,
+            seatStatus = sid?.let { seatById[it]?.status },
+            seatAvailability = seatAvailability,
+            availabilityLoaded = availabilityLoaded,
+            seatsLoading = seatsLoading,
+            selectedSeatId = selectedSeatId
+        )
     }
 
     fun computeMetrics(size: IntSize): MapMetrics {
@@ -118,7 +149,6 @@ fun ReserveSeatMapView(
         val availW = (w - pad * 2f).coerceAtLeast(1f)
         val availH = (h - pad * 2f).coerceAtLeast(1f)
         val fitCell = min(availW / seatMap.columns.coerceAtLeast(1), availH / seatMap.rows.coerceAtLeast(1))
-        // 保证超大场馆（如 30×50）初始缩放到至少可清晰点按，小场馆也不过大
         val baseCell = fitCell.coerceIn(18f, 64f)
         val cell = baseCell * zoom
         val totalW = cell * seatMap.columns
@@ -155,12 +185,28 @@ fun ReserveSeatMapView(
     val mapBorder = if (dark) Color(0x3393C5FD) else Color(0x332563EB)
     val tableFill = if (dark) Color(0xFF3A2F26) else Color(0xFFE7D3B5)
     val tableStroke = if (dark) Color(0xFF6B533E) else Color(0xFFC5A375)
+
     val availFill = if (dark) Color(0xFF123C34) else Color(0xFFD6F6EA)
     val availStroke = if (dark) Color(0xFF34D399) else Color(0xFF10B981)
     val availText = if (dark) Color(0xFFD1FAE5) else Color(0xFF065F46)
-    val busyFill = if (dark) Color(0xFF232B3A) else Color(0xFFDCE2EC)
-    val busyStroke = if (dark) Color(0xFF3D495E) else Color(0xFFB5C0D0)
-    val busyText = if (dark) Color(0xFF7B89A1) else Color(0xFF6B778C)
+
+    // 已被预约（不可选）：低饱和暗灰红底 + 对角斜线禁用纹 + 右上角红橙占位点
+    val occupiedFill = if (dark) Color(0xFF251E27) else Color(0xFFE6E9F0)
+    val occupiedStroke = if (dark) Color(0xFF5A424E) else Color(0xFFB4BDCB)
+    val occupiedSlash = if (dark) Color(0x66F87171) else Color(0x59DC2626)
+    val occupiedDot = if (dark) Color(0xFFF87171) else Color(0xFFEF4444)
+    val occupiedText = if (dark) Color(0xFF8C8696) else Color(0xFF7A8599)
+
+    // 停用/维护中（不可选）：中性深灰 + 交叉细纹
+    val disabledFill = if (dark) Color(0xFF1A202C) else Color(0xFFD8DEE9)
+    val disabledStroke = if (dark) Color(0xFF343E52) else Color(0xFFA8B3C5)
+    val disabledText = if (dark) Color(0xFF647087) else Color(0xFF8A94A6)
+
+    // 查询中 / 未核验：中性柔和雾灰（绝不误绘为绿色）
+    val pendingFill = if (dark) Color(0xFF1B2436) else Color(0xFFE2E8F2)
+    val pendingStroke = if (dark) Color(0xFF3B4A66) else Color(0xFFBAC6D8)
+    val pendingText = if (dark) Color(0xFF8FA0BD) else Color(0xFF64748B)
+
     val otherFill = if (dark) Color(0xFF23213D) else Color(0xFFE5E3F7)
     val otherStroke = if (dark) Color(0xFF5B5698) else Color(0xFFA7A1E0)
     val landmarkFill = if (dark) Color(0xFF1C263B) else Color(0xFFDCE4F2)
@@ -176,43 +222,43 @@ fun ReserveSeatMapView(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                LegendDot(color = availStroke, label = "空闲")
-                LegendDot(color = LiquidColors.Blue, label = "已选")
-                LegendDot(color = busyStroke, label = "已占")
-                LegendDot(color = tableStroke, label = "桌子")
+                LegendSeatSample(fill = availFill, stroke = availStroke, slashed = false, label = "可选")
+                LegendSeatSample(fill = LiquidColors.Blue, stroke = LiquidColors.Blue, slashed = false, label = "已选")
+                LegendSeatSample(fill = occupiedFill, stroke = occupiedStroke, slashed = true, slashColor = occupiedDot, label = "不可选")
+                LegendSeatSample(fill = tableFill, stroke = tableStroke, slashed = false, label = "桌子")
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                IconButton(
+                GlassIconButton(
                     onClick = {
                         val next = (zoom / 1.3f).coerceIn(0.75f, 4.5f)
                         zoom = next
                         pan = clampPan(pan, next)
                     },
-                    modifier = Modifier.size(30.dp)
+                    contentDescription = "缩小座位图"
                 ) {
-                    Icon(Icons.Outlined.Remove, contentDescription = "缩小", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Outlined.Remove, contentDescription = null, modifier = Modifier.size(17.dp))
                 }
-                IconButton(
+                GlassIconButton(
                     onClick = {
                         zoom = 1f
                         pan = Offset.Zero
                     },
-                    modifier = Modifier.size(30.dp)
+                    contentDescription = "重置视图"
                 ) {
-                    Icon(Icons.Outlined.CenterFocusStrong, contentDescription = "重置视图", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Outlined.CenterFocusStrong, contentDescription = null, modifier = Modifier.size(17.dp))
                 }
-                IconButton(
+                GlassIconButton(
                     onClick = {
                         val next = (zoom * 1.3f).coerceIn(0.75f, 4.5f)
                         zoom = next
                         pan = clampPan(pan, next)
                     },
-                    modifier = Modifier.size(30.dp)
+                    contentDescription = "放大座位图"
                 ) {
-                    Icon(Icons.Outlined.Add, contentDescription = "放大", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(17.dp))
                 }
             }
         }
@@ -234,7 +280,7 @@ fun ReserveSeatMapView(
                         pan = nextPan
                     }
                 }
-                .pointerInput(seatMap, seatAvailability, canvasSize) {
+                .pointerInput(seatMap, seatAvailability, availabilityLoaded, seatsLoading, canvasSize) {
                     detectTapGestures { offset ->
                         val m = computeMetrics(canvasSize)
                         val col = floor((offset.x - m.originX) / m.cellSize).toInt()
@@ -242,8 +288,13 @@ fun ReserveSeatMapView(
                         val hit = cellIndex[row to col]
                         if (hit != null && (hit.kind == ReserveMapCellKind.SEAT || hit.kind == ReserveMapCellKind.OTHER_SPACE)) {
                             inspectedCell = hit
-                            if (hit.kind == ReserveMapCellKind.SEAT && isCellAvailable(hit) && hit.seatId != null) {
-                                onSelectSeat(hit.seatId)
+                            val hitSeatId = hit.seatId
+                            val visual = seatStateOf(hit)
+                            if (hit.kind == ReserveMapCellKind.SEAT &&
+                                (visual == SeatVisualState.AVAILABLE || visual == SeatVisualState.SELECTED) &&
+                                hitSeatId != null
+                            ) {
+                                onSelectSeat(hitSeatId)
                             }
                         }
                     }
@@ -259,7 +310,6 @@ fun ReserveSeatMapView(
                 for (item in seatMap.cells) {
                     val left = m.originX + item.col * cell + gap
                     val top = m.originY + item.row * cell + gap
-                    // 视口裁剪，超大场馆也保持 60fps
                     if (left + innerSize < -8f || left > size.width + 8f || top + innerSize < -8f || top > size.height + 8f) {
                         continue
                     }
@@ -320,12 +370,11 @@ fun ReserveSeatMapView(
                         }
 
                         ReserveMapCellKind.SEAT -> {
-                            val selected = item.seatId != null && item.seatId == selectedSeatId
+                            val state = seatStateOf(item)
+                            val selected = state == SeatVisualState.SELECTED
                             val inspected = inspectedCell?.row == item.row && inspectedCell?.col == item.col
-                            val avail = isCellAvailable(item)
 
                             if (selected) {
-                                // 选中外圈柔光环
                                 drawRoundRect(
                                     color = LiquidColors.Blue.copy(alpha = 0.28f),
                                     topLeft = Offset(left - 3f, top - 3f),
@@ -334,21 +383,27 @@ fun ReserveSeatMapView(
                                 )
                             }
 
-                            val fill = when {
-                                selected -> LiquidColors.Blue
-                                avail -> availFill
-                                else -> busyFill
+                            val fill = when (state) {
+                                SeatVisualState.SELECTED -> LiquidColors.Blue
+                                SeatVisualState.AVAILABLE -> availFill
+                                SeatVisualState.OCCUPIED -> occupiedFill
+                                SeatVisualState.DISABLED -> disabledFill
+                                SeatVisualState.PENDING -> pendingFill
                             }
                             val strokeColor = when {
-                                selected -> Color.White.copy(alpha = 0.85f)
-                                inspected && !avail -> LiquidColors.Orange
-                                avail -> availStroke
-                                else -> busyStroke
+                                selected -> Color.White.copy(alpha = 0.90f)
+                                inspected && (state == SeatVisualState.OCCUPIED || state == SeatVisualState.DISABLED) -> LiquidColors.Red
+                                state == SeatVisualState.AVAILABLE -> availStroke
+                                state == SeatVisualState.OCCUPIED -> occupiedStroke
+                                state == SeatVisualState.DISABLED -> disabledStroke
+                                else -> pendingStroke
                             }
-                            val labelColor = when {
-                                selected -> Color.White
-                                avail -> availText
-                                else -> busyText
+                            val labelColor = when (state) {
+                                SeatVisualState.SELECTED -> Color.White
+                                SeatVisualState.AVAILABLE -> availText
+                                SeatVisualState.OCCUPIED -> occupiedText
+                                SeatVisualState.DISABLED -> disabledText
+                                SeatVisualState.PENDING -> pendingText
                             }
 
                             drawRoundRect(
@@ -357,6 +412,37 @@ fun ReserveSeatMapView(
                                 size = Size(innerSize, innerSize),
                                 cornerRadius = CornerRadius(radius, radius)
                             )
+
+                            // 已被预约 / 停用座位绘制禁用斜线与状态标记，保证远看也能一眼识别为不可选
+                            if (state == SeatVisualState.OCCUPIED || state == SeatVisualState.DISABLED) {
+                                val inset = (innerSize * 0.16f).coerceIn(2f, 6f)
+                                val slashW = (innerSize * 0.075f).coerceIn(1.1f, 2.2f)
+                                val slashColor = if (state == SeatVisualState.OCCUPIED) occupiedSlash else disabledStroke
+                                drawLine(
+                                    color = slashColor,
+                                    start = Offset(left + inset, top + innerSize - inset),
+                                    end = Offset(left + innerSize - inset, top + inset),
+                                    strokeWidth = slashW,
+                                    cap = StrokeCap.Round
+                                )
+                                if (state == SeatVisualState.DISABLED) {
+                                    drawLine(
+                                        color = slashColor,
+                                        start = Offset(left + inset, top + inset),
+                                        end = Offset(left + innerSize - inset, top + innerSize - inset),
+                                        strokeWidth = slashW,
+                                        cap = StrokeCap.Round
+                                    )
+                                } else if (innerSize >= 14f) {
+                                    val dotR = (innerSize * 0.10f).coerceIn(2.0f, 4.0f)
+                                    drawCircle(
+                                        color = occupiedDot,
+                                        radius = dotR,
+                                        center = Offset(left + innerSize - dotR - 2.5f, top + dotR + 2.5f)
+                                    )
+                                }
+                            }
+
                             drawRoundRect(
                                 color = strokeColor,
                                 topLeft = Offset(left, top),
@@ -378,42 +464,63 @@ fun ReserveSeatMapView(
                 }
             }
 
+            if (seatsLoading || !availabilityLoaded) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 10.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (dark) Color(0xD9111827) else Color(0xEBFFFFFF))
+                        .border(0.75.dp, mapBorder, RoundedCornerShape(50))
+                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        if (seatsLoading) "正在同步当前时段实时座位状态…" else "等待时段座位状态同步",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
             // 右下角操作提示胶囊
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(10.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(
-                        if (dark) Color(0xCC111827) else Color(0xE6FFFFFF)
-                    )
+                    .background(if (dark) Color(0xCC111827) else Color(0xE6FFFFFF))
                     .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Text(
-                    "双指缩放 · 拖动 · 点座位看全称",
+                    "双指缩放 · 拖动 · 点座位看详情",
                     fontSize = 10.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        // 点击任意座位后的完整信息条（编号再长也能完整查看）
+        // 点击任意座位后的完整信息条
         val detailCell = inspectedCell
         if (detailCell != null) {
-            val isAvail = isCellAvailable(detailCell)
-            val isSelected = detailCell.seatId != null && detailCell.seatId == selectedSeatId
+            val cellVisual = if (detailCell.kind == ReserveMapCellKind.SEAT) seatStateOf(detailCell) else null
             val accent = when {
-                isSelected -> LiquidColors.Blue
                 detailCell.kind == ReserveMapCellKind.OTHER_SPACE -> LiquidColors.Indigo
-                isAvail -> LiquidColors.Mint
-                else -> LiquidColors.Orange
+                cellVisual == SeatVisualState.SELECTED -> LiquidColors.Blue
+                cellVisual == SeatVisualState.AVAILABLE -> LiquidColors.Mint
+                cellVisual == SeatVisualState.OCCUPIED -> LiquidColors.Red
+                cellVisual == SeatVisualState.DISABLED -> LiquidColors.Orange
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
             }
             val statusLabel = when {
-                isSelected -> "已选定"
                 detailCell.kind == ReserveMapCellKind.OTHER_SPACE -> "其他空间"
-                isAvail -> "当前空闲"
-                else -> "该时段已占"
+                cellVisual == SeatVisualState.SELECTED -> "已选定"
+                cellVisual == SeatVisualState.AVAILABLE -> "当前空闲 · 可选"
+                cellVisual == SeatVisualState.OCCUPIED -> "已被预约 · 不可选"
+                cellVisual == SeatVisualState.DISABLED -> "维护停用 · 不可选"
+                else -> "状态同步中"
             }
+            val blocked = cellVisual == SeatVisualState.OCCUPIED || cellVisual == SeatVisualState.DISABLED
             GlassCard(
                 tint = accent,
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
@@ -432,7 +539,7 @@ fun ReserveSeatMapView(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            Icons.Outlined.EventSeat,
+                            if (blocked) Icons.Outlined.Block else Icons.Outlined.EventSeat,
                             contentDescription = null,
                             tint = accent,
                             modifier = Modifier.size(18.dp)
@@ -482,17 +589,37 @@ private data class MapMetrics(
 )
 
 @Composable
-private fun LegendDot(color: Color, label: String) {
+private fun LegendSeatSample(
+    fill: Color,
+    stroke: Color,
+    slashed: Boolean,
+    slashColor: Color = stroke,
+    label: String
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(9.dp)
-                .clip(CircleShape)
-                .background(color)
-        )
+        Canvas(modifier = Modifier.size(11.dp)) {
+            drawRoundRect(
+                color = fill,
+                cornerRadius = CornerRadius(3f, 3f)
+            )
+            if (slashed) {
+                drawLine(
+                    color = slashColor.copy(alpha = 0.78f),
+                    start = Offset(2f, size.height - 2f),
+                    end = Offset(size.width - 2f, 2f),
+                    strokeWidth = 1.6f,
+                    cap = StrokeCap.Round
+                )
+            }
+            drawRoundRect(
+                color = stroke,
+                cornerRadius = CornerRadius(3f, 3f),
+                style = Stroke(width = 1.2f)
+            )
+        }
         Text(
             label,
             style = MaterialTheme.typography.labelSmall,
@@ -535,7 +662,6 @@ internal fun compactSeatLabel(rawName: String, tilePx: Float): String {
     if (tilePx >= 56f) return if (clean.length <= 10) clean else clean.take(9) + "…"
     if (clean.length <= 4) return clean
     if (tilePx >= 36f && clean.length <= 6) return clean
-    // 有 `-` 或 `_` 分隔时优先提取尾部短号（如 F1-032 -> 032）
     val tail = clean.substringAfterLast('-').substringAfterLast('_').trim()
     if (tail.isNotEmpty() && tail.length <= 5) return tail
     return if (clean.length > 5) clean.takeLast(4) else clean

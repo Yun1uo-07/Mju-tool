@@ -5,6 +5,7 @@ import com.mju.campus.data.CxQuestion
 import com.mju.campus.data.SecureStore
 import com.mju.campus.data.ai.AiSolverClient
 import com.mju.campus.data.ai.AiSolverConfig
+import com.mju.campus.data.ai.CampusRagClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -67,22 +68,49 @@ class AnswerFeature(
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val cfg = repo.aiConfig.first()
+                    // 第一层：若已配置本校 RAG 后端地址，优先查本校 pgvector 共享题库（0 Token 秒答）
+                    if (cfg.isCampusRagReady) {
+                        val hit = CampusRagClient.queryCampusBank(cfg.campusRagBaseUrl, question)
+                        if (hit != null) {
+                            val pct = (hit.similarity * 100).toInt().coerceIn(0, 100)
+                            val tag = "本校题库(0消耗 · $pct%)"
+                            repo.saveQuestionAiAnswer(question.id, hit.answerText, tag)
+                            return@runCatching Triple(tag, hit.elapsedMs, true)
+                        }
+                    }
+
+                    // 第二层：未命中本校题库时，走用户自配大模型 API 精解
                     val key = SecureStore.decrypt(repo.aiApiKeyEnc.first())
                     if (key.isBlank() || cfg.baseUrl.isBlank() || cfg.model.isBlank()) {
-                        error("请先点击「AI 配置」填写接口地址、模型和 API Key")
+                        error(
+                            if (cfg.isCampusRagReady) "本校题库暂未收录此题，请先点击「AI 配置」填写模型与 API Key"
+                            else "请先点击「AI 配置」填写接口地址、模型和 API Key"
+                        )
                     }
                     val solved = AiSolverClient().solveQuestion(cfg, key, question)
                     repo.saveQuestionAiAnswer(question.id, solved.answerText, solved.modelUsed)
-                    solved
+                    if (cfg.contributeToCampusBank && cfg.campusRagBaseUrl.isNotBlank()) {
+                        CampusRagClient.contributeSilently(cfg.campusRagBaseUrl, question, solved.answerText)
+                    }
+                    Triple(solved.modelUsed, solved.elapsedMs, false)
                 }
             }
             val r = result.getOrNull()
-            if (r != null) onDone(true, "AI 解答完成（${r.modelUsed} · ${r.elapsedMs / 1000.0}s）")
-            else onDone(false, result.exceptionOrNull()?.message ?: "AI 解答失败")
+            if (r != null) {
+                val (modelTag, ms, fromBank) = r
+                val msg = if (fromBank) {
+                    "本校题库秒答完成（$modelTag · ${ms}ms）"
+                } else {
+                    "AI 解答完成（$modelTag · ${ms / 1000.0}s）"
+                }
+                onDone(true, msg)
+            } else {
+                onDone(false, result.exceptionOrNull()?.message ?: "AI 解答失败")
+            }
         }
     }
 
-    /** 批量并发（2 路）给指定错题列表生成 AI 解答，每完成一题立即落盘缓存，支持取消。 */
+    /** 批量并发（2 路）两级瀑布流解答：先查本校 RAG 0 Token 秒答，未命中再调自配 AI 并可选匿名回流题库。 */
     fun batchSolveQuestionsWithAi(
         targets: List<CxQuestion>,
         onProgress: (done: Int, total: Int, okCount: Int) -> Unit,
@@ -94,7 +122,8 @@ class AnswerFeature(
         }
         val cfg = repo.aiConfig.first()
         val key = withContext(Dispatchers.IO) { SecureStore.decrypt(repo.aiApiKeyEnc.first()) }
-        if (key.isBlank() || cfg.baseUrl.isBlank() || cfg.model.isBlank()) {
+        val hasLocalAi = key.isNotBlank() && cfg.baseUrl.isNotBlank() && cfg.model.isNotBlank()
+        if (!hasLocalAi && !cfg.isCampusRagReady) {
             onDone(false, "请先点击「AI 配置」填写接口地址、模型和 API Key")
             return@launch
         }
@@ -102,6 +131,7 @@ class AnswerFeature(
         val total = targets.size
         val doneCount = java.util.concurrent.atomic.AtomicInteger(0)
         val okCount = java.util.concurrent.atomic.AtomicInteger(0)
+        val bankHitCount = java.util.concurrent.atomic.AtomicInteger(0)
         val lastErr = java.util.concurrent.atomic.AtomicReference("")
         val client = AiSolverClient()
         onProgress(0, total, 0)
@@ -113,9 +143,28 @@ class AnswerFeature(
                         pair.map { q ->
                             async {
                                 runCatching {
-                                    val solved = client.solveQuestion(cfg, key, q)
-                                    repo.saveQuestionAiAnswer(q.id, solved.answerText, solved.modelUsed)
-                                    okCount.incrementAndGet()
+                                    var handledByBank = false
+                                    if (cfg.isCampusRagReady) {
+                                        val hit = CampusRagClient.queryCampusBank(cfg.campusRagBaseUrl, q)
+                                        if (hit != null) {
+                                            val pct = (hit.similarity * 100).toInt().coerceIn(0, 100)
+                                            repo.saveQuestionAiAnswer(q.id, hit.answerText, "本校题库(0消耗 · $pct%)")
+                                            bankHitCount.incrementAndGet()
+                                            okCount.incrementAndGet()
+                                            handledByBank = true
+                                        }
+                                    }
+                                    if (!handledByBank) {
+                                        if (!hasLocalAi) {
+                                            error("未命中本校题库且未配置 API Key")
+                                        }
+                                        val solved = client.solveQuestion(cfg, key, q)
+                                        repo.saveQuestionAiAnswer(q.id, solved.answerText, solved.modelUsed)
+                                        if (cfg.contributeToCampusBank && cfg.campusRagBaseUrl.isNotBlank()) {
+                                            CampusRagClient.contributeSilently(cfg.campusRagBaseUrl, q, solved.answerText)
+                                        }
+                                        okCount.incrementAndGet()
+                                    }
                                 }.onFailure { e ->
                                     if (e is kotlinx.coroutines.CancellationException) throw e
                                     lastErr.set(e.message.orEmpty())
@@ -129,12 +178,14 @@ class AnswerFeature(
                 }
             }
             val okNum = okCount.get()
+            val bankNum = bankHitCount.get()
             val failNum = total - okNum
+            val bankNote = if (bankNum > 0) "（本校题库免费秒答 $bankNum 题）" else ""
             val msg = if (failNum == 0) {
-                "批量 AI 解答完成：共 $okNum 题"
+                "批量解答完成：共 $okNum 题$bankNote"
             } else {
                 val tail = lastErr.get().takeIf { it.isNotBlank() }?.let { "（$it）" }.orEmpty()
-                "批量 AI 解答结束：成功 $okNum 题，失败 $failNum 题$tail"
+                "批量解答结束：成功 $okNum 题，失败 $failNum 题$bankNote$tail"
             }
             onDone(okNum > 0, msg)
         } catch (_: kotlinx.coroutines.CancellationException) {

@@ -2,6 +2,8 @@ package com.mju.campus.data.jwglxt
 
 import com.mju.campus.data.AppRepository
 import com.mju.campus.data.SecureStore
+import com.mju.sdk.cas.MjuCasClient
+import com.mju.sdk.jwgl.AcademicQueryException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex

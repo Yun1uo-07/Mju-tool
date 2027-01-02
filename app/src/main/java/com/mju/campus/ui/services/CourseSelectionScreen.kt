@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,16 +21,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,14 +47,22 @@ import com.mju.campus.data.jwglxt.CourseSection
 import com.mju.campus.data.jwglxt.CourseSelectionContext
 import com.mju.campus.data.jwglxt.SelectedCourse
 import com.mju.campus.feature.academic.EnrolmentFeature
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassChip
-import com.mju.campus.ui.theme.GlassDivider
-import com.mju.campus.ui.theme.GlassIconButton
-import com.mju.campus.ui.theme.GlassTextField
-import com.mju.campus.ui.theme.LiquidColors
-import com.mju.campus.ui.theme.LiquidTopBar
+import com.mju.design.theme.GlassBottomSheet
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassButtonSize
+import com.mju.design.theme.GlassButtonVariant
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassChip
+import com.mju.design.theme.GlassConfirmDialog
+import com.mju.design.theme.GlassDivider
+import com.mju.design.theme.GlassIconButton
+import com.mju.design.theme.GlassSegmentItem
+import com.mju.design.theme.GlassSegmentedControl
+import com.mju.design.theme.GlassTextButton
+import com.mju.design.theme.GlassTextField
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.MjuPageScaffold
+import com.mju.design.theme.MjuSpacing
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -140,25 +142,23 @@ fun CourseSelectionScreen(enrolment: EnrolmentFeature, onBack: () -> Unit) {
         enrolment.loadSelectionFilters { ok, map, _ -> if (ok) filterOptions = map }
     }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        topBar = {
-            LiquidTopBar(
-                title = "自主选课",
-                subtitle = if (context?.roundOpen == true) "串行提交 · 写操作需二次确认" else "查询轮次与已选课程",
-                onBack = onBack,
-                trailing = {
-                    GlassIconButton(onClick = {
-                        val ctx = context
-                        if (ctx == null || !ctx.roundOpen) loadAll()
-                        else if (tab == 0 && activeScope != null) reloadOffers(activeScope!!)
-                        else reloadSelected(ctx)
-                    }) {
-                        if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else Icon(Icons.Filled.Refresh, contentDescription = "刷新", tint = MaterialTheme.colorScheme.onSurface)
-                    }
-                }
-            )
+    MjuPageScaffold(
+        title = "自主选课",
+        subtitle = if (context?.roundOpen == true) "串行提交 · 写操作需二次确认" else "查询轮次与已选课程",
+        onBack = onBack,
+        trailing = {
+            GlassIconButton(
+                onClick = {
+                    val ctx = context
+                    if (ctx == null || !ctx.roundOpen) loadAll()
+                    else if (tab == 0 && activeScope != null) reloadOffers(activeScope!!)
+                    else reloadSelected(ctx)
+                },
+                contentDescription = "刷新选课列表"
+            ) {
+                if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Icon(Icons.Filled.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+            }
         }
     ) { pad ->
         Column(
@@ -166,9 +166,9 @@ fun CourseSelectionScreen(enrolment: EnrolmentFeature, onBack: () -> Unit) {
                 .padding(pad)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = MjuSpacing.screenHorizontal)
+                .padding(top = MjuSpacing.xs, bottom = MjuSpacing.bottomSafe),
+            verticalArrangement = Arrangement.spacedBy(MjuSpacing.md)
         ) {
             if (status.isNotBlank()) {
                 Text(
@@ -202,24 +202,24 @@ fun CourseSelectionScreen(enrolment: EnrolmentFeature, onBack: () -> Unit) {
             }
 
             if (ctx != null && ctx.roundOpen) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlassChip(
-                        label = "可选课程",
-                        selected = tab == 0,
-                        onClick = {
-                            tab = 0
+                GlassSegmentedControl(
+                    items = listOf(
+                        GlassSegmentItem(label = "可选课程"),
+                        GlassSegmentItem(
+                            label = "已选课程",
+                            badge = selectedCourses.size.takeIf { it > 0 }?.toString()
+                        )
+                    ),
+                    selectedIndex = tab,
+                    onSelect = { nextTab ->
+                        tab = nextTab
+                        if (nextTab == 0) {
                             activeScope?.let { reloadOffers(it) }
-                        }
-                    )
-                    GlassChip(
-                        label = "已选课程 (${selectedCourses.size})",
-                        selected = tab == 1,
-                        onClick = {
-                            tab = 1
+                        } else {
                             reloadSelected(ctx)
                         }
-                    )
-                }
+                    }
+                )
 
                 if (tab == 0) {
                     if (ctx.scopes.size > 1) {
@@ -385,9 +385,11 @@ fun CourseSelectionScreen(enrolment: EnrolmentFeature, onBack: () -> Unit) {
                                         }
                                     }
                                     Spacer(Modifier.width(8.dp))
-                                    TextButton(onClick = { confirmDrop = item }) {
-                                        Text("退课", color = LiquidColors.Red)
-                                    }
+                                    GlassTextButton(
+                                        text = "退课",
+                                        destructive = true,
+                                        onClick = { confirmDrop = item }
+                                    )
                                 }
                                 if (idx != selectedCourses.lastIndex) {
                                     GlassDivider(Modifier.padding(horizontal = 16.dp), alpha = 0.25f)
@@ -401,21 +403,17 @@ fun CourseSelectionScreen(enrolment: EnrolmentFeature, onBack: () -> Unit) {
     }
 
     detailOffer?.let { offer ->
-        ModalBottomSheet(
+        GlassBottomSheet(
             onDismissRequest = { detailOffer = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surface
+            title = offer.name,
+            subtitle = "选择教学班并确认提交"
         ) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp),
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(offer.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 if (loadingSections) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -436,26 +434,25 @@ fun CourseSelectionScreen(enrolment: EnrolmentFeature, onBack: () -> Unit) {
                             ) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(sec.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    val secSelected = sec.selected
+                                    val secCapacity = sec.capacity
                                     val meta = listOfNotNull(
                                         sec.teacher.takeIf { it.isNotBlank() },
                                         sec.time.takeIf { it.isNotBlank() },
                                         sec.location.takeIf { it.isNotBlank() },
-                                        if (sec.selected != null && sec.capacity != null) "余量 ${sec.capacity - sec.selected}（${sec.selected}/${sec.capacity}）" else null
+                                        if (secSelected != null && secCapacity != null) "余量 ${secCapacity - secSelected}（$secSelected/$secCapacity）" else null
                                     ).joinToString(" · ")
                                     if (meta.isNotBlank()) {
                                         Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                                 Spacer(Modifier.width(8.dp))
-                                Box(
-                                    Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(LiquidColors.Blue)
-                                        .clickable { confirmSelect = offer to sec }
-                                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                                ) {
-                                    Text("选课", style = MaterialTheme.typography.labelMedium, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                }
+                                GlassButton(
+                                    text = "选课",
+                                    variant = GlassButtonVariant.PRIMARY,
+                                    size = GlassButtonSize.COMPACT,
+                                    onClick = { confirmSelect = offer to sec }
+                                )
                             }
                         }
                     }
@@ -465,77 +462,61 @@ fun CourseSelectionScreen(enrolment: EnrolmentFeature, onBack: () -> Unit) {
     }
 
     confirmSelect?.let { (offer, sec) ->
-        AlertDialog(
+        GlassConfirmDialog(
             onDismissRequest = { confirmSelect = null },
-            title = { Text("确认选课") },
-            text = {
-                Text("确认选择「${offer.name}」（${sec.name}${if (sec.teacher.isNotBlank()) " · ${sec.teacher}" else ""}）？\n提交后不做自动重试，若结果未知请先刷新已选列表。")
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmSelect = null
-                    detailOffer = null
-                    loading = true
-                    enrolment.submitSelectCourse(offer, sec, confirmed = true) { out ->
-                        loading = false
-                        isError = !out.success
-                        status = out.message
-                        if (out.success || out.uncertain) {
-                            context?.let { reloadSelected(it) }
-                        }
+            title = "确认选课",
+            message = "确认选择「${offer.name}」（${sec.name}${if (sec.teacher.isNotBlank()) " · ${sec.teacher}" else ""}）？\n提交后不做自动重试，若结果未知请先刷新已选列表。",
+            confirmText = "确认选课",
+            onConfirm = {
+                confirmSelect = null
+                detailOffer = null
+                loading = true
+                enrolment.submitSelectCourse(offer, sec, confirmed = true) { out ->
+                    loading = false
+                    isError = !out.success
+                    status = out.message
+                    if (out.success || out.uncertain) {
+                        context?.let { reloadSelected(it) }
                     }
-                }) { Text("确认选课") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmSelect = null }) { Text("取消") }
+                }
             }
         )
     }
 
     confirmDrop?.let { item ->
-        AlertDialog(
+        GlassConfirmDialog(
             onDismissRequest = { confirmDrop = null },
-            title = { Text("确认退课") },
-            text = { Text("确认退选「${item.name}」？退课操作不可撤销，且不做自动重试。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDrop = null
-                    loading = true
-                    enrolment.submitDropCourse(item, confirmed = true) { out ->
-                        loading = false
-                        isError = !out.success
-                        status = out.message
-                        if (out.success || out.uncertain) {
-                            context?.let { reloadSelected(it) }
-                        }
+            title = "确认退课",
+            message = "确认退选「${item.name}」？退课操作不可撤销，且不做自动重试。",
+            confirmText = "确认退课",
+            destructive = true,
+            onConfirm = {
+                confirmDrop = null
+                loading = true
+                enrolment.submitDropCourse(item, confirmed = true) { out ->
+                    loading = false
+                    isError = !out.success
+                    status = out.message
+                    if (out.success || out.uncertain) {
+                        context?.let { reloadSelected(it) }
                     }
-                }) { Text("确认退课", color = LiquidColors.Red) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDrop = null }) { Text("取消") }
+                }
             }
         )
     }
 
     if (showFilters) {
-        ModalBottomSheet(
+        GlassBottomSheet(
             onDismissRequest = { showFilters = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            title = "筛选课程",
+            subtitle = "不选就是全部；选完点「应用」重新查询"
         ) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text("筛选课程", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(
-                    "不选就是全部；选完点「应用」重新查询。",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 FilterGroup("开课学院", "kkbm", filterOptions["kkbm"].orEmpty(), filters) { filters = it }
                 FilterGroup("年级", "nj", filterOptions["nj"].orEmpty(), filters) { filters = it }
                 FilterGroup("学院", "xy", filterOptions["xy"].orEmpty(), filters) { filters = it }
@@ -546,6 +527,8 @@ fun CourseSelectionScreen(enrolment: EnrolmentFeature, onBack: () -> Unit) {
                 ) {
                     GlassButton(
                         text = "重置",
+                        variant = GlassButtonVariant.SECONDARY,
+                        size = GlassButtonSize.COMPACT,
                         onClick = {
                             filters = emptyMap()
                             showFilters = false
@@ -555,7 +538,8 @@ fun CourseSelectionScreen(enrolment: EnrolmentFeature, onBack: () -> Unit) {
                     )
                     GlassButton(
                         text = "应用",
-                        primary = true,
+                        variant = GlassButtonVariant.PRIMARY,
+                        size = GlassButtonSize.COMPACT,
                         onClick = {
                             showFilters = false
                             activeScope?.let { reloadOffers(it) }

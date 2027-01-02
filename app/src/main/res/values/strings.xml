@@ -8,6 +8,7 @@
     <string name="widget_today_tomorrow">今明课表 (4×3)</string>
     <string name="widget_week_schedule">本周课表 (4×4)</string>
     <string name="widget_week7_schedule">七天周课表 (4×4)</string>
+    <string name="widget_pass_code">校园通行码 (2×1)</string>
 
     <!-- 小组件 -->
     <string name="widget_label_next">下一节课</string>
@@ -20,6 +21,8 @@
     <!-- 桌面快捷方式 -->
     <string name="shortcut_pickup_short">驿站取件码</string>
     <string name="shortcut_pickup_long">一秒亮出五平台驿站身份码</string>
+    <string name="shortcut_passcode_short">校园通行码</string>
+    <string name="shortcut_passcode_long">一秒亮出闽江校园动态通行码</string>
     <string name="shortcut_jwgl_short">教务课表</string>
     <string name="shortcut_jwgl_long">直接打开教务课表（统一身份认证）</string>
     <string name="shortcut_today_short">今日课表</string>

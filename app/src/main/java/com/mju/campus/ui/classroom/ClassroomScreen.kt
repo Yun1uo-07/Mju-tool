@@ -21,7 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -58,12 +57,13 @@ import com.mju.campus.feature.classroom.ClassroomState.Browser
 import com.mju.campus.feature.classroom.ClassroomState.Failure
 import com.mju.campus.feature.schedule.ScheduleFeature
 import com.mju.campus.platform.web.ClassroomBrowser
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassChip
-import com.mju.campus.ui.theme.GlassTextField
-import com.mju.campus.ui.theme.LiquidColors
-import com.mju.campus.ui.theme.LiquidTopBar
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassChip
+import com.mju.design.theme.GlassTextField
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.MjuPageScaffold
+import com.mju.design.theme.MjuSpacing
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
@@ -156,22 +156,17 @@ internal fun ClassroomContent(
     )
     val dayNames = listOf("一", "二", "三", "四", "五", "六", "日")
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        topBar = {
-            LiquidTopBar(
-                title = "空闲教室",
-                subtitle = term.label,
-                onBack = onBack
-            )
-        }
+    MjuPageScaffold(
+        title = "空闲教室",
+        subtitle = term.label,
+        onBack = onBack
     ) { pad ->
         LazyColumn(
             Modifier
                 .padding(pad)
                 .fillMaxSize()
-                .padding(horizontal = 20.dp),
-            contentPadding = PaddingValues(bottom = 28.dp),
+                .padding(horizontal = MjuSpacing.screenHorizontal),
+            contentPadding = PaddingValues(top = MjuSpacing.xs, bottom = MjuSpacing.bottomSafe),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {

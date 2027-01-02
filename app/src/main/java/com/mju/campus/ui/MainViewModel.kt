@@ -15,6 +15,7 @@ import com.mju.campus.feature.campus.CampusOverview
 import com.mju.campus.feature.charger.ChargerController
 import com.mju.campus.feature.classroom.ClassroomFeature
 import com.mju.campus.feature.electricity.ElectricityFeature
+import com.mju.campus.feature.passcode.PassCodeFeature
 import com.mju.campus.feature.schedule.ScheduleFeature
 import com.mju.campus.feature.settings.SettingsFeature
 import com.mju.campus.feature.shower.ShowerFeature
@@ -30,6 +31,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = AppRepository.get(app)
 
     init {
+        com.mju.sdk.water.WaterClient.customBaseUrl = com.mju.campus.BuildConfig.WATER_BASE
         viewModelScope.launch { runCatching { repo.migrateLegacyCredentials() } }
     }
 
@@ -44,7 +46,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val electricity by lazy { ElectricityFeature(app, repo, viewModelScope) }
     val water by lazy { WaterFeature(repo, viewModelScope) }
     val laundry by lazy { LaundryFeature(app, repo, viewModelScope) }
-    val bathing by lazy { ShowerFeature(app, repo, viewModelScope) }
+    private val bathingDelegate = lazy { ShowerFeature(app, repo, viewModelScope) }
+    val bathing: ShowerFeature by bathingDelegate
     val pickupController: PickupController by lazy {
         PickupController(app, repo, viewModelScope)
     }
@@ -56,14 +59,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val chargerController: ChargerController by lazy {
         ChargerController(LocalChargerStore(app, repo), NetworkChargerRemote(), viewModelScope)
     }
+    val passCode by lazy { PassCodeFeature(app, repo, viewModelScope) }
 
     val overview by lazy {
-        CampusOverview(electricity, water, bathing, laundry, schedule, results, pickupController, chargerController)
+        CampusOverview(electricity, water, bathing, laundry, schedule, results, pickupController, chargerController, passCode)
     }
     val classrooms by lazy { ClassroomFeature(repo) }
 
     override fun onCleared() {
-        bathing.release()
+        if (bathingDelegate.isInitialized()) {
+            bathing.release()
+        }
         super.onCleared()
     }
 }

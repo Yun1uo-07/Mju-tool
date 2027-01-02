@@ -143,7 +143,7 @@ class ShowerController(
                     saveSession(r.value)
                     refreshAccount()
                 }
-                else -> r as ShowerResult<ShowerAccountSnapshot>
+                else -> r.asFailure()
             }
         }
 
@@ -169,7 +169,7 @@ class ShowerController(
                     saveSession(r.value)
                     refreshAccount()
                 }
-                else -> r as ShowerResult<ShowerAccountSnapshot>
+                else -> r.asFailure()
             }
         }
 

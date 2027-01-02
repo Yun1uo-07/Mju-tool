@@ -1,7 +1,6 @@
 package com.mju.campus.ui.chaoxing
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,11 +9,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,9 +26,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mju.campus.data.CxExam
 import com.mju.campus.data.CxWork
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassChip
-import com.mju.campus.ui.theme.LiquidColors
+import com.mju.design.theme.GlassBadge
+import com.mju.design.theme.GlassBadgeTone
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassChip
+import com.mju.design.theme.GlassStateCard
+import com.mju.design.theme.GlassSurfaceLevel
+import com.mju.design.theme.GlassTextButton
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.LocalAppAppearance
+import com.mju.design.theme.LocalMjuSemanticColors
+import com.mju.design.theme.MjuRadius
+import com.mju.design.theme.tabular
 
 /**
  * 作业列表（真正 LazyColumn 虚拟化版本，仅渲染屏幕可见卡片）。
@@ -54,7 +62,7 @@ fun LazyListScope.cxWorksItems(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "未完成 $pending · 共 ${works.size}",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.tabular(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.weight(1f))
@@ -70,7 +78,7 @@ fun LazyListScope.cxWorksItems(
     }
 }
 
-/** 作业列表：未完成置顶，状态直接来自教务/学习通，不再靠人手点「标记完成」。 */
+/** 作业列表：未完成置顶，状态直接来自教务/学习通。 */
 @Composable
 fun CxWorksSection(
     works: List<CxWork>,
@@ -89,7 +97,7 @@ fun CxWorksSection(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "未完成 ${works.count { !it.done }} · 共 ${works.size}",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.tabular(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.weight(1f))
@@ -107,25 +115,27 @@ fun CxWorksSection(
 
 @Composable
 private fun WorkRow(w: CxWork, onOpen: (CxWork) -> Unit, onReview: (CxWork) -> Unit) {
-    val accent = if (w.done) LiquidColors.Mint else LiquidColors.Blue
+    val theme = LocalAppAppearance.current
+    val semantic = LocalMjuSemanticColors.current
+    val accent = if (w.done) semantic.success else theme.accent
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = MjuRadius.mdShape,
         contentPadding = PaddingValues(14.dp),
         tint = accent,
-        refractBlobs = false,
+        haptic = true,
         onClick = { onOpen(w) }
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
-                    .width(3.dp)
-                    .height(28.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(accent.copy(alpha = 0.85f))
+                    .width(3.5.dp)
+                    .height(30.dp)
+                    .clip(MjuRadius.pillShape)
+                    .background(accent.copy(alpha = 0.88f))
             )
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     w.courseName.ifBlank { "课程" },
                     style = MaterialTheme.typography.labelSmall,
@@ -145,32 +155,21 @@ private fun WorkRow(w: CxWork, onOpen: (CxWork) -> Unit, onReview: (CxWork) -> U
                 if (meta.isNotBlank()) {
                     Text(
                         meta,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (w.done) LiquidColors.Mint else LiquidColors.Orange,
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = if (w.done) semantic.success else semantic.warning,
                         maxLines = 1
                     )
                 }
             }
             Spacer(Modifier.width(8.dp))
             if (w.done || w.state == 3) {
-                Text(
-                    "复盘",
-                    style = MaterialTheme.typography.labelMedium,
+                GlassTextButton(
+                    text = "复盘",
                     color = LiquidColors.Purple,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(LiquidColors.Purple.copy(alpha = 0.14f))
-                        .clickable { onReview(w) }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                    onClick = { onReview(w) }
                 )
             } else {
-                Text(
-                    "去完成",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = accent,
-                    fontWeight = FontWeight.Bold
-                )
+                GlassBadge(text = "去完成", tone = GlassBadgeTone.ACCENT)
             }
         }
     }
@@ -197,7 +196,7 @@ fun LazyListScope.cxExamsItems(
     item(key = "exams_summary") {
         Text(
             "进行中/未开始 $active · 已结束 ${exams.size - active} · 共 ${exams.size}",
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.tabular(),
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -212,22 +211,23 @@ private fun ExamRowCard(
     onOpen: (CxExam) -> Unit,
     onReview: (CxExam) -> Unit
 ) {
+    val semantic = LocalMjuSemanticColors.current
     val ended = e.ended
     val accent = when {
         ended -> MaterialTheme.colorScheme.onSurfaceVariant
-        e.state == 1 || e.state == 2 -> LiquidColors.Mint
+        e.state == 1 || e.state == 2 -> semantic.success
         else -> LiquidColors.Purple
     }
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = MjuRadius.mdShape,
         contentPadding = PaddingValues(14.dp),
         tint = if (ended) Color.Transparent else LiquidColors.Purple,
-        refractBlobs = false,
+        haptic = true,
         onClick = { onOpen(e) }
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     e.courseName.ifBlank { "课程" },
                     style = MaterialTheme.typography.labelSmall,
@@ -247,12 +247,11 @@ private fun ExamRowCard(
                     e.stateLabel,
                     if (e.score.isNotBlank()) "${e.score} 分" else "",
                     e.timeText
-                )
-                    .filter { it.isNotBlank() }.joinToString(" · ")
+                ).filter { it.isNotBlank() }.joinToString(" · ")
                 if (meta.isNotBlank()) {
                     Text(
                         meta,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.tabular(),
                         color = accent,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -261,30 +260,19 @@ private fun ExamRowCard(
             }
             Spacer(Modifier.width(8.dp))
             if (ended || e.done) {
-                Text(
-                    "复盘",
-                    style = MaterialTheme.typography.labelMedium,
+                GlassTextButton(
+                    text = "复盘",
                     color = LiquidColors.Purple,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(LiquidColors.Purple.copy(alpha = 0.14f))
-                        .clickable { onReview(e) }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                    onClick = { onReview(e) }
                 )
             } else {
-                Text(
-                    "进入",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = accent,
-                    fontWeight = FontWeight.Bold
-                )
+                GlassBadge(text = "进入", customColor = accent)
             }
         }
     }
 }
 
-/** 考试列表：进行中/未开始在前，已结束的也保留（灰掉），可点「复盘」收错题。 */
+/** 考试列表：进行中/未开始在前，已结束的也保留，可点「复盘」收错题。 */
 @Composable
 fun CxExamsSection(
     exams: List<CxExam>,
@@ -302,117 +290,40 @@ fun CxExamsSection(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             "进行中/未开始 $active · 已结束 ${exams.size - active} · 共 ${exams.size}",
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.tabular(),
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         exams.take(60).forEach { e ->
-            val ended = e.ended
-            val accent = when {
-                ended -> MaterialTheme.colorScheme.onSurfaceVariant
-                e.state == 1 || e.state == 2 -> LiquidColors.Mint
-                else -> LiquidColors.Purple
-            }
-            GlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                contentPadding = PaddingValues(14.dp),
-                tint = if (ended) Color.Transparent else LiquidColors.Purple,
-                onClick = { onOpen(e) }
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            e.courseName.ifBlank { "课程" },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                        Text(
-                            e.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            color = if (ended) MaterialTheme.colorScheme.onSurfaceVariant
-                            else MaterialTheme.colorScheme.onSurface
-                        )
-                        val meta = listOf(
-                            e.stateLabel,
-                            if (e.score.isNotBlank()) "${e.score} 分" else "",
-                            e.timeText
-                        )
-                            .filter { it.isNotBlank() }.joinToString(" · ")
-                        if (meta.isNotBlank()) {
-                            Text(
-                                meta,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = accent,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    if (ended || e.done) {
-                        Text(
-                            "复盘",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = LiquidColors.Purple,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(LiquidColors.Purple.copy(alpha = 0.14f))
-                                .clickable { onReview(e) }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    } else {
-                        Text(
-                            "进入",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = accent,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
+            ExamRowCard(e, onOpen, onReview)
         }
     }
 }
 
 @Composable
 fun EmptyHint(title: String, body: String) {
-    GlassCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        contentPadding = PaddingValues(18.dp)
-    ) {
-        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            body,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
+    GlassStateCard(
+        title = title,
+        message = body,
+        icon = Icons.Outlined.Inbox,
+        tone = GlassBadgeTone.NEUTRAL
+    )
 }
 
 /** 一行状态提示（同步中 / 成功 / 失败）。 */
 @Composable
 fun CxStatusLine(text: String, ok: Boolean, busy: Boolean = false) {
     if (text.isBlank() && !busy) return
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.16f))
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
+    val semantic = LocalMjuSemanticColors.current
+    GlassCard(
+        level = GlassSurfaceLevel.SUBTLE,
+        shape = MjuRadius.smShape,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Text(
             if (busy) "同步中…" else text,
             style = MaterialTheme.typography.labelSmall,
             color = if (busy) MaterialTheme.colorScheme.onSurfaceVariant
-            else if (ok) LiquidColors.Mint else LiquidColors.Orange,
+            else if (ok) semantic.success else semantic.warning,
             maxLines = 2
         )
     }
@@ -424,6 +335,6 @@ fun CxCountChip(label: String, count: Int, selected: Boolean, onClick: () -> Uni
         label = if (count > 0) "$label $count" else label,
         selected = selected,
         onClick = onClick,
-        accent = if (selected) LiquidColors.Blue else LiquidColors.Indigo
+        accent = if (selected) LocalAppAppearance.current.accent else LiquidColors.Indigo
     )
 }

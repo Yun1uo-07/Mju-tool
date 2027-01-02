@@ -30,8 +30,8 @@ android {
         applicationId = "com.mju.campus"
         minSdk = 26
         targetSdk = 35
-        versionCode = 56
-        versionName = "0.21.7"
+        versionCode = 57
+        versionName = "0.22.0"
         vectorDrawables { useSupportLibrary = true }
         buildConfigField("String", "WATER_BASE", "\"$waterBaseEscaped\"")
     }
@@ -70,6 +70,19 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:design"))
+    implementation(project(":sdk:core"))
+    implementation(project(":sdk:cas"))
+    implementation(project(":sdk:passcode"))
+    implementation(project(":sdk:electricity"))
+    implementation(project(":sdk:water"))
+    implementation(project(":sdk:charger"))
+    implementation(project(":sdk:laundry"))
+    implementation(project(":sdk:jwgl"))
+    implementation(project(":sdk:chaoxing"))
+    implementation(project(":sdk:library"))
+    implementation(project(":sdk:ai"))
+
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")

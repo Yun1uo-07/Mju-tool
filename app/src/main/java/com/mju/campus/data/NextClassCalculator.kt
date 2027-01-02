@@ -64,17 +64,15 @@ object NextClassCalculator {
     ): NextClassInfo? {
         if (courses.isEmpty()) return null
 
-        val week = Weeks.currentWeek(weekStartMillis, totalWeeks, now.timeInMillis)
-        val active = if (week > 0) courses.filter { Weeks.isActive(it, week) } else courses
-        if (active.isEmpty() && adjustments.isEmpty) return null
-
         val zone = now.timeZone?.toZoneId() ?: ZoneId.systemDefault()
         val todayDate = Instant.ofEpochMilli(now.timeInMillis).atZone(zone).toLocalDate()
         val todayIdx = todayIndex(now)
         val nowMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
 
         fun coursesAtOffset(off: Int): List<Course> {
-            return if (weekStartMillis > 0L && !adjustments.isEmpty) {
+            return if (weekStartMillis > 0L) {
+                // 统一走真实日期展开器：按每一天（含跨周后的未来日期）实际所在教学周过滤，
+                // 避免学期结束或某课程结课后仍错误显示「下一节课」倒计时。
                 ScheduleOccurrences.coursesOnDate(
                     courses = courses,
                     weekStartMillis = weekStartMillis,
@@ -86,7 +84,7 @@ object NextClassCalculator {
                 )
             } else {
                 val d = ((todayIdx - 1 + off) % 7) + 1
-                active.filter { it.dayOfWeek == d }.sortedBy { it.startPeriod }
+                courses.filter { it.dayOfWeek == d }.sortedBy { it.startPeriod }
             }
         }
 

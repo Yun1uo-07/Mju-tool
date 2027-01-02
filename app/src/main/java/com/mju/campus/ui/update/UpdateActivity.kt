@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -43,13 +44,18 @@ import com.mju.campus.data.update.AndroidUpdates
 import com.mju.campus.data.update.UpdateInfo
 import com.mju.campus.feature.update.UpdateFeature
 import com.mju.campus.feature.update.UpdateUiState
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassChip
-import com.mju.campus.ui.theme.GlassSectionLabel
-import com.mju.campus.ui.theme.LiquidBackground
-import com.mju.campus.ui.theme.LiquidColors
-import com.mju.campus.ui.theme.LiquidTopBar
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassButtonSize
+import com.mju.design.theme.GlassButtonVariant
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassChip
+import com.mju.design.theme.GlassSectionLabel
+import com.mju.design.theme.GlassSurfaceLevel
+import com.mju.design.theme.LiquidBackground
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.MjuPageScaffold
+import com.mju.design.theme.MjuSpacing
+import com.mju.design.theme.tabular
 import com.mju.campus.ui.theme.MjuCampusTheme
 import java.util.Locale
 
@@ -87,20 +93,22 @@ private fun UpdateContent(feature: UpdateFeature, onBack: () -> Unit) {
         Toast.makeText(context, "已切换至「$name」", Toast.LENGTH_SHORT).show()
     }
 
-    Column(Modifier.fillMaxSize()) {
-        LiquidTopBar(
-            title = "检查更新",
-            subtitle = "当前版本 v${BuildConfig.VERSION_NAME} · 支持多镜像加速",
-            onBack = {
-                feature.cancel()
-                onBack()
-            }
-        )
+    MjuPageScaffold(
+        title = "检查更新",
+        subtitle = "当前版本 v${BuildConfig.VERSION_NAME} · 支持多镜像加速",
+        onBack = {
+            feature.cancel()
+            onBack()
+        }
+    ) { pad ->
         Column(
             Modifier
+                .padding(pad)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .navigationBarsPadding()
+                .padding(horizontal = MjuSpacing.screenHorizontal)
+                .padding(top = MjuSpacing.xs, bottom = MjuSpacing.bottomSafe),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // ---------------- 1. 多镜像源选择器 ----------------
@@ -140,8 +148,11 @@ private fun UpdateContent(feature: UpdateFeature, onBack: () -> Unit) {
                 )
             }
 
-            // ---------------- 2. 检查与下载主卡片 ----------------
-            GlassCard(contentPadding = PaddingValues(20.dp)) {
+            // ---------------- 2. 检查与下载 HERO 主卡片 ----------------
+            GlassCard(
+                level = GlassSurfaceLevel.HERO,
+                contentPadding = PaddingValues(20.dp)
+            ) {
                 when (val current = state) {
                     is UpdateUiState.Checking -> RowCenter {
                         CircularProgressIndicator(
@@ -222,7 +233,7 @@ private fun UpdateContent(feature: UpdateFeature, onBack: () -> Unit) {
                         val percentLabel = if (prog != null && prog.percent >= 0) "${prog.percent}%" else "下载中…"
                         Text(
                             "正在下载 v${current.info.versionName} · $percentLabel",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMedium.tabular(),
                             fontWeight = FontWeight.Bold
                         )
                         Text(
@@ -250,12 +261,12 @@ private fun UpdateContent(feature: UpdateFeature, onBack: () -> Unit) {
                                     } else {
                                         "已下载 ${formatBytes(prog.downloadedBytes)}"
                                     },
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.tabular(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
                                     if (prog.speedBytesPerSec > 0) "${formatBytes(prog.speedBytesPerSec)}/s" else "",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.tabular(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -267,15 +278,19 @@ private fun UpdateContent(feature: UpdateFeature, onBack: () -> Unit) {
                             GlassButton(
                                 text = "换下一个镜像",
                                 icon = Icons.Outlined.SwapHoriz,
+                                variant = GlassButtonVariant.TONAL,
+                                size = GlassButtonSize.COMPACT,
                                 onClick = { switchToNextMirror(current.info, prog?.mirrorId) },
-                                modifier = Modifier.weight(1.2f)
+                                modifier = Modifier.weight(1.3f)
                             )
                             GlassButton(
                                 text = "取消",
+                                variant = GlassButtonVariant.SECONDARY,
+                                size = GlassButtonSize.COMPACT,
                                 onClick = {
                                     feature.cancel()
                                 },
-                                modifier = Modifier.weight(0.8f)
+                                modifier = Modifier.weight(0.75f)
                             )
                         }
                     }

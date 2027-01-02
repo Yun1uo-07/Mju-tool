@@ -12,7 +12,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +34,6 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -48,12 +46,9 @@ import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -85,16 +80,19 @@ import com.mju.campus.feature.charger.ChargerUiState
 import com.mju.campus.feature.charger.group
 import com.mju.campus.feature.charger.previewChargerAccount
 import com.mju.campus.ui.common.QrScanActivity
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassChip
-import com.mju.campus.ui.theme.GlassDivider
-import com.mju.campus.ui.theme.GlassIconButton
-import com.mju.campus.ui.theme.GlassSectionLabel
-import com.mju.campus.ui.theme.GlassTextButton
-import com.mju.campus.ui.theme.GlassTextField
-import com.mju.campus.ui.theme.LiquidColors
-import com.mju.campus.ui.theme.LiquidTopBar
+import com.mju.design.theme.GlassBottomSheet
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassChip
+import com.mju.design.theme.GlassDivider
+import com.mju.design.theme.GlassIconButton
+import com.mju.design.theme.GlassSectionLabel
+import com.mju.design.theme.GlassSegmentItem
+import com.mju.design.theme.GlassSegmentedControl
+import com.mju.design.theme.GlassTextButton
+import com.mju.design.theme.GlassTextField
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.LiquidTopBar
 
 private const val ZONE_FAVORITES = "__favorites__"
 
@@ -674,20 +672,29 @@ private fun ChargerDeviceCard(
                         }
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onToggleFavorite, modifier = Modifier.size(32.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    GlassIconButton(
+                        onClick = onToggleFavorite,
+                        contentDescription = if (isFavorite) "取消收藏" else "收藏"
+                    ) {
                         Icon(
                             imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                            contentDescription = "收藏",
+                            contentDescription = null,
                             tint = if (isFavorite) LiquidColors.Orange else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(19.dp)
                         )
                     }
                     if (canRefreshLive) {
-                        IconButton(onClick = onRefreshSingle, modifier = Modifier.size(32.dp)) {
+                        GlassIconButton(
+                            onClick = onRefreshSingle,
+                            contentDescription = "刷新单台"
+                        ) {
                             Icon(
                                 imageVector = Icons.Outlined.Refresh,
-                                contentDescription = "刷新单台",
+                                contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -696,8 +703,9 @@ private fun ChargerDeviceCard(
                 }
             }
 
-            if (live?.error != null) {
-                Text(live.error, style = MaterialTheme.typography.labelSmall, color = LiquidColors.Red)
+            val liveError = live?.error
+            if (liveError != null) {
+                Text(liveError, style = MaterialTheme.typography.labelSmall, color = LiquidColors.Red)
             } else if (live != null && !live.online) {
                 Text(
                     "${meta.groupName} · 该设备当前离线（online=0）",
@@ -1016,8 +1024,6 @@ private fun ChargerDataSourceSheet(
     onCopyWechatLink: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val dark = isSystemInDarkTheme()
     val context = LocalContext.current
 
     var tab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
@@ -1031,51 +1037,25 @@ private fun ChargerDataSourceSheet(
         if (cookieInput.isBlank()) null else previewChargerAccount(cookieInput)
     }
 
-    ModalBottomSheet(
+    GlassBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = if (dark) Color(0xFF141824) else Color(0xFFF7F9FE)
+        title = "空闲状态数据源",
+        subtitle = "普通同学无需配置，直接免登点桩跳支付宝即可"
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("空闲状态数据源", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        "普通同学无需配置，直接免登点桩跳支付宝即可",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, contentDescription = "关闭") }
-            }
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassChip(
-                    label = "项目组缓存 API（推荐）",
-                    selected = tab == 0,
-                    accent = LiquidColors.Mint,
-                    onClick = { tab = 0 },
-                    modifier = Modifier.weight(1f)
-                )
-                GlassChip(
-                    label = "高级：个人 Cookie",
-                    selected = tab == 1,
-                    accent = LiquidColors.Indigo,
-                    onClick = { tab = 1 },
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            GlassSegmentedControl(
+                items = listOf(
+                    GlassSegmentItem("项目组缓存 API（推荐）"),
+                    GlassSegmentItem("高级：个人 Cookie")
+                ),
+                selectedIndex = tab,
+                onSelect = { tab = it }
+            )
 
             if (tab == 0) {
                 val isBuiltin = state.relayUrl == ChargerCatalog.BUILTIN_SNAPSHOT_KEY
@@ -1328,40 +1308,17 @@ private fun ChargerLookupResultSheet(
     onRefresh: (() -> Unit)?,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val dark = isSystemInDarkTheme()
-    ModalBottomSheet(
+    GlassBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = if (dark) Color(0xFF141824) else Color(0xFFF7F9FE)
+        title = "${meta.logicalCode} · ${meta.groupName}",
+        subtitle = "${meta.address.ifBlank { "闽江学院" }} · ${live.devName.ifBlank { meta.devName }}"
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "${meta.logicalCode} · ${meta.groupName}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        "${meta.address.ifBlank { "闽江学院" }} · ${live.devName.ifBlank { meta.devName }}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, contentDescription = "关闭") }
-            }
 
             if (hasLiveData && live.online) {
                 PortMatrixGrid(ports = live.ports)

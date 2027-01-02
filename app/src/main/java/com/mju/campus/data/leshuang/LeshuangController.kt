@@ -2,6 +2,7 @@ package com.mju.campus.data.leshuang
 
 import com.mju.campus.data.AppRepository
 import com.mju.campus.data.SecureStore
+import com.mju.campus.data.update.UpdateManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -80,7 +81,11 @@ internal class LeshuangController(private val repo: AppRepository) : LeshuangOrd
         }
         val cfgUrl = repo.leshuangConfig.first().customConfigUrl.trim()
             .ifBlank { LeshuangClient.DEFAULT_GITHUB_CONFIG_URL }
-        val uid = LeshuangClient.fetchRemoteReadOnlyUserId(cfgUrl)
+        val uid = LeshuangClient.fetchRemoteReadOnlyUserId(cfgUrl) { target ->
+            val isGithub = target.contains("github.com", ignoreCase = true) ||
+                target.contains("githubusercontent.com", ignoreCase = true)
+            if (isGithub) UpdateManager.MIRRORS.map { it.wrap(target) } else listOf(target)
+        }
         val token = LeshuangClient.issueToken(uid)
         val updated = cred.copy(
             sharedUserId = uid,

@@ -115,6 +115,12 @@
             android:exported="false"
             android:theme="@style/Theme.MjuCampus" />
 
+        <!-- 校园通行码统一身份认证与官方原网页兜底容器 -->
+        <activity
+            android:name=".ui.passcode.PassCodeWebActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MjuCampus" />
+
         <!-- 桌面长按单个小组件进入的独立液态玻璃装扮页 -->
         <activity
             android:name=".widget.WidgetConfigActivity"
@@ -223,6 +229,19 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/week7_schedule_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.PassCodeWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_pass_code">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.mju.campus.widget.PINNED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/pass_code_widget_info" />
         </receiver>
 
         <!-- 开机 / 升级 / 时区时间变更后重排闹钟（AlarmManager 的闹钟不跨重启） -->

@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
             "jwgl_login" -> initialRouteState.value = "jiaowu_portal"
             "notes" -> initialRouteState.value = "notes"
             "pickup" -> initialRouteState.value = "pickup"
+            "passcode" -> initialRouteState.value = "passcode"
             "schedule_today" -> {
                 initialTabState.value = "schedule"
                 openTodayTrigger.intValue += 1

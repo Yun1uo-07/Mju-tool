@@ -71,20 +71,14 @@ object WeekSlotLayoutPlanner {
 
         // 判断上午 0..1 合并条件：槽位 0 有且仅有 1 门跨到槽位 1 的课，且槽位 1 本身无其他课
         val cand0 = slotBuckets[0].singleOrNull()
-        val merge01 = cand0 != null &&
-            periodToSlot(cand0.endPeriod) >= 1 &&
-            slotBuckets[1].isEmpty()
-        if (merge01 && cand0 != null) {
+        if (cand0 != null && periodToSlot(cand0.endPeriod) >= 1 && slotBuckets[1].isEmpty()) {
             span01 = toCard(cand0)
             slotBuckets[0].clear()
         }
 
         // 判断下午 2..3 合并条件：槽位 2 有且仅有 1 门跨到槽位 3 的课，且槽位 3 本身无其他课
         val cand2 = slotBuckets[2].singleOrNull()
-        val merge23 = cand2 != null &&
-            periodToSlot(cand2.endPeriod) >= 3 &&
-            slotBuckets[3].isEmpty()
-        if (merge23 && cand2 != null) {
+        if (cand2 != null && periodToSlot(cand2.endPeriod) >= 3 && slotBuckets[3].isEmpty()) {
             span23 = toCard(cand2)
             slotBuckets[2].clear()
         }

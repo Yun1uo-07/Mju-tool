@@ -60,7 +60,7 @@ class ScheduleFeature(
                 courses = courses,
                 settings = settings,
                 periodTimes = timing.toPairs(),
-                remindBeforeMinutes = 15
+                remindBeforeMinutes = settings.resolvedRemindBeforeMinutes
             )
         }
 

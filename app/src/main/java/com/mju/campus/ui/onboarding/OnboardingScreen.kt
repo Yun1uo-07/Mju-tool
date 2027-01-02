@@ -15,6 +15,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -53,7 +55,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -69,7 +70,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,11 +84,21 @@ import com.mju.campus.feature.schedule.ScheduleFeature
 import com.mju.campus.feature.settings.SettingsFeature
 import com.mju.campus.feature.study.StudyFeature
 import com.mju.campus.ui.chaoxing.ChaoxingLoginSheet
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassDivider
-import com.mju.campus.ui.theme.GlassTextButton
-import com.mju.campus.ui.theme.LiquidColors
+import com.mju.design.theme.GlassBadge
+import com.mju.design.theme.GlassBadgeTone
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassButtonVariant
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassDivider
+import com.mju.design.theme.GlassSurfaceLevel
+import com.mju.design.theme.GlassTextButton
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.LocalAppAppearance
+import com.mju.design.theme.LocalMjuReducedMotion
+import com.mju.design.theme.MjuControlSize
+import com.mju.design.theme.MjuRadius
+import com.mju.design.theme.MjuSpacing
+import com.mju.design.theme.tabular
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -159,12 +173,16 @@ fun OnboardingScreen(
         settings.remindEarlyMorning
     ).count { it }
 
+    val theme = LocalAppAppearance.current
+    val reducedMotion = LocalMjuReducedMotion.current
+    val haptic = LocalHapticFeedback.current
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 22.dp, vertical = 14.dp)
+            .padding(horizontal = MjuSpacing.screenHorizontal, vertical = 14.dp)
     ) {
         // ── 顶部标题栏 + 5 段进度条（参考初次设置 1/5 设计） ──
         Row(
@@ -180,7 +198,7 @@ fun OnboardingScreen(
             )
             Text(
                 "${step + 1} / ${STEP_LABELS.size}",
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelLarge.tabular(),
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -196,23 +214,26 @@ fun OnboardingScreen(
                 val active = idx <= step
                 val isCurrent = idx == step
                 val barColor by animateColorAsState(
-                    targetValue = if (active) LiquidColors.Blue else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                    animationSpec = tween(220),
+                    targetValue = if (active) theme.accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                    animationSpec = tween(if (reducedMotion) 1 else 220),
                     label = "step-bar"
                 )
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { step = idx }
-                        .padding(vertical = 2.dp),
+                        .clip(MjuRadius.xsShape)
+                        .clickable(role = Role.Tab) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            step = idx
+                        }
+                        .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .height(3.5.dp)
-                            .clip(RoundedCornerShape(50))
+                            .height(4.dp)
+                            .clip(MjuRadius.pillShape)
                             .background(barColor)
                     )
                     Spacer(Modifier.height(7.dp))
@@ -220,28 +241,32 @@ fun OnboardingScreen(
                         label,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                        color = if (isCurrent) LiquidColors.Blue else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (isCurrent) theme.accent else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(16.dp))
 
         // ── 主体分步内容区 ──
         AnimatedContent(
             targetState = step,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             transitionSpec = {
-                val forward = targetState > initialState
-                if (forward) {
-                    (fadeIn(tween(180, easing = FastOutSlowInEasing)) +
-                        slideInHorizontally(tween(210, easing = FastOutSlowInEasing)) { it / 12 })
-                        .togetherWith(fadeOut(tween(120)))
+                if (reducedMotion) {
+                    fadeIn(tween(1)).togetherWith(fadeOut(tween(1)))
                 } else {
-                    (fadeIn(tween(170)) +
-                        slideInHorizontally(tween(190)) { -it / 14 })
-                        .togetherWith(fadeOut(tween(120)))
+                    val forward = targetState > initialState
+                    if (forward) {
+                        (fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                            slideInHorizontally(tween(210, easing = FastOutSlowInEasing)) { it / 12 })
+                            .togetherWith(fadeOut(tween(120)))
+                    } else {
+                        (fadeIn(tween(170)) +
+                            slideInHorizontally(tween(190)) { -it / 14 })
+                            .togetherWith(fadeOut(tween(120)))
+                    }
                 }
             },
             label = "onboarding-step"
@@ -560,7 +585,7 @@ fun OnboardingScreen(
                                 onCheckedChange = { schedule.saveSettings(settings.copy(showWeekend = it)) }
                             )
                             PreferenceSwitchRow(
-                                title = "课前 15 分钟提醒",
+                                title = "课前 ${settings.resolvedRemindBeforeMinutes} 分钟提醒",
                                 subtitle = "提前提示下一节课时间与教室",
                                 checked = settings.remindBeforeClass,
                                 divider = true,
@@ -749,17 +774,22 @@ fun OnboardingScreen(
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
-                TextButton(
+                GlassTextButton(
+                    text = "确定",
                     onClick = {
                         pickerState.selectedDateMillis?.let { picked ->
                             schedule.saveSettings(settings.copy(weekStartMillis = alignToMondayMillis(picked)))
                         }
                         showDatePicker = false
                     }
-                ) { Text("确定") }
+                )
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("取消") }
+                GlassTextButton(
+                    text = "取消",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    onClick = { showDatePicker = false }
+                )
             }
         ) {
             DatePicker(state = pickerState)
@@ -776,7 +806,8 @@ private fun WelcomeFeaturePill(
 ) {
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(50),
+        level = GlassSurfaceLevel.SUBTLE,
+        shape = MjuRadius.pillShape,
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 13.dp)
     ) {
         Row(
@@ -808,26 +839,33 @@ private fun ServiceSetupRow(
     divider: Boolean,
     onClick: () -> Unit
 ) {
+    val dark = LocalAppAppearance.current.isDark
+    val haptic = LocalHapticFeedback.current
     Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 13.dp),
+                .defaultMinSize(minHeight = MjuControlSize.settingRowMinHeight)
+                .clickable(role = Role.Button) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
                 Modifier
                     .size(36.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(accent.copy(alpha = 0.14f)),
+                    .clip(MjuRadius.xsShape)
+                    .background(accent.copy(alpha = if (dark) 0.20f else 0.14f))
+                    .border(0.65.dp, accent.copy(alpha = if (dark) 0.34f else 0.24f), MjuRadius.xsShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.labelSmall,
@@ -836,11 +874,9 @@ private fun ServiceSetupRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Text(
-                status,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (done) LiquidColors.Mint else LiquidColors.Blue
+            GlassBadge(
+                text = status,
+                tone = if (done) GlassBadgeTone.SUCCESS else GlassBadgeTone.ACCENT
             )
             Icon(
                 Icons.AutoMirrored.Outlined.KeyboardArrowRight,
@@ -863,17 +899,22 @@ private fun PreferenceSwitchRow(
     divider: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onCheckedChange(!checked) }
+                .defaultMinSize(minHeight = MjuControlSize.settingRowMinHeight)
+                .clickable(role = Role.Switch) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onCheckedChange(!checked)
+                }
                 .padding(horizontal = 16.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.labelSmall,

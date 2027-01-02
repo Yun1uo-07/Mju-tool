@@ -33,10 +33,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -59,10 +56,12 @@ import com.mju.campus.data.CxQuestion
 import com.mju.campus.data.ai.AiSolverConfig
 import com.mju.campus.data.chaoxing.WrongBookPdfExporter
 import com.mju.campus.data.chaoxing.WrongBookPdfOptions
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.GlassChip
-import com.mju.campus.ui.theme.LiquidColors
-import com.mju.campus.ui.theme.LocalAppAppearance
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassChip
+import com.mju.design.theme.GlassIconButton
+import com.mju.design.theme.GlassTextField
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.LocalAppAppearance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -415,7 +414,7 @@ fun rememberWrongBookController(
             if (batchJob?.isActive == true) {
                 batchJob?.cancel()
                 batchJob = null
-            } else if (!aiConfig.isReady) {
+            } else if (!aiConfig.isReady && !aiConfig.isCampusRagReady) {
                 showAiDialog = true
                 Toast.makeText(context, "请先配置 AI 接口地址与 API Key", Toast.LENGTH_SHORT).show()
             } else if (batchCandidates.isEmpty()) {
@@ -455,7 +454,7 @@ fun rememberWrongBookController(
         onEditNote = { q -> noteEditing = q },
         onSolveAi = { q ->
             if (q.id !in solvingIds) {
-                if (!aiConfig.isReady) {
+                if (!aiConfig.isReady && !aiConfig.isCampusRagReady) {
                     showAiDialog = true
                     Toast.makeText(context, "请先配置 AI 接口地址与 API Key", Toast.LENGTH_SHORT).show()
                 } else {
@@ -565,12 +564,12 @@ fun LazyListScope.wrongBookItems(
     }
 
     item(key = "wb_filters", contentType = "wb_filters") {
-        val theme = LocalAppAppearance.current
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(
+            GlassTextField(
                 value = c.query,
                 onValueChange = c.onQueryChange,
-                placeholder = { Text("搜索题干、选项、课程、笔记...", style = MaterialTheme.typography.bodySmall) },
+                label = "搜索错题",
+                placeholder = "题干、选项、课程、笔记...",
                 leadingIcon = {
                     Icon(
                         Icons.Outlined.Search,
@@ -581,20 +580,19 @@ fun LazyListScope.wrongBookItems(
                 },
                 trailingIcon = if (c.query.isNotBlank()) {
                     {
-                        IconButton(onClick = { c.onQueryChange("") }) {
-                            Icon(Icons.Outlined.Close, contentDescription = "清空", modifier = Modifier.size(16.dp))
+                        GlassIconButton(
+                            onClick = { c.onQueryChange("") },
+                            contentDescription = "清空搜索"
+                        ) {
+                            Icon(
+                                Icons.Outlined.Close,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
                 } else null,
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                textStyle = MaterialTheme.typography.bodySmall,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = theme.cardTop.copy(alpha = if (theme.isDark) 0.30f else 0.72f),
-                    unfocusedContainerColor = theme.cardTop.copy(alpha = if (theme.isDark) 0.20f else 0.52f),
-                    focusedBorderColor = theme.accent,
-                    unfocusedBorderColor = Color.White.copy(alpha = theme.borderAlpha)
-                ),
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -757,41 +755,13 @@ private fun ActionPillChip(
     highlighted: Boolean,
     onClick: () -> Unit
 ) {
-    val theme = LocalAppAppearance.current
-    val shape = RoundedCornerShape(50)
-    Row(
-        Modifier
-            .height(34.dp)
-            .clip(shape)
-            .background(
-                if (highlighted) accent.copy(alpha = if (theme.isDark) 0.28f else 0.16f)
-                else theme.cardTop.copy(alpha = if (theme.isDark) 0.34f else 0.72f)
-            )
-            .border(
-                0.8.dp,
-                if (highlighted) accent.copy(alpha = 0.65f)
-                else Color.White.copy(alpha = theme.borderAlpha),
-                shape
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = if (highlighted) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(15.dp)
-        )
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (highlighted) accent else MaterialTheme.colorScheme.onSurface,
-            fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1
-        )
-    }
+    GlassChip(
+        label = label,
+        selected = highlighted,
+        onClick = onClick,
+        accent = accent,
+        leadingIcon = icon
+    )
 }
 
 private fun paperLabel(q: CxQuestion): String = when {

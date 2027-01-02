@@ -352,7 +352,7 @@ func (s *AppServer) handleCleanExplain(c *gin.Context) {
 func main() {
 	redisAddr := getEnv("REDIS_ADDR", "redis:6379")
 	pyWorker := strings.TrimRight(getEnv("PY_WORKER_URL", "http://py-worker:8000"), "/")
-	apkVer := getEnv("MJU_APK_VERSION", "v0.21.7")
+	apkVer := getEnv("MJU_APK_VERSION", "v0.22.0")
 	port := getEnv("PORT", "8080")
 
 	rdb := redis.NewClient(&redis.Options{

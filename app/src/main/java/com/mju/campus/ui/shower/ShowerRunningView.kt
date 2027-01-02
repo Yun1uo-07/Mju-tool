@@ -23,14 +23,12 @@ import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.WbSunny
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -49,9 +47,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mju.campus.data.shower.ShowerUsageState
-import com.mju.campus.ui.theme.GlassButton
-import com.mju.campus.ui.theme.GlassCard
-import com.mju.campus.ui.theme.LiquidColors
+import com.mju.design.theme.GlassBadge
+import com.mju.design.theme.GlassBadgeTone
+import com.mju.design.theme.GlassButton
+import com.mju.design.theme.GlassButtonVariant
+import com.mju.design.theme.GlassCard
+import com.mju.design.theme.GlassConfirmDialog
+import com.mju.design.theme.GlassSurfaceLevel
+import com.mju.design.theme.LiquidColors
+import com.mju.design.theme.MjuRadius
+import com.mju.design.theme.tabular
 import kotlinx.coroutines.delay
 
 /**
@@ -101,6 +106,8 @@ fun ShowerRunningPanel(
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         GlassCard(
+            level = GlassSurfaceLevel.HERO,
+            shape = MjuRadius.lgShape,
             tint = if (state.isBle) LiquidColors.Indigo else LiquidColors.Teal,
             contentPadding = PaddingValues(22.dp)
         ) {
@@ -109,33 +116,15 @@ fun ShowerRunningPanel(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(
-                            (if (state.isBle) LiquidColors.Indigo else LiquidColors.Blue).copy(alpha = 0.16f)
-                        )
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    Icon(
-                        if (state.isBle) Icons.Outlined.Bluetooth else Icons.Outlined.Cloud,
-                        contentDescription = null,
-                        tint = if (state.isBle) LiquidColors.Indigo else LiquidColors.Blue,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        if (state.isBle) "蓝牙直连出水中" else "云端出水中",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (state.isBle) LiquidColors.Indigo else LiquidColors.Blue
-                    )
-                }
+                GlassBadge(
+                    text = if (state.isBle) "蓝牙直连出水中" else "云端出水中",
+                    customColor = if (state.isBle) LiquidColors.Indigo else LiquidColors.Blue,
+                    icon = if (state.isBle) Icons.Outlined.Bluetooth else Icons.Outlined.Cloud
+                )
                 if (state.preDeduct.isPositive()) {
                     Text(
                         "预扣 ${state.preDeduct.withSymbol()}",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -208,7 +197,7 @@ fun ShowerRunningPanel(
             Spacer(Modifier.height(22.dp))
             GlassButton(
                 text = "结束洗浴并结算",
-                primary = true,
+                variant = GlassButtonVariant.DESTRUCTIVE,
                 icon = Icons.Outlined.PowerSettingsNew,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = onStop
@@ -249,26 +238,20 @@ fun ShowerRunningPanel(
     }
 
     if (showBackConfirm) {
-        AlertDialog(
+        GlassConfirmDialog(
             onDismissRequest = { showBackConfirm = false },
-            title = { Text("热水仍在使用中") },
-            text = {
-                Text(
-                    if (state.isBle) {
-                        "当前为蓝牙直连出水，离开页面不会自动关水。返回后再进本页仍可恢复关水。"
-                    } else {
-                        "当前水表仍处于开阀状态，离开页面不会自动停水。确定先离开吗？"
-                    }
-                )
+            title = "热水仍在使用中",
+            message = if (state.isBle) {
+                "当前为蓝牙直连出水，离开页面不会自动关水。返回后再进本页仍可恢复关水。"
+            } else {
+                "当前水表仍处于开阀状态，离开页面不会自动停水。确定先离开吗？"
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    showBackConfirm = false
-                    onBackConfirmed()
-                }) { Text("先离开") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBackConfirm = false }) { Text("留在此页") }
+            confirmText = "先离开",
+            cancelText = "留在此页",
+            icon = Icons.Outlined.WarningAmber,
+            onConfirm = {
+                showBackConfirm = false
+                onBackConfirmed()
             }
         )
     }
